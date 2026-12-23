@@ -53,10 +53,22 @@ const DEFAULT_MODELS = {
    *
    * Lo que se pierde: helium no siempre llega. Entregó 8 de 14 antes de los 45 s
    * a los que aborta la acción; las que llegaron tardaron 3-21 s y casi todas
-   * las demás se quedaron colgadas hasta el corte, sin error de cuota y sin
-   * depender del plato. Lite contesta en 1-5 s.
+   * las demás se quedaron colgadas hasta el corte, sin depender del plato. Y en
+   * el plan gratuito da 20 peticiones al día para todo el proyecto. Por las dos
+   * cosas esta tarea tiene relevo (`FALLBACK_MODELS`).
    */
   recipes: "gemini-helium",
+} as const;
+
+/**
+ * Modelo de RELEVO: a quién se le pide lo mismo cuando el de la tarea no
+ * contesta. Solo lo tienen las recetas, que es donde el mejor modelo es también
+ * el que falla: lite contesta en 1-5 s, y una receta algo peor es mejor que
+ * esperar 45 s para leer un error. Cuándo entra lo decide quien llama
+ * (`generateRecipeWithFallback`).
+ */
+const FALLBACK_MODELS = {
+  recipes: "gemini-3.5-flash-lite",
 } as const;
 
 export type AiTask = keyof typeof DEFAULT_MODELS;
@@ -70,4 +82,11 @@ const ENV_KEYS: Record<AiTask, string> = {
 export function getModel(task: AiTask): LanguageModel {
   const modelId = process.env[ENV_KEYS[task]] ?? DEFAULT_MODELS[task];
   return google(modelId);
+}
+
+/** El de relevo de una tarea; las que no tienen no compilan. */
+export function getFallbackModel(
+  task: keyof typeof FALLBACK_MODELS,
+): LanguageModel {
+  return google(FALLBACK_MODELS[task]);
 }

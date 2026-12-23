@@ -50,6 +50,7 @@ import {
 } from "@/features/menus/actions";
 import { PLACEHOLDER_DISH_TEXT } from "@/features/menus/rules";
 import { deleteReceiptAction } from "@/features/receipts/actions";
+import { generateRecipeDetailsAction } from "@/features/recipes/actions";
 import {
   getWeekDays,
   getWeekStart,
@@ -865,6 +866,170 @@ const MANANA_O_DESPUES = DIA_DE_OTRA_SEMANA;
     error = undefined;
   }
   check("con un plato pendiente sí entra en el cálculo", error !== NO_QUEDAN, error);
+}
+
+// ---------------------------------------------------------------------------
+// El relevo de modelo al escribir una receta
+// ---------------------------------------------------------------------------
+
+/*
+  Aquí lo falso es la RED, no el SDK: `generateObject`, el provider de Google y
+  la clasificación de errores corren de verdad sobre un `fetch` que contesta por
+  Google. Es lo que hace falta para fijar lo que el compilador no ve: a qué modelo
+  se llama, cuántas veces, y cuándo NO se llama al segundo.
+*/
+console.log("\nEl relevo de modelo de las recetas");
+{
+  type Respuesta = "bien" | "vacia" | "colgado" | 404 | 429 | 503;
+  const PRINCIPAL = "gemini-helium";
+  const RELEVO = "gemini-3.5-flash-lite";
+  /** El reloj va cien veces más rápido: 25 s son 250 ms. */
+  const ACELERA = 100;
+
+  delete process.env.AI_MODEL_RECIPES;
+  process.env.GOOGLE_GENERATIVE_AI_API_KEY = "clave-de-prueba";
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "http://supabase.prueba";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "clave-de-prueba";
+
+  const plazoReal = AbortSignal.timeout.bind(AbortSignal);
+  const fetchReal = globalThis.fetch;
+  const errorReal = console.error;
+  let plazos: number[] = [];
+  AbortSignal.timeout = (ms: number) => {
+    plazos.push(ms);
+    return plazoReal(ms / ACELERA);
+  };
+  // Los fallos se provocan a propósito: su registro solo ensuciaría la salida.
+  console.error = () => {};
+  // El temporizador de `AbortSignal.timeout` no mantiene vivo a Node: sin esto,
+  // con la petición colgada el proceso se cierra antes de que venza el plazo.
+  const vivo = setInterval(() => {}, 1_000);
+
+  const receta = (modelo: string, vacia: boolean) => ({
+    candidates: [
+      {
+        content: {
+          role: "model",
+          parts: [
+            {
+              text: JSON.stringify({
+                prep_minutes: vacia ? null : 30,
+                ingredients: vacia
+                  ? []
+                  : [{ name: "Arroz", quantity: 200, unit: "g" }],
+                steps: vacia ? [] : [`Escrito por ${modelo}.`],
+              }),
+            },
+          ],
+        },
+        finishReason: "STOP",
+      },
+    ],
+    usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 },
+  });
+
+  /**
+   * Pide una receta con cada modelo contestando lo que diga el caso; con una
+   * lista, una respuesta por intento.
+   */
+  async function escribir(guion: Record<string, Respuesta | Respuesta[]>) {
+    const llamadas: string[] = [];
+    let devueltas = 0;
+    plazos = [];
+    globalThis.fetch = (async (entrada: unknown, init?: RequestInit) => {
+      const url = entrada instanceof Request ? entrada.url : String(entrada);
+      if (url.includes("refund_ai_usage")) {
+        devueltas += 1;
+        return new Response(null, { status: 204 });
+      }
+      const modelo = /models\/([^:]+):/.exec(url)?.[1] ?? url;
+      const previas = llamadas.filter((m) => m === modelo).length;
+      llamadas.push(modelo);
+      const dice = guion[modelo];
+      const r = Array.isArray(dice) ? dice[previas] : dice;
+      if (r === "bien" || r === "vacia") {
+        return Response.json(receta(modelo, r === "vacia"));
+      }
+      if (r === "colgado") {
+        return new Promise<Response>((_resolve, reject) => {
+          const signal = init?.signal;
+          signal?.addEventListener("abort", () => reject(signal.reason));
+        });
+      }
+      return Response.json(
+        { error: { code: r, message: "de prueba", status: "PRUEBA" } },
+        // Sin esto el SDK espera segundos de verdad entre reintentos.
+        { status: r ?? 500, headers: { "retry-after-ms": "1" } },
+      );
+    }) as typeof fetch;
+    usar({});
+    const r = await generateRecipeDetailsAction({
+      name: "Arroz caldoso",
+      description: null,
+      servings: 2,
+      mealTypes: ["lunch"],
+      ingredients: [],
+    });
+    return { r, llamadas, devueltas, paso: r.details?.steps[0] };
+  }
+
+  {
+    const c = await escribir({ [PRINCIPAL]: "bien", [RELEVO]: "bien" });
+    check("si el principal contesta, la receta es suya", c.paso === `Escrito por ${PRINCIPAL}.`, c);
+    check("y al relevo ni se le llama", c.llamadas.join() === PRINCIPAL, c.llamadas);
+    check("25 s para el principal dentro de 45 s en total", [...plazos].sort().join() === "25000,45000", plazos);
+  }
+  {
+    const c = await escribir({ [PRINCIPAL]: "colgado", [RELEVO]: "bien" });
+    check("si el principal se cuelga, contesta el relevo", c.paso === `Escrito por ${RELEVO}.`, c);
+    check("con una llamada a cada uno", c.llamadas.join() === `${PRINCIPAL},${RELEVO}`, c.llamadas);
+  }
+  for (const codigo of [503, 429, 404] as const) {
+    const c = await escribir({ [PRINCIPAL]: codigo, [RELEVO]: "bien" });
+    check(
+      `un ${codigo} del principal pasa al relevo sin insistir`,
+      c.paso === `Escrito por ${RELEVO}.` &&
+        c.llamadas.join() === `${PRINCIPAL},${RELEVO}`,
+      c,
+    );
+  }
+  {
+    // Medido: lite se saturó tres veces seguidas y sobraban 35 s sin usar.
+    const c = await escribir({ [PRINCIPAL]: 429, [RELEVO]: [503, 503, 503, "bien"] });
+    check("el relevo saturado insiste hasta tres veces más", c.paso === `Escrito por ${RELEVO}.`, c);
+  }
+  {
+    /*
+      El caso que más fácil se «arregla» mal: vacío es la respuesta CORRECTA a un
+      plato que no existe, y lite se inventa la receta en vez de darla vacía.
+    */
+    const c = await escribir({ [PRINCIPAL]: "vacia", [RELEVO]: "bien" });
+    check("una receta vacía no es un fallo: no se pide otra", c.llamadas.join() === PRINCIPAL, c.llamadas);
+    check("y se dice que no se ha sabido escribir", (c.r.error ?? "").startsWith("No he sabido"), c.r);
+  }
+  {
+    const antes = Date.now();
+    const c = await escribir({ [PRINCIPAL]: "colgado", [RELEVO]: "colgado" });
+    const tardo = (Date.now() - antes) * ACELERA;
+    check("si fallan los dos, se dice que tardó demasiado", (c.r.error ?? "").includes("tardó demasiado"), c.r);
+    // Holgura amplia: lo que se descarta es que el relevo estrene 45 s (70 s).
+    check("y el relevo no estrena plazo: el total sigue en 45 s", tardo < 65_000, tardo);
+    check("ni se devuelve la cuota: hubo trabajo", c.devueltas === 0, c.devueltas);
+  }
+  {
+    const c = await escribir({ [PRINCIPAL]: 429, [RELEVO]: 429 });
+    check("los dos sin cuota: se avisa de que está saturado", (c.r.error ?? "").includes("saturado"), c.r);
+    check("y al usuario se le devuelve su intento", c.devueltas === 1, c.devueltas);
+  }
+  {
+    const c = await escribir({ [PRINCIPAL]: "colgado", [RELEVO]: 429 });
+    check("un 429 del relevo no borra lo que gastó el principal", c.devueltas === 0, c.devueltas);
+  }
+
+  clearInterval(vivo);
+  AbortSignal.timeout = plazoReal;
+  globalThis.fetch = fetchReal;
+  console.error = errorReal;
 }
 
 console.log(

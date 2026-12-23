@@ -173,7 +173,7 @@ export async function refundAiUsage(
  * obligue a decidir aquí si se devuelve, en vez de caer callado en uno de los
  * dos lados.
  */
-function refundsQuota(failure: AiErrorKind): boolean {
+export function refundsQuota(failure: AiErrorKind): boolean {
   switch (failure) {
     case "rate_limit":
     case "config":

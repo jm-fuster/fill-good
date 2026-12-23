@@ -72,8 +72,8 @@ lateral y las hojas que suben desde abajo, diálogos centrados.
 - Clerk para la autenticación, conectado a Supabase con su integración nativa:
   las políticas de RLS evalúan el propio token de Clerk.
 - Vercel AI SDK con Gemini en el plan gratuito: 3.5 Flash-Lite para tickets y
-  menús, Helium para recetas. El modelo de cada tarea se cambia con una variable
-  de entorno.
+  menús, Helium para recetas (Flash-Lite de relevo si falla o tarda más de 25 s). El
+  modelo de cada tarea se cambia con una variable de entorno.
 - Serwist para la PWA (instalación, página sin conexión y compartir tickets
   desde otras apps) y Web Push para los avisos.
 - Vercel y Supabase en Fráncfort, con Vercel Cron para los avisos de caducidad y
