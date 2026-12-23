@@ -123,6 +123,12 @@ const nextConfig: NextConfig = {
     return [{ source: "/(.*)", headers: securityHeaders }];
   },
   experimental: {
+    // Sin los avisos de actualización de Next. Con ellos, `next dev` escribe en
+    // AGENTS.md que los agentes de IA sigan lo que diga la CLI, y el primer aviso
+    // DETIENE el `next build` que lance un agente, o sea la puerta del push.
+    // Subir de versión lo decide una persona; los fallos de seguridad los avisa
+    // Dependabot.
+    agentUpgrade: false,
     // Tickets: imágenes comprimidas + PDFs pueden pasar de 1 MB (límite por
     // defecto de los Server Actions).
     serverActions: {
