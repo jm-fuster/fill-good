@@ -8,8 +8,8 @@ import { ICON_VIEWBOXES } from "./slugs";
  * través de `slugs.ts`, que se genera del registro, porque este módulo llega al
  * navegador y el registro no debe (ver `scripts/gen-product-icon-sprite.mjs`).
  *
- * Estilo propio: iconos a color plano de Fluent Emoji Flat (MIT) más diecinueve
- * dibujados para la app en la misma gramática visual. Cada SVG trae sus propios
+ * Estilo propio: iconos a color plano de Fluent Emoji Flat (MIT) más cincuenta y
+ * cinco dibujados para la app en la misma gramática visual. Cada SVG trae sus propios
  * rellenos, así que el color no depende del tema: es lo que permite distinguir de un
  * vistazo un tomate de una manzana.
  */
@@ -23,37 +23,42 @@ export const ICON_SECTIONS: IconSection[] = [
   {
     title: "Fruta",
     slugs: [
-      "manzana", "manzana-verde", "platano", "naranja", "limon", "lima", "fresa", "frambuesa",
-      "uvas", "sandia", "pina", "pera", "melocoton", "ciruela", "cerezas",
-      "melon", "kiwi", "mango", "coco", "arandanos", "aguacate",
+      "manzana", "manzana-verde", "platano", "naranja", "limon", "lima", "pomelo", "fresa",
+      "frambuesa", "uvas", "uvas-verdes", "sandia", "pina", "pera", "melocoton", "ciruela",
+      "cerezas", "melon", "kiwi", "mango", "coco", "arandanos", "aguacate", "granada",
+      "higo", "caqui",
     ],
   },
   {
     title: "Verdura",
     slugs: [
-      "zanahoria", "tomate", "patata", "boniato", "cebolla", "ajo", "puerro", "pimiento",
-      "pimiento-rojo", "guindilla", "brocoli", "coliflor", "col", "maiz", "guisantes",
-      "pepino", "calabacin", "calabaza", "lechuga", "esparragos", "berenjena", "remolacha",
+      "zanahoria", "tomate", "patata", "boniato", "cebolla", "cebolla-morada", "ajo",
+      "puerro", "apio", "pimiento", "pimiento-rojo", "guindilla", "brocoli", "coliflor",
+      "col", "maiz", "guisantes", "judias-verdes", "pepino", "calabacin", "calabaza",
+      "lechuga", "espinacas", "esparragos", "berenjena", "remolacha", "rabano",
       "champinon", "aceituna", "jengibre",
     ],
   },
   {
     title: "Carne",
     slugs: [
-      "carne", "pollo", "costilla", "albondigas", "bacon", "jamon", "fiambre",
-      "chorizo", "perrito",
+      "carne", "carne-picada", "pollo", "costilla", "albondigas", "salchichas", "bacon",
+      "jamon", "fiambre", "chorizo", "tofu",
     ],
   },
   {
     title: "Pescado y marisco",
     slugs: [
       "pescado", "salmon", "gamba", "cangrejo", "langosta", "calamar", "pulpo",
-      "ostra", "surimi",
+      "ostra", "surimi", "sardinas",
     ],
   },
   {
     title: "Lácteos y huevos",
-    slugs: ["leche", "yogur", "queso", "huevo", "mantequilla", "helado", "helado-cucurucho"],
+    slugs: [
+      "leche", "yogur", "queso", "queso-blanco", "huevo", "mantequilla", "helado",
+      "helado-cucurucho",
+    ],
   },
   {
     title: "Panadería",
@@ -62,8 +67,10 @@ export const ICON_SECTIONS: IconSection[] = [
   {
     title: "Despensa",
     slugs: [
-      "arroz", "pasta", "cereales", "conserva", "atun", "tarro", "aceite", "miel", "sal",
-      "sarten", "hierbas", "harina", "cacahuetes", "castana", "alubias",
+      "arroz", "pasta", "cereales", "conserva", "atun", "tarro", "ketchup",
+      "mostaza", "mayonesa", "mermelada", "aceite", "miel", "sal", "azucar", "especias",
+      "hierbas", "harina", "alubias", "garbanzos", "cacahuetes", "almendras", "nueces",
+      "pistachos", "castana", "patatas-bolsa", "sarten",
     ],
   },
   {
@@ -76,14 +83,14 @@ export const ICON_SECTIONS: IconSection[] = [
   {
     title: "Bebidas",
     slugs: [
-      "agua", "cafe", "tetera", "mate", "refresco", "brik", "te-burbujas", "vaso",
-      "vino", "cerveza", "copas", "coctel", "champan",
+      "agua", "cafe", "tetera", "mate", "refresco", "brik", "zumo", "te-burbujas",
+      "vaso", "vino", "vino-blanco", "cerveza", "copas", "coctel", "champan",
     ],
   },
   {
     title: "Platos preparados",
     slugs: [
-      "pizza", "hamburguesa", "patatas-fritas", "sandwich", "taco",
+      "pizza", "hamburguesa", "perrito", "patatas-fritas", "sandwich", "taco",
       "burrito", "sushi", "sopa", "fideos", "ensalada",
       "paella", "tortilla", "empanadilla",
     ],
@@ -126,21 +133,21 @@ export const ICON_LABELS: Record<string, string> = {
   berenjena: "Berenjena", champinon: "Champiñón", aceituna: "Aceituna",
   jengibre: "Jengibre",
   carne: "Carne", pollo: "Pollo", costilla: "Costilla", bacon: "Bacon",
-  perrito: "Salchicha",
+  perrito: "Perrito caliente",
   pescado: "Pescado", gamba: "Gamba", cangrejo: "Cangrejo", langosta: "Langosta",
   calamar: "Calamar", ostra: "Ostra",
   leche: "Leche", queso: "Queso", huevo: "Huevo", mantequilla: "Mantequilla",
   helado: "Helado", "helado-cucurucho": "Cucurucho",
-  pan: "Pan", "pan-plano": "Pan de pita", baguette: "Baguette",
+  pan: "Pan", "pan-plano": "Tortillas de trigo y pita", baguette: "Baguette",
   croissant: "Croissant", bagel: "Bagel", pretzel: "Pretzel",
   tortitas: "Tortitas", gofre: "Gofre",
-  arroz: "Arroz", pasta: "Pasta", conserva: "Conserva", tarro: "Tarro",
+  arroz: "Arroz", pasta: "Pasta", conserva: "Conserva", tarro: "Salsa",
   miel: "Miel", sal: "Sal", cacahuetes: "Frutos secos", alubias: "Legumbres",
   chocolate: "Chocolate", galleta: "Galleta", caramelo: "Caramelo",
   piruleta: "Piruleta", donut: "Donut", tarta: "Tarta", cupcake: "Cupcake",
   pastel: "Pastel", flan: "Flan", palomitas: "Palomitas", dango: "Brocheta dulce",
   cafe: "Café", tetera: "Té", mate: "Mate", refresco: "Refresco",
-  "te-burbujas": "Té con burbujas", vaso: "Vaso", vino: "Vino",
+  "te-burbujas": "Té con burbujas", vaso: "Licor", vino: "Vino",
   cerveza: "Cerveza", copas: "Brindis", coctel: "Cóctel", champan: "Champán",
   pizza: "Pizza", hamburguesa: "Hamburguesa", "patatas-fritas": "Patatas fritas",
   sandwich: "Sándwich", taco: "Taco", burrito: "Burrito", sushi: "Sushi",
@@ -154,7 +161,7 @@ export const ICON_LABELS: Record<string, string> = {
   hielo: "Hielo", paquete: "Genérico", bombilla: "Bombilla", pila: "Pila",
   aguja: "Costura", regalo: "Regalo",
   // Ampliación L16b
-  sarten: "Sartén", hierbas: "Especias", castana: "Castaña", brik: "Brik",
+  sarten: "Sartén", hierbas: "Hierbas", castana: "Castaña", brik: "Brik",
   papelera: "Basura", desatascador: "Desatascador", bolsas: "Bolsas",
   maquinilla: "Maquinilla", tijeras: "Tijeras", pintalabios: "Cosmética",
   pastilla: "Medicamento", tirita: "Tirita", jeringa: "Jeringa",
@@ -165,7 +172,7 @@ export const ICON_LABELS: Record<string, string> = {
   puerro: "Puerro", col: "Col", calabaza: "Calabaza",
   esparragos: "Espárragos", remolacha: "Remolacha",
   // Ampliación L16d
-  yogur: "Yogur", agua: "Agua", aceite: "Aceite", harina: "Harina y azúcar",
+  yogur: "Yogur", agua: "Agua", aceite: "Aceite", harina: "Harina",
   jamon: "Jamón", tortilla: "Tortilla", calabacin: "Calabacín",
   coliflor: "Coliflor", boniato: "Boniato", paella: "Paella", pulpo: "Pulpo",
   surimi: "Surimi", empanadilla: "Empanadilla", cereales: "Cereales",
@@ -174,15 +181,26 @@ export const ICON_LABELS: Record<string, string> = {
   // Ampliación L16g
   salmon: "Salmón", chorizo: "Embutido", fiambre: "Fiambre",
   atun: "Atún en lata", "pimiento-rojo": "Pimiento rojo", albondigas: "Albóndigas",
+  // Ampliación L16h
+  "uvas-verdes": "Uva blanca", pomelo: "Pomelo", granada: "Granada", higo: "Higo",
+  caqui: "Caqui", "cebolla-morada": "Cebolla morada", apio: "Apio",
+  espinacas: "Espinacas", rabano: "Rábano", "judias-verdes": "Judías verdes",
+  "carne-picada": "Carne picada", salchichas: "Salchichas", tofu: "Tofu",
+  sardinas: "Sardinas en lata", "queso-blanco": "Queso blanco", ketchup: "Kétchup",
+  mostaza: "Mostaza", mayonesa: "Mayonesa", mermelada: "Mermelada",
+  especias: "Especias", azucar: "Azúcar", garbanzos: "Garbanzos",
+  almendras: "Almendras", nueces: "Nueces", pistachos: "Pistachos",
+  "patatas-bolsa": "Patatas de bolsa", zumo: "Zumo de naranja",
+  "vino-blanco": "Vino blanco",
 };
 
 /** Sinónimos de búsqueda por slug (además de la etiqueta). Normalizados aparte. */
 export const ICON_KEYWORDS: Record<string, string> = {
   "manzana-verde": "manzana verde granny smith golden",
   platano: "banana", naranja: "mandarina clementina", uvas: "uva racimo",
-  cacahuetes: "cacahuete nueces almendras frutos secos",
-  alubias: "judias lentejas garbanzos legumbre",
-  perrito: "salchicha frankfurt butifarra",
+  cacahuetes: "cacahuete anacardos avellanas pipas frutos secos",
+  alubias: "judias lentejas legumbre",
+  perrito: "salchicha frankfurt hot dog bocadillo",
   chorizo: "chorizo fuet salchichon longaniza sobrasada morcilla salami embutido curado",
   fiambre: "jamon cocido york pavo lonchas mortadela embutido",
   albondigas: "albondiga",
@@ -200,12 +218,12 @@ export const ICON_KEYWORDS: Record<string, string> = {
   arroz: "arroz risotto",
   pasta: "macarrones espaguetis fideos tallarines",
   conserva: "lata bote tomate frito maiz",
-  tarro: "bote mermelada salsa mayonesa mostaza ketchup pate hummus encurtidos",
+  tarro: "tarro bote salsa pesto sofrito pate hummus encurtidos conserva",
   cafe: "te infusion cafe",
   refresco: "cola bebida vaso",
   vino: "tinto blanco copa",
   cerveza: "birra cerveza",
-  "patatas-fritas": "chips aperitivo",
+  "patatas-fritas": "congeladas freir gajo",
   "bote-spray": "detergente lavavajillas suavizante lejia limpiador desodorante gel champu spray limpieza",
   jabon: "jabon gel pastilla",
   papel: "papel higienico cocina rollo servilletas",
@@ -217,7 +235,7 @@ export const ICON_KEYWORDS: Record<string, string> = {
   chocolate: "cacao colacao tableta bombones",
   paquete: "otros generico caja producto",
   sarten: "cocina cacerola olla freir",
-  hierbas: "especias especia oregano pimienta comino laurel perejil albahaca romero sal condimento curry pimenton azafran canela",
+  hierbas: "hierba oregano laurel perejil albahaca romero tomillo cilantro hierbabuena menta",
   castana: "castanas frutos secos nuez",
   brik: "tetrabrik carton zumo caldo leche",
   papelera: "basura residuos bolsa cubo",
@@ -239,16 +257,16 @@ export const ICON_KEYWORDS: Record<string, string> = {
   lima: "limon verde",
   frambuesa: "mora arandano frutos rojos",
   ciruela: "ciruelas",
-  guisantes: "guisante vaina judias verdes",
+  guisantes: "guisante vaina habas",
   puerro: "puerros",
   col: "repollo lombarda coles bruselas",
-  calabaza: "calabacin",
+  calabaza: "calabazas crema",
   esparragos: "esparrago trigueros",
   remolacha: "remolachas",
   yogur: "yogures yogurt griego desnatado lacteo",
   agua: "agua mineral botella garrafa",
   aceite: "aceite oliva girasol virgen extra",
-  harina: "harina azucar reposteria levadura",
+  harina: "harina reposteria levadura pan rallado",
   jamon: "jamon serrano iberico curado paleta",
   tortilla: "tortilla patatas espanola",
   calabacin: "calabacines",
@@ -263,6 +281,36 @@ export const ICON_KEYWORDS: Record<string, string> = {
   champinon: "champinones setas seta portobello shiitake",
   vaso: "whisky ron ginebra vodka vermut licor copa",
   guantes: "guante fregar latex vinilo",
+  "pan-plano": "pan pita naan wrap fajita tortilla trigo maiz",
+  pastel: "tarta cumpleanos entera",
+  "uvas-verdes": "uva verde moscatel racimo",
+  pomelo: "toronja",
+  granada: "granadas",
+  higo: "higos breva",
+  caqui: "kaki persimon",
+  "cebolla-morada": "cebolla roja",
+  espinacas: "espinaca acelga kale verdura hoja",
+  apio: "hinojo caldo",
+  rabano: "rabanos nabo",
+  "judias-verdes": "judia vaina",
+  "carne-picada": "picada mixta ternera cerdo burger",
+  salchichas: "salchicha frankfurt butifarra",
+  tofu: "tempeh seitan soja vegetal vegano",
+  sardinas: "sardinillas anchoas caballa lata conserva",
+  "queso-blanco": "fresco burgos mozzarella feta requeson brie camembert cabra ricotta",
+  ketchup: "catsup salsa tomate",
+  mostaza: "salsa",
+  mayonesa: "mahonesa alioli salsa",
+  mermelada: "confitura fresa melocoton",
+  especias: "especia pimenton pimienta comino curry canela azafran condimento",
+  azucar: "edulcorante stevia panela moreno terrones",
+  garbanzos: "garbanzo legumbre",
+  almendras: "almendra frutos secos",
+  nueces: "nuez frutos secos",
+  pistachos: "pistacho frutos secos",
+  "patatas-bolsa": "patatas fritas chips aperitivo snack nachos",
+  zumo: "zumo naranja vaso jugo",
+  "vino-blanco": "verdejo albarino copa",
 };
 
 /** ¿Existe un icono con este slug en el registro? Fuente de verdad para validar. */

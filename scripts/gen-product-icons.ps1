@@ -2,8 +2,9 @@
 #
 # Fuentes (TODAS a color plano y con la misma gramatica visual):
 #   - Fluent Emoji Flat (MIT) por defecto, via la API de Iconify.
-#   - Dibujos propios en assets/product-icons/*.svg (p='local') para los 19 conceptos
-#     que no existen a color en NINGUN set abierto: se revisaron las 41 colecciones
+#   - Dibujos propios en assets/product-icons/*.svg (p='local') para los 55 conceptos
+#     que no existen a color en NINGUN set abierto, o que existen en Fluent pero no se
+#     reconocian en la prueba a ciegas (L16h): se revisaron las 41 colecciones
 #     de Iconify con palette=true. Son originales de esta app, sin licencia de
 #     terceros que atribuir. Los 8 de L16d se comprobaron ademas contra el listado
 #     completo de fluent-emoji-flat (3145 nombres): no hay yogur, botella de agua,
@@ -51,7 +52,9 @@
 # llevan un swap que oscurece SOLO el tono que dibuja la silueta (el vaso de la
 # leche, la corteza de la baguette, el canto del plato de la mantequilla), en su
 # misma familia, y con eso pasan la regla como cualquier otro swap. El cuerpo que
-# dice QUE es no se toca: el queso sigue amarillo y la leche blanca. Quedan fuera,
+# dice QUE es no se toca: el queso sigue amarillo. El cristal palido (#AEDDFF) baja a
+# #5BB5F0 (2.3:1) cuando rellena la pieza entera (copa, salero): el #00A6ED de las
+# jarras, que alli es solo el borde, pesaba demasiado. Quedan fuera,
 # a proposito: 'limon' (dos formas planas sin borde ni sombra: el unico tono que
 # dibuja la silueta es el amarillo que lo hace limon), y 'llave' y 'wc', que no son
 # comida. Esos tres no se pongan donde el icono sea la prueba de algo (la landing).
@@ -74,19 +77,25 @@ $concepts = @(
   # al ocre de las sombras de pan.
   @{k='platano'; f='banana'; s=@{'#F9C23C'='#ED9200'; '#F3AD61'='#D3883E'}},
   @{k='naranja'; f='tangerine'}, @{k='limon'; f='lemon'}, @{k='fresa'; f='strawberry'},
-  @{k='uvas'; f='grapes'}, @{k='sandia'; f='watermelon'}, @{k='pina'; f='pineapple'},
+  @{k='uvas'; f='grapes'},
+  # La uva blanca es el mismo racimo en verdes; hoja y rabo cambian para que el
+  # racimo siga siendo lo mas claro del dibujo.
+  @{k='uvas-verdes'; f='grapes'; s=@{'#321B41'='#5F8A12'; '#533566'='#76A010'; '#433B6B'='#91BA15'; '#6B438B'='#A9CF2F'; '#608842'='#008463'; '#96C34A'='#A56953'}},
+  @{k='sandia'; f='watermelon'}, @{k='pina'; f='pineapple'},
   # Pera: el cuerpo neon (#C3EF3C, 1.3:1) baja a un verde pera de la misma tonalidad
   # y la hoja al verde oscuro de los rabos (#008463).
   @{k='pera'; f='pear'; s=@{'#C3EF3C'='#91BA15'; '#00D26A'='#008463'}},
   @{k='melocoton'; f='peach'}, @{k='cerezas'; f='cherries'},
   @{k='melon'; f='melon'}, @{k='kiwi'; f='kiwi-fruit'},
   @{k='mango'; f='mango'; s=@{'#FFB02E'='#F5961E'}},
-  @{k='coco'; f='coconut'}, @{k='arandanos'; f='blueberries'}, @{k='aguacate'; f='avocado'},
+  # Coco: la pulpa de Fluent es GRIS y a ciegas era una piedra; aqui es blanca.
+  @{k='coco'; f='coconut'; s=@{'#9B9B9B'='#F4F4F4'; '#D3D3D3'='#CDC4D6'}}, @{k='arandanos'; f='blueberries'}, @{k='aguacate'; f='avocado'},
   @{k='zanahoria'; f='carrot'}, @{k='tomate'; f='tomato'}, @{k='patata'; f='potato'},
-  # Ajo: la piel exterior (toda la silueta) pasa a gris lila, el de un ajo morado.
-  # Se probo el ocre (#E19747), que es lo que oscurece "en su familia", y al lado
-  # de 'cebolla' --ocre con vetas-- eran el mismo bulbo: el lila es lo que los separa.
-  @{k='cebolla'; f='onion'}, @{k='ajo'; f='garlic'; s=@{'#FFCE7C'='#A89BB5'}},
+  @{k='cebolla'; f='onion'},
+  @{k='cebolla-morada'; f='onion'; s=@{'#F3AD61'='#B4418E'; '#E19747'='#E78FCB'; '#D3883E'='#860F56'}},
+  # Ajo: el de Fluent, aun en lila, se leia como un jarron o un higo (no se le ven
+  # los dientes). Dibujo propio: cabeza con los dientes marcados y uno suelto.
+  @{k='ajo'; f='ajo'; p='local'},
   @{k='pimiento'; f='bell-pepper'},
   # El pimiento de Fluent es VERDE, y el de la cocina espanola (sofrito, asados) es
   # el rojo: mismo glifo con el cuerpo en rojos y el rabo en verde.
@@ -97,16 +106,15 @@ $concepts = @(
   # que no se compra en ningun sitio. El champinon comestible es 'brown-mushroom'.
   @{k='champinon'; f='brown-mushroom'}, @{k='aceituna'; f='olive'}, @{k='jengibre'; f='ginger-root'},
   @{k='cacahuetes'; f='peanuts'}, @{k='alubias'; f='beans'},
-  @{k='carne'; f='cut-of-meat'}, @{k='pollo'; f='poultry-leg'}, @{k='costilla'; f='meat-on-bone'},
+  @{k='carne'; f='cut-of-meat'}, @{k='pollo'; f='poultry-leg'}, @{k='costilla'; f='costilla'; p='local'},
   @{k='bacon'; f='bacon'}, @{k='perrito'; f='hot-dog'},
   @{k='pescado'; f='fish'}, @{k='gamba'; f='shrimp'}, @{k='cangrejo'; f='crab'},
   @{k='langosta'; f='lobster'}, @{k='calamar'; f='squid'}, @{k='ostra'; f='oyster'},
-  # Leche: el vaso es lo unico que dibuja la silueta; la leche sigue blanca.
-  @{k='leche'; f='glass-of-milk'; s=@{'#AEDDFF'='#00A6ED'}},
+  # Leche: el vaso solo de Fluent se confundia con agua. Brik con manchas y vaso.
+  @{k='leche'; f='leche'; p='local'},
   # Queso: la cara de arriba y los agujeros (el tono de sombra), no los costados.
   @{k='queso'; f='cheese-wedge'; s=@{'#FFB02E'='#E19747'}},
-  # Huevo: una sola forma de un solo color, asi que es el cuerpo: huevo moreno.
-  @{k='huevo'; f='egg'; s=@{'#F3AD61'='#E19747'}},
+  @{k='huevo'; f='huevo'; p='local'},
   # Mantequilla: el canto del plato cierra el contorno de abajo.
   @{k='mantequilla'; f='butter'; s=@{'#D3D3D3'='#9B9B9B'; '#F9C23C'='#FFB02E'}},
   @{k='helado'; f='ice-cream'}, @{k='helado-cucurucho'; f='soft-ice-cream'},
@@ -115,20 +123,22 @@ $concepts = @(
   @{k='baguette'; f='baguette-bread'; s=@{'#F3AD61'='#D3883E'}},
   @{k='bagel'; f='bagel'}, @{k='pretzel'; f='pretzel'}, @{k='tortitas'; f='pancakes'},
   @{k='arroz'; f='cooked-rice'}, @{k='pasta'; f='spaghetti'}, @{k='gofre'; f='waffle'},
-  @{k='pan-plano'; f='flatbread'},
-  @{k='conserva'; f='canned-food'}, @{k='miel'; f='honey-pot'}, @{k='sal'; f='salt'},
-  @{k='tarro'; f='jar'},
+  @{k='pan-plano'; f='pan-plano'; p='local'},
+  @{k='conserva'; f='canned-food'; s=@{'#D3D3D3'='#9B9B9B'}}, @{k='miel'; f='honey-pot'}, @{k='sal'; f='salt'; s=@{'#AEDDFF'='#5BB5F0'}},
+  @{k='tarro'; f='tarro'; p='local'},
   @{k='chocolate'; f='chocolate-bar'}, @{k='galleta'; f='cookie'}, @{k='caramelo'; f='candy'},
   @{k='piruleta'; f='lollipop'}, @{k='donut'; f='doughnut'}, @{k='tarta'; f='shortcake'},
-  @{k='cupcake'; f='cupcake'}, @{k='palomitas'; f='popcorn'}, @{k='pastel'; f='pie'},
+  @{k='cupcake'; f='cupcake'}, @{k='palomitas'; f='popcorn'}, @{k='pastel'; f='pastel'; p='local'},
   @{k='flan'; f='custard'}, @{k='dango'; f='dango'},
-  @{k='cafe'; f='hot-beverage'}, @{k='vino'; f='wine-glass'},
+  @{k='cafe'; f='hot-beverage'; s=@{'#D3D3D3'='#B4ACBC'; '#E6E6E6'='#CDC4D6'}},
+  @{k='vino'; f='wine-glass'; s=@{'#AEDDFF'='#5BB5F0'}},
+  @{k='vino-blanco'; f='wine-glass'; s=@{'#AEDDFF'='#5BB5F0'; '#BB1D80'='#F9C23C'; '#FF6DC6'='#FFF478'}},
   # Jarras: el cristal que rodea la cerveza al azul de la leche; en 'copas' las
   # asas quedan un punto mas oscuras que el cristal, como en el original.
   @{k='cerveza'; f='beer-mug'; s=@{'#AEDDFF'='#00A6ED'; '#83CBFF'='#00A6ED'}},
-  @{k='refresco'; f='cup-with-straw'}, @{k='coctel'; f='tropical-drink'},
+  @{k='refresco'; f='cup-with-straw'}, @{k='coctel'; f='tropical-drink'; s=@{'#AEDDFF'='#5BB5F0'}},
   @{k='champan'; f='bottle-with-popping-cork'}, @{k='tetera'; f='teapot'}, @{k='mate'; f='mate'},
-  @{k='vaso'; f='tumbler-glass'},
+  @{k='vaso'; f='vaso'; p='local'},
   @{k='copas'; f='clinking-beer-mugs'; s=@{'#AEDDFF'='#00A6ED'; '#83CBFF'='#0084CE'}},
   @{k='te-burbujas'; f='bubble-tea'},
   @{k='hielo'; f='ice'},
@@ -158,6 +168,7 @@ $concepts = @(
   # Ampliacion L16c - fruta/verdura: lo ultimo que queda en Fluent
   @{k='lima'; f='lime'}, @{k='guisantes'; f='pea-pod'},
   # Donantes de Fluent recoloreados: misma forma real, otra paleta.
+  @{k='pomelo'; f='lime'; s=@{'#44911B'='#FF822D'; '#86D72F'='#F8312F'; '#AAE64B'='#FF6F6A'}},
   @{k='ciruela'; f='peach'; s=@{'#FF822D'='#8D65C5'; '#FF6723'='#6B438B'}},
   # La frambuesa fue los arandanos de Fluent en rojo hasta oct-2026, y en la prueba
   # a ciegas dos de tres la llamaron GRANADA: las coronas de cinco puntas de los
@@ -178,9 +189,9 @@ $concepts = @(
   # Glifos de Fluent que ya existian y no estabamos usando. Antes estos productos
   # caian en un icono prestado que enganaba: el boniato en 'patata', el pulpo en
   # 'calamar', los cereales en 'conserva' (una lata).
-  @{k='boniato'; f='roasted-sweet-potato'}, @{k='paella'; f='shallow-pan-of-food'},
-  @{k='pulpo'; f='octopus'}, @{k='surimi'; f='fish-cake-with-swirl'},
-  @{k='cereales'; f='bowl-with-spoon'},
+  @{k='boniato'; f='roasted-sweet-potato'}, @{k='paella'; f='paella'; p='local'},
+  @{k='pulpo'; f='octopus'}, @{k='surimi'; f='surimi'; p='local'},
+  @{k='cereales'; f='cereales'; p='local'},
   # La empanadilla es uno de los palidos de Fluent: sus tres tonos son crema y el
   # mejor daba 1.92:1 sobre tarjeta blanca. El swap oscurece SOLO el borde, que es
   # el que dibuja la silueta; el relleno se queda como esta. Lo verifica
@@ -216,9 +227,34 @@ $concepts = @(
   @{k='chorizo'; f='chorizo'; p='local'},
   @{k='fiambre'; f='fiambre'; p='local'},
   @{k='atun'; f='atun'; p='local'},
-  # 'falafel' se descarto en L16d para croquetas porque se leia como albondiga: es
-  # justo lo que es ahora, con el interior verde de la que esta partida en carne.
-  @{k='albondigas'; f='falafel'; s=@{'#402A32'='#7D4533'; '#6D4534'='#A56953'; '#C3EF3C'='#FBB8AB'}}
+  # --- Ampliacion L16h (dic-2026) -------------------------------------------------
+  # Todo el set de comida paso la prueba a ciegas de L16g (tres jueces que solo ven
+  # la hoja numerada), y salieron dos listas. La primera, glifos de Fluent que NO se
+  # entendian y hoy son dibujo propio: cereales (un cuenco VACIO), surimi (un naruto
+  # japones; aqui se compran palitos), paella (una sarten), albondigas (el falafel
+  # recoloreado eran trufas), pan-plano (un boton), pastel, ajo, leche, costilla,
+  # huevo, tarro y vaso. La segunda, alimentos de compra habitual que salian con un
+  # icono que enganaba: el tofu era un chuleton; el rabano, una zanahoria; los higos,
+  # uvas; el azucar, un saco de harina; y mermelada, ketchup, mostaza y mayonesa, el
+  # mismo tarro gris.
+  @{k='albondigas'; f='albondigas'; p='local'},
+  @{k='granada'; f='granada'; p='local'}, @{k='higo'; f='higo'; p='local'},
+  @{k='caqui'; f='caqui'; p='local'},
+  @{k='espinacas'; f='espinacas'; p='local'}, @{k='apio'; f='apio'; p='local'},
+  @{k='rabano'; f='rabano'; p='local'}, @{k='judias-verdes'; f='judias-verdes'; p='local'},
+  @{k='salchichas'; f='salchichas'; p='local'}, @{k='carne-picada'; f='carne-picada'; p='local'},
+  @{k='tofu'; f='tofu'; p='local'}, @{k='sardinas'; f='sardinas'; p='local'},
+  @{k='queso-blanco'; f='queso-blanco'; p='local'},
+  @{k='ketchup'; f='ketchup'; p='local'}, @{k='mostaza'; f='mostaza'; p='local'},
+  @{k='mayonesa'; f='mayonesa'; p='local'}, @{k='mermelada'; f='mermelada'; p='local'},
+  @{k='especias'; f='especias'; p='local'}, @{k='azucar'; f='azucar'; p='local'},
+  @{k='garbanzos'; f='garbanzos'; p='local'}, @{k='almendras'; f='almendras'; p='local'},
+  @{k='nueces'; f='nueces'; p='local'}, @{k='pistachos'; f='pistachos'; p='local'},
+  @{k='patatas-bolsa'; f='patatas-bolsa'; p='local'}, @{k='zumo'; f='zumo'; p='local'}
+  # Descartado en L16h tras dibujarlo dos veces: lentejas. En un cuenco eran granos de
+  # cafe y sueltas, aceitunas: un disco de 3 px no tiene rasgo que lo delate. Siguen
+  # en 'alubias'. Tampoco valio la chuleta de cordero suelta (carne con borde de grasa
+  # = un ojo, el mismo fallo del mejillon): la costilla es un costillar.
   # Descartados en L16g tras dibujarlos: croquetas (con cualquier composicion se
   # leian como panecillos o patatas) y vinagre (ninguna botella decia vinagre: la
   # oscura era vino tinto y la marron salsa de soja). Siguen sin icono propio.
@@ -274,13 +310,32 @@ function Rename-SvgIds([string]$body, [string]$key) {
   return $body
 }
 
-# Descarga un SVG de Iconify. Devuelve $null SOLO si el icono no existe (404): eso
-# es un MISS de verdad. Cualquier otro fallo (429 por rafaga, 5xx, red caida) se
-# reintenta con espera creciente y, si no se recupera, LANZA: un fallo de red no
-# puede tratarse como "el icono ya no existe". Paso en oct-2026: Iconify contesto
-# 429 a partir del icono 65 y el generador escribio un registro con 65 de 164
-# iconos, como si los otros 99 hubieran desaparecido del set.
-function Get-RemoteSvg([string]$url) {
+# Descarga de Iconify TODOS los glifos de un set en UNA peticion (el JSON con
+# ?icons=a,b,c) y los devuelve en una tabla nombre -> { vb, body }. Iban uno a uno, y
+# mas de 100 peticiones seguidas acababan en 429: una regeneracion pasaba de diez
+# minutos de esperas. El nombre que no existe no esta en la tabla: eso es un MISS de
+# verdad. Cualquier otro fallo (429, 5xx, red caida) se reintenta con espera
+# creciente y, si no se recupera, LANZA: un fallo de red no puede tratarse como "el
+# icono ya no existe". Paso en oct-2026: con las descargas sueltas, Iconify contesto
+# 429 a partir del icono 65 y el generador escribio un registro con 65 de 164 iconos.
+function Get-RemoteIcons([string]$prefix, [string[]]$names) {
+  $url = "https://api.iconify.design/$prefix.json?icons=" + (($names | Sort-Object -Unique) -join ',')
+  $data = Get-RemoteText $url | ConvertFrom-Json
+  $table = @{}
+  foreach ($n in $names) {
+    # Un nombre retirado puede seguir vivo como alias de otro.
+    $src = $n
+    if ($data.aliases -and $data.aliases.$n) { $src = $data.aliases.$n.parent }
+    $icon = $data.icons.$src
+    if (-not $icon) { continue }
+    $w = if ($icon.width) { $icon.width } elseif ($data.width) { $data.width } else { 16 }
+    $h = if ($icon.height) { $icon.height } elseif ($data.height) { $data.height } else { 16 }
+    $table[$n] = @{ vb = ("{0} {1} {2} {3}" -f [int]$icon.left, [int]$icon.top, $w, $h); body = $icon.body }
+  }
+  return $table
+}
+
+function Get-RemoteText([string]$url) {
   for ($try = 1; $try -le 6; $try++) {
     try { return (New-Object System.Net.WebClient).DownloadString($url) }
     catch {
@@ -289,7 +344,7 @@ function Get-RemoteSvg([string]$url) {
       while ($ex -and -not ($ex -is [System.Net.WebException])) { $ex = $ex.InnerException }
       $resp = if ($ex) { $ex.Response } else { $null }
       $code = if ($resp) { [int]$resp.StatusCode } else { 0 }
-      if ($code -eq 404) { return $null }
+      if ($code -eq 404) { throw ("{0}: el set no existe" -f $url) }
       if ($try -eq 6) { throw ("{0}: {1}" -f $url, $_.Exception.Message) }
       $wait = [Math]::Pow(2, $try)
       if ($resp -and $resp.Headers['Retry-After']) {
@@ -349,16 +404,22 @@ $ok = @(); $miss = @()
 
 $localDir = Join-Path $PSScriptRoot "..\assets\product-icons"
 
+# Sin try: un fallo de red aborta el script ANTES de escribir nada (ver
+# Get-RemoteIcons). El registro que hay en disco se queda como estaba.
+$remote = @{}
+$concepts | Where-Object { $_.p -ne 'local' } | Group-Object { if ($_.p) { $_.p } else { $default } } | ForEach-Object {
+  $remote[$_.Name] = Get-RemoteIcons $_.Name @($_.Group | ForEach-Object { $_.f })
+}
+
 foreach ($c in $concepts) {
   $p = if ($c.p) { $c.p } else { $default }
   $svg = $null
   if ($p -eq 'local') {
     $path = Join-Path $localDir ($c.f + ".svg")
     if (Test-Path $path) { $svg = [System.IO.File]::ReadAllText($path) }
-  } else {
-    # Sin try: un fallo de red aborta el script ANTES de escribir nada (ver
-    # Get-RemoteSvg). El registro que hay en disco se queda como estaba.
-    $svg = Get-RemoteSvg "https://api.iconify.design/$p/$($c.f).svg"
+  } elseif ($remote[$p][$c.f]) {
+    $r = $remote[$p][$c.f]
+    $svg = '<svg viewBox="' + $r.vb + '">' + $r.body + '</svg>'
   }
   if (-not $svg -or $svg -notmatch '<svg') { $miss += ("{0} ({1}:{2})" -f $c.k, $p, $c.f); continue }
 
@@ -408,7 +469,7 @@ foreach ($c in $concepts) {
 
 $sb = [System.Text.StringBuilder]::new()
 [void]$sb.AppendLine("// GENERADO - no editar a mano. Iconos a color (cada SVG trae sus rellenos).")
-[void]$sb.AppendLine("// Fuentes: Fluent Emoji Flat (MIT) y 19 dibujos propios (assets/product-icons/).")
+[void]$sb.AppendLine("// Fuentes: Fluent Emoji Flat (MIT) y 55 dibujos propios (assets/product-icons/).")
 [void]$sb.AppendLine("// Cada entrada guarda su viewBox (vb) porque los sets no comparten lienzo.")
 [void]$sb.AppendLine("// Regenerar con scripts/gen-product-icons.ps1.")
 [void]$sb.AppendLine("//")
