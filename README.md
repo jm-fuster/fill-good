@@ -71,9 +71,9 @@ lateral y las hojas que suben desde abajo, diálogos centrados.
 - Supabase: Postgres con Row Level Security por hogar, y Realtime para la lista.
 - Clerk para la autenticación, conectado a Supabase con su integración nativa:
   las políticas de RLS evalúan el propio token de Clerk.
-- Vercel AI SDK con Gemini en el plan gratuito: 3.5 Flash para menús y recetas,
-  3.5 Flash-Lite para tickets. El modelo de cada tarea se cambia con una
-  variable de entorno.
+- Vercel AI SDK con Gemini en el plan gratuito: 3.5 Flash-Lite para tickets y
+  menús, Helium para recetas (Flash-Lite de relevo si falla o tarda más de 25 s). El
+  modelo de cada tarea se cambia con una variable de entorno.
 - Serwist para la PWA (instalación, página sin conexión y compartir tickets
   desde otras apps) y Web Push para los avisos.
 - Vercel y Supabase en Fráncfort, con Vercel Cron para los avisos de caducidad y
@@ -116,7 +116,9 @@ producción, y las puntúa con el código del repo, sin que ningún modelo juzgu
 otro. En agosto de 2026, Gemini 3.6 Flash empató con 3.5 en todo lo que se
 podía contar, pero tardó entre 35 y 105 segundos por menú frente a 31–38, y la
 Server Action corta a los 60. Se quedó 3.5. De paso salieron tres fallos del
-prompt, dos de ellos tapados por un rescate silencioso.
+prompt, dos de ellos tapados por un rescate silencioso. En diciembre Google
+redirigió 3.5 Flash a 3.6 y la mayoría de los menús dejaron de llegar a tiempo;
+al medir otra vez, 3.5 Flash-Lite entregó cinco de cinco.
 
 **El nombre de una línea de ticket es la clave con la que se reconoce el
 producto.** Con el peso y el importe dentro, 119 de los 125 nombres aprendidos

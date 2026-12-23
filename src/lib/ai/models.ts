@@ -41,14 +41,34 @@ const DEFAULT_MODELS = {
    */
   menus: "gemini-3.5-flash-lite",
   /**
-   * Cómo se cocina un plato: cantidades por ingrediente y pasos. Flash porque
-   * esto no es extraer lo que ya está escrito, es escribirlo, y con una razón
-   * más: las cantidades que salgan de aquí acaban
+   * Cómo se cocina un plato: cantidades por ingrediente y pasos. Aquí manda la
+   * calidad y no la rapidez, al revés que en los menús: esas cantidades acaban
    * en la lista de la compra y en el descuento del inventario, así que un «500 g
-   * de azafrán» no es una frase fea, es dinero. Es UNA llamada por receta y a
-   * petición del usuario, así que bajarla a lite ahorraría ruido.
+   * de azafrán» no es una frase fea, es dinero.
+   *
+   * Probado el 23-dic-2026 con ocho platos, uno de ellos inventado. Helium
+   * respetó todas las cantidades que ya había y dejó vacío el plato que no
+   * existe; lite cambió una (los pasos pedían 2 yogures y la lista decía 1) y se
+   * inventó la receta.
+   *
+   * Lo que se pierde: helium no siempre llega. Entregó 8 de 14 antes de los 45 s
+   * a los que aborta la acción; las que llegaron tardaron 3-21 s y casi todas
+   * las demás se quedaron colgadas hasta el corte, sin depender del plato. Y en
+   * el plan gratuito da 20 peticiones al día para todo el proyecto. Por las dos
+   * cosas esta tarea tiene relevo (`FALLBACK_MODELS`).
    */
-  recipes: "gemini-3.5-flash",
+  recipes: "gemini-helium",
+} as const;
+
+/**
+ * Modelo de RELEVO: a quién se le pide lo mismo cuando el de la tarea no
+ * contesta. Solo lo tienen las recetas, que es donde el mejor modelo es también
+ * el que falla: lite contesta en 1-5 s, y una receta algo peor es mejor que
+ * esperar 45 s para leer un error. Cuándo entra lo decide quien llama
+ * (`generateRecipeWithFallback`).
+ */
+const FALLBACK_MODELS = {
+  recipes: "gemini-3.5-flash-lite",
 } as const;
 
 export type AiTask = keyof typeof DEFAULT_MODELS;
@@ -62,4 +82,11 @@ const ENV_KEYS: Record<AiTask, string> = {
 export function getModel(task: AiTask): LanguageModel {
   const modelId = process.env[ENV_KEYS[task]] ?? DEFAULT_MODELS[task];
   return google(modelId);
+}
+
+/** El de relevo de una tarea; las que no tienen no compilan. */
+export function getFallbackModel(
+  task: keyof typeof FALLBACK_MODELS,
+): LanguageModel {
+  return google(FALLBACK_MODELS[task]);
 }
