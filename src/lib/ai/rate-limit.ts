@@ -168,10 +168,10 @@ export async function refundAiUsage(
 
 /**
  * ¿Este fallo deja la cuota de Gemini como estaba? Solo cuando el proveedor
- * rechazó la petición sin generar: saturado (429) o mal configurado. Va en un
- * `switch` exhaustivo para que un tipo de fallo nuevo en `classifyAiError`
- * obligue a decidir aquí si se devuelve, en vez de caer callado en uno de los
- * dos lados.
+ * rechazó la petición sin generar: saturado (429 o 503) o mal configurado. Va
+ * en un `switch` exhaustivo para que un tipo de fallo nuevo en
+ * `classifyAiError` obligue a decidir aquí si se devuelve, en vez de caer
+ * callado en uno de los dos lados.
  */
 export function refundsQuota(failure: AiErrorKind): boolean {
   switch (failure) {

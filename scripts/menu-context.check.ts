@@ -37,6 +37,11 @@
  *     propio mínimo y que una configuración imposible se rinda en vez de
  *     colgarse (el bucle de `enforceMin` corre dentro de una Server Action).
  *
+ * Cubre también `recent-repeats.ts`, que cambia por otra receta del hogar los
+ * platos que la IA repite de las semanas anteriores. Lo que más se vigila es
+ * cuándo NO lo hace: la app no sabe qué lleva una receta, así que en una casa con
+ * dieta o ingredientes a evitar el plato repetido se queda.
+ *
  * Y cubre una línea del CONTRATO con el modelo (`menuSchema`): que un hueco
  * pueda llegar vacío. Un `.min(1)` en los platos de cada hueco parece una
  * salvaguarda y era un fallo total: la regla «los miércoles no planifiques cena»
@@ -76,6 +81,11 @@ import {
   type MenuStructure,
   type ValidatableRule,
 } from "@/features/menus/rules";
+import {
+  freshAlternative,
+  replaceRecentRepeats,
+  type RepeatContext,
+} from "@/features/menus/recent-repeats";
 import {
   assessWeekBudget,
   servingsFactor,
@@ -1223,6 +1233,122 @@ seccion("El contrato con el modelo: un hueco puede llegar vacío");
         { ...plato(), ingredients: [{ name: "Tomates", quantity: 1, unit: "cucharadas" }] },
       ]),
     ).success,
+  );
+}
+
+// ---------------------------------------------------------------------------
+seccion("Platos que la IA repite: cuándo los cambia la app y cuándo no");
+// ---------------------------------------------------------------------------
+
+{
+  const recetario = (...nombres: string[]) =>
+    nombres.map((name) => ({ id: name, name, mealTypes: [] as string[] }));
+  const casa = (extra: Partial<RepeatContext> = {}): RepeatContext => ({
+    recentDishes: [{ name: "Lentejas" }, { name: "Pisto" }],
+    candidates: recetario("Pisto", "Arroz", "Merluza", "Lentejas"),
+    rules: [],
+    dietStyle: "omnivore",
+    avoidText: null,
+    ...extra,
+  });
+  const nombres = (menu: MenuStructure) =>
+    menu.days
+      .flatMap((d) => d.meals.flatMap((m) => m.dishes.map((x) => x.name)))
+      .join();
+  const semana = (...dias: MenuDay[]): MenuStructure => ({ days: dias });
+  const LENTEJAS = guardada("Lentejas");
+
+  {
+    const menu = semana(dia(0, { cena: [LENTEJAS] }));
+    const antes = JSON.stringify(menu);
+    const r = nombres(replaceRecentRepeats(menu, casa()));
+    check(
+      "un plato repetido se cambia por la primera receta que no lo sea",
+      r === "Arroz",
+      r,
+    );
+    check("sin mutar el menú que recibe", JSON.stringify(menu) === antes);
+  }
+  {
+    const menu = semana(dia(0, { cena: [inventado("LENTEJAS")] }));
+    const r = nombres(replaceRecentRepeats(menu, casa()));
+    check("también si lo ha escrito a su manera y sin enlazarlo", r === "Arroz", r);
+  }
+  {
+    const menu = semana(dia(0, { comida: [guardada("Arroz")], cena: [LENTEJAS] }));
+    const r = nombres(replaceRecentRepeats(menu, casa()));
+    check("la receta nueva no puede estar ya en la semana", r === "Arroz,Merluza", r);
+  }
+  {
+    const menu = semana(
+      dia(0, { cena: [LENTEJAS] }),
+      dia(1, { cena: [guardada("Pisto")] }),
+    );
+    const r = nombres(replaceRecentRepeats(menu, casa()));
+    check("dos repetidos no se cambian por la misma", r === "Arroz,Merluza", r);
+  }
+  {
+    const candidates = [
+      { id: "Tostadas", name: "Tostadas", mealTypes: ["breakfast"] },
+    ];
+    const menu = semana(dia(0, { cena: [LENTEJAS] }));
+    const r = nombres(replaceRecentRepeats(menu, casa({ candidates })));
+    check("si ninguna encaja, se queda: mejor repetir que un hueco", r === "Lentejas", r);
+  }
+  {
+    const menu = semana(
+      dia(0, { cena: [LENTEJAS], locked: true }),
+      dia(1, { cena: [fijado("Lentejas", "Lentejas")] }),
+    );
+    const r = nombres(replaceRecentRepeats(menu, casa()));
+    check("lo ya vivido y lo fijado no se tocan", r === "Lentejas,Lentejas", r);
+  }
+  {
+    const rules = [
+      { kind: "recipe_min_week", recipeId: "Lentejas", textRule: null },
+    ];
+    const menu = semana(dia(0, { cena: [LENTEJAS] }));
+    const r = nombres(replaceRecentRepeats(menu, casa({ rules })));
+    check("lo que una regla exige cada semana no es repetirse", r === "Lentejas", r);
+  }
+
+  /*
+    Lo que más importa de esta sección. La app no sabe qué lleva una receta: la
+    dieta y lo que se evita solo están en el prompt. Quitar esta guarda no rompe
+    ningún tipo ni ninguna pantalla; le pone gluten a quien no puede comerlo.
+  */
+  const casos: [string, Partial<RepeatContext>][] = [
+    ["sin gluten", { dietStyle: "gluten_free" }],
+    ["vegetariana", { dietStyle: "vegetarian" }],
+    ["vegana", { dietStyle: "vegan" }],
+    ["que evita un ingrediente", { avoidText: "marisco" }],
+    [
+      "con una regla escrita a mano",
+      {
+        rules: [
+          { kind: "free_text", recipeId: null, textRule: "Los lunes, legumbre" },
+        ],
+      },
+    ],
+  ];
+  for (const [caso, extra] of casos) {
+    check(
+      `en una casa ${caso} la app no elige por su cuenta`,
+      freshAlternative(LENTEJAS, "dinner", [], casa(extra)) === null,
+    );
+  }
+  check(
+    "«ingredientes a evitar» en blanco no cuenta como evitar",
+    freshAlternative(LENTEJAS, "dinner", [], casa({ avoidText: "  " }))?.id ===
+      "Arroz",
+  );
+  check(
+    "el desayuno se puede repetir",
+    freshAlternative(LENTEJAS, "breakfast", [], casa()) === null,
+  );
+  check(
+    "un plato que no se repite se queda",
+    freshAlternative(inventado("Sopa"), "dinner", [], casa()) === null,
   );
 }
 

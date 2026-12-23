@@ -73,6 +73,11 @@ import {
   summarizeAvailability,
   type RecipeAvailability,
 } from "./prompt-context";
+import {
+  freshAlternative,
+  replaceRecentRepeats,
+  type RepeatContext,
+} from "./recent-repeats";
 import { isSkipReason } from "./skip-reason";
 import { weeklyBudgetTarget } from "./week-budget";
 import type { MissingCandidate } from "./missing";
@@ -462,6 +467,17 @@ async function loadHouseholdMenuContext(
   };
 }
 
+/** Lo que necesita `recent-repeats.ts` del contexto del hogar. */
+function repeatContext(context: HouseholdMenuContext): RepeatContext {
+  return {
+    recentDishes: context.recentDishes,
+    candidates: context.recipes,
+    rules: context.activeRules,
+    dietStyle: context.prefs.dietStyle,
+    avoidText: context.prefs.avoidText,
+  };
+}
+
 /**
  * Resuelve a qué receta guardada se refiere un plato propuesto por la IA: el id
  * explícito si existe y, si no cuadra, el nombre normalizado. Trabaja sobre el
@@ -721,12 +737,17 @@ async function generateMenu(
             unit: ing.unit,
           })),
         };
+        const savedRecipeId = savedResolver.resolve(
+          dish.saved_recipe_id,
+          dish.recipe_name,
+        );
         return {
-          savedRecipeId: savedResolver.resolve(
-            dish.saved_recipe_id,
+          savedRecipeId,
+          // El nombre de la RECETA si la hay: es el que llevan los platos de las
+          // semanas anteriores, contra los que se compara para no repetir.
+          name:
+            (savedRecipeId && savedResolver.byId.get(savedRecipeId)?.name) ||
             dish.recipe_name,
-          ),
-          name: dish.recipe_name,
           payload,
         };
       });
@@ -757,7 +778,10 @@ async function generateMenu(
     };
   });
 
-  const patched = validateAndPatchRules({ days: structDays }, validatable);
+  const patched = validateAndPatchRules(
+    replaceRecentRepeats({ days: structDays }, repeatContext(context)),
+    validatable,
+  );
 
   // --- Inserción sin contaminar la tabla recipes ---
   // "replace" arrasa el resto de la semana; "fill" borra solo lo generado por IA
@@ -1412,10 +1436,22 @@ async function generateDishForSlot({
     };
   }
 
-  const savedId = makeSavedRecipeResolver(savedRecipes).resolve(
-    dish.saved_recipe_id,
-    dish.recipe_name,
+  const resolver = makeSavedRecipeResolver(savedRecipes);
+  const savedId = resolver.resolve(dish.saved_recipe_id, dish.recipe_name);
+
+  // La misma red que la semana entera: si repite un plato de las dos semanas
+  // anteriores, se cambia por una receta que no esté ya en esta ni sea la que se
+  // quería cambiar.
+  const fresh = freshAlternative(
+    {
+      savedRecipeId: savedId,
+      name: (savedId && resolver.byId.get(savedId)?.name) || dish.recipe_name,
+    },
+    slot,
+    currentDish ? [...otherDishes, currentDish] : otherDishes,
+    repeatContext(context),
   );
+  if (fresh) return { recipeId: fresh.id };
 
   // Determina el recipe_id destino: receta guardada o receta efímera nueva.
   if (savedId) return { recipeId: savedId };

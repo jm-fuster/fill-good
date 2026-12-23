@@ -25,11 +25,8 @@ export function classifyAiError(err: unknown): AiErrorKind {
   if (RetryError.isInstance(err) && err.reason === "abort") return "timeout";
   if (isAbortLike(err) || isAbortLike(unwrapped)) return "timeout";
 
-  // Rate limit: 429 en APICallError (posiblemente envuelto por RetryError).
-  if (APICallError.isInstance(err) && err.statusCode === 429) return "rate_limit";
-  if (APICallError.isInstance(unwrapped) && unwrapped.statusCode === 429) {
-    return "rate_limit";
-  }
+  // Saturado: sin cuota (429) o sin capacidad (503).
+  if (isSaturated(err) || isSaturated(unwrapped)) return "rate_limit";
 
   /*
     Configuración rota, que es lo que NO se distinguía y salía como «other»:
@@ -48,6 +45,21 @@ export function classifyAiError(err: unknown): AiErrorKind {
   if (isConfigLike(err) || isConfigLike(unwrapped)) return "config";
 
   return "other";
+}
+
+/**
+ * ¿Google ha rechazado la petición por saturación, sin llegar a generar?
+ *
+ * El 429 es la cuota de la app; el 503, que Google no da abasto («This model is
+ * currently experiencing high demand»), y en el plan gratuito es el más común de
+ * los dos. Faltaba, y salía como «other»: a quien escaneaba un ticket se le pedía
+ * una foto más nítida y encima perdía el intento. Los demás 5xx se quedan fuera:
+ * un 500 o un 504 pueden llegar con el modelo ya trabajando.
+ */
+function isSaturated(e: unknown): boolean {
+  return (
+    APICallError.isInstance(e) && (e.statusCode === 429 || e.statusCode === 503)
+  );
 }
 
 function isConfigLike(e: unknown): boolean {

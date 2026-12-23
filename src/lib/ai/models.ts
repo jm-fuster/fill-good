@@ -34,10 +34,10 @@ const DEFAULT_MODELS = {
    * validador), helium 1 de 5, 3.6-flash 2 de 8 y 3.8-flash 0 de 8.
    *
    * Lo que se pierde: lite repite uno o dos platos de las dos semanas
-   * anteriores aunque el prompt se lo prohíba, y eso NO tiene red debajo (las
-   * reglas de frecuencia, los huecos cerrados y el presupuesto sí son
-   * deterministas: `rules.ts`, `week-budget.ts`). `gemini-helium` no repite y
-   * cabe mejor en el presupuesto, pero tarda 57-85 s.
+   * anteriores aunque el prompt se lo prohíba. Los cambia la app
+   * (`recent-repeats.ts`), salvo en las casas con dieta, ingredientes a evitar o
+   * reglas en texto libre, que solo entiende el modelo. `gemini-helium` no
+   * repite y cabe mejor en el presupuesto, pero tarda 57-85 s.
    */
   menus: "gemini-3.5-flash-lite",
   /**

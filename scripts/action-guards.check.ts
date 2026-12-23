@@ -39,6 +39,7 @@ import {
   computeMissingForMenuAction,
   copyPreviousWeekAction,
   duplicateMenuEntryAction,
+  generateMenuAction,
   generateSlotEntryAction,
   moveMenuEntryAction,
   removeMenuEntryAction,
@@ -49,7 +50,7 @@ import {
   updateMenuEntryAction,
 } from "@/features/menus/actions";
 import { PLACEHOLDER_DISH_TEXT } from "@/features/menus/rules";
-import { deleteReceiptAction } from "@/features/receipts/actions";
+import { deleteReceiptAction, scanReceiptAction } from "@/features/receipts/actions";
 import { generateRecipeDetailsAction } from "@/features/recipes/actions";
 import {
   getWeekDays,
@@ -869,14 +870,15 @@ const MANANA_O_DESPUES = DIA_DE_OTRA_SEMANA;
 }
 
 // ---------------------------------------------------------------------------
-// El relevo de modelo al escribir una receta
+// Las acciones que llaman a la IA
 // ---------------------------------------------------------------------------
 
 /*
   Aquí lo falso es la RED, no el SDK: `generateObject`, el provider de Google y
   la clasificación de errores corren de verdad sobre un `fetch` que contesta por
   Google. Es lo que hace falta para fijar lo que el compilador no ve: a qué modelo
-  se llama, cuántas veces, y cuándo NO se llama al segundo.
+  se llama, cuántas veces, cuándo NO se llama al segundo y qué se hace con lo que
+  contesta.
 */
 console.log("\nEl relevo de modelo de las recetas");
 {
@@ -905,34 +907,18 @@ console.log("\nEl relevo de modelo de las recetas");
   // con la petición colgada el proceso se cierra antes de que venza el plazo.
   const vivo = setInterval(() => {}, 1_000);
 
-  const receta = (modelo: string, vacia: boolean) => ({
-    candidates: [
-      {
-        content: {
-          role: "model",
-          parts: [
-            {
-              text: JSON.stringify({
-                prep_minutes: vacia ? null : 30,
-                ingredients: vacia
-                  ? []
-                  : [{ name: "Arroz", quantity: 200, unit: "g" }],
-                steps: vacia ? [] : [`Escrito por ${modelo}.`],
-              }),
-            },
-          ],
-        },
-        finishReason: "STOP",
-      },
-    ],
-    usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 },
-  });
+  type Guion = Record<string, Respuesta | Respuesta[]>;
 
   /**
-   * Pide una receta con cada modelo contestando lo que diga el caso; con una
-   * lista, una respuesta por intento.
+   * Ejecuta una acción con cada modelo contestando lo que diga el guion; con una
+   * lista, una respuesta por intento. `contenido` es el JSON que escribe el
+   * modelo cuando contesta.
    */
-  async function escribir(guion: Record<string, Respuesta | Respuesta[]>) {
+  async function conGoogle<T>(
+    guion: Guion,
+    contenido: (modelo: string, vacia: boolean) => unknown,
+    accion: () => Promise<T>,
+  ) {
     const llamadas: string[] = [];
     let devueltas = 0;
     plazos = [];
@@ -948,7 +934,22 @@ console.log("\nEl relevo de modelo de las recetas");
       const dice = guion[modelo];
       const r = Array.isArray(dice) ? dice[previas] : dice;
       if (r === "bien" || r === "vacia") {
-        return Response.json(receta(modelo, r === "vacia"));
+        return Response.json({
+          candidates: [
+            {
+              content: {
+                role: "model",
+                parts: [{ text: JSON.stringify(contenido(modelo, r === "vacia")) }],
+              },
+              finishReason: "STOP",
+            },
+          ],
+          usageMetadata: {
+            promptTokenCount: 1,
+            candidatesTokenCount: 1,
+            totalTokenCount: 2,
+          },
+        });
       }
       if (r === "colgado") {
         return new Promise<Response>((_resolve, reject) => {
@@ -962,15 +963,29 @@ console.log("\nEl relevo de modelo de las recetas");
         { status: r ?? 500, headers: { "retry-after-ms": "1" } },
       );
     }) as typeof fetch;
+    const r = await accion();
+    return { r, llamadas, devueltas };
+  }
+
+  async function escribir(guion: Guion) {
     usar({});
-    const r = await generateRecipeDetailsAction({
-      name: "Arroz caldoso",
-      description: null,
-      servings: 2,
-      mealTypes: ["lunch"],
-      ingredients: [],
-    });
-    return { r, llamadas, devueltas, paso: r.details?.steps[0] };
+    const c = await conGoogle(
+      guion,
+      (modelo, vacia) => ({
+        prep_minutes: vacia ? null : 30,
+        ingredients: vacia ? [] : [{ name: "Arroz", quantity: 200, unit: "g" }],
+        steps: vacia ? [] : [`Escrito por ${modelo}.`],
+      }),
+      () =>
+        generateRecipeDetailsAction({
+          name: "Arroz caldoso",
+          description: null,
+          servings: 2,
+          mealTypes: ["lunch"],
+          ingredients: [],
+        }),
+    );
+    return { ...c, paso: c.r.details?.steps[0] };
   }
 
   {
@@ -1024,6 +1039,91 @@ console.log("\nEl relevo de modelo de las recetas");
   {
     const c = await escribir({ [PRINCIPAL]: "colgado", [RELEVO]: 429 });
     check("un 429 del relevo no borra lo que gastó el principal", c.devueltas === 0, c.devueltas);
+  }
+
+  // --- Google saturado -----------------------------------------------------
+
+  /*
+    El 503 es Google sin capacidad, y salía como un fallo cualquiera: al que
+    escaneaba un ticket se le pedía «una foto más nítida» y perdía el intento.
+  */
+  console.log("\nGoogle saturado no es culpa de tu foto");
+  for (const codigo of [503, 429] as const) {
+    usar({});
+    const form = new FormData();
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+    form.set("file", new File([jpeg], "ticket.jpg", { type: "image/jpeg" }));
+    const c = await conGoogle({ [RELEVO]: codigo }, () => ({}), () =>
+      scanReceiptAction({}, form),
+    );
+    check(`un ${codigo} al leer un ticket se cuenta como saturación`, (c.r.error ?? "").includes("saturado"), c);
+    check("y devuelve el intento", c.devueltas === 1, c);
+  }
+  {
+    const c = await escribir({ [PRINCIPAL]: 503, [RELEVO]: 503 });
+    check("lo mismo con los dos modelos de las recetas", (c.r.error ?? "").includes("saturado") && c.devueltas === 1, c);
+  }
+
+  // --- Los platos que la IA repite -------------------------------------------
+
+  /*
+    La decisión la fija `check:menu`; aquí, que las DOS puertas que piden platos
+    a la IA la usen de verdad. Olvidarla en una es la forma habitual de fallar.
+  */
+  console.log("\nLos platos repetidos se cambian en las dos puertas");
+  const PROXIMA = shiftWeek(SEMANA, 1);
+  const ANTERIOR = shiftWeek(PROXIMA, -1);
+  const recetas = [
+    { id: "r-lentejas", name: "Lentejas" },
+    { id: "r-tortilla", name: "Tortilla de patatas" },
+  ].map((r) => ({
+    ...r,
+    meal_types: [],
+    seasons: ["all"],
+    servings: 2,
+    prep_minutes: 30,
+    recipe_ingredients: [],
+  }));
+  const plato = { recipe_name: "lentejas", saved_recipe_id: null, description: null, ingredients: [] };
+  const conPrefs = (prefs: Record<string, unknown>) =>
+    usar({
+      weekly_menus: {
+        single: { id: "m-nuevo" },
+        list: [{ id: "m-prev", generated_by: "ai", week_start: ANTERIOR }],
+      },
+      menu_entries: {
+        list: [
+          { id: "e-prev", menu_id: "m-prev", date: ANTERIOR, meal_slot: "dinner", position: 0, recipe_id: "r-lentejas", free_text: null, cooked_at: null, skipped_at: null, skipped_reason: null, source: "ai", pinned: false, recipe: { name: "Lentejas", is_saved: true, source: "manual" } },
+        ],
+      },
+      recipes: { list: recetas },
+      household_menu_prefs: {
+        single: { goal: "balanced", diet_style: "omnivore", avoid_text: null, servings: 2, plan_breakfast: false, checkin_enabled: true, ...prefs },
+      },
+    });
+  const puestos = (cliente: SupabaseClient<Database>) =>
+    escriturasEn(cliente, "menu_entries")
+      .filter((e) => e.op === "insert")
+      .map((e) => e.datos.recipe_id);
+
+  const puertas = {
+    "la semana entera": {
+      contenido: { days: [{ day_index: 6, meals: [{ slot: "dinner", dishes: [plato] }] }] },
+      accion: () => generateMenuAction(PROXIMA),
+    },
+    "un hueco suelto": {
+      contenido: plato,
+      accion: () => generateSlotEntryAction(PROXIMA, getWeekDays(PROXIMA)[6]!, "dinner"),
+    },
+  };
+  for (const [nombre, puerta] of Object.entries(puertas)) {
+    const normal = conPrefs({});
+    const c = await conGoogle({ [RELEVO]: "bien" }, () => puerta.contenido, puerta.accion);
+    check(`${nombre}: lo de la semana pasada se cambia por otra receta`, !c.r.error && puestos(normal).join() === "r-tortilla", { r: c.r, puestos: puestos(normal) });
+
+    const sinGluten = conPrefs({ diet_style: "gluten_free" });
+    const d = await conGoogle({ [RELEVO]: "bien" }, () => puerta.contenido, puerta.accion);
+    check(`${nombre}: en una casa sin gluten la app no elige por su cuenta`, !d.r.error && puestos(sinGluten).join() === "r-lentejas", { r: d.r, puestos: puestos(sinGluten) });
   }
 
   clearInterval(vivo);
