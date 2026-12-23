@@ -75,7 +75,7 @@ const OUT_DIR = requireEnv("COMPARE_OUT");
 
 /** Modelos a comparar. Por defecto, el de producción contra la generación siguiente. */
 const MODELS = (
-  process.env.COMPARE_MODELS ?? "gemini-3.5-flash,gemini-3.6-flash"
+  process.env.COMPARE_MODELS ?? "gemini-3.5-flash-lite,gemini-helium"
 )
   .split(",")
   .map((m) => m.trim())

@@ -7,8 +7,10 @@
  * `check:*`:
  *
  *   · Necesita `GOOGLE_GENERATIVE_AI_API_KEY` en `.env.local` y GASTA cuota del
- *     free tier: son RUNS × modelos llamadas de verdad. No lo metas en CI ni en
- *     `build:check`.
+ *     free tier: son RUNS × modelos llamadas de verdad, y hasta el triple si el
+ *     modelo está saturado, porque el SDK reintenta. Algunos modelos solo dan 20
+ *     al día POR PROYECTO, o sea que si producción usa la misma clave, medir la
+ *     deja sin IA hasta el día siguiente. No lo metas en CI ni en `build:check`.
  *   · Escribe informe, prompt y respuestas en `node_modules/.cache/compare-menu`,
  *     fuera del árbol versionado, y la ruta se imprime al acabar.
  *
@@ -17,7 +19,7 @@
  *   RUNS=1 npm run compare:menu                # una pasada rápida
  *   DRY=1 npm run compare:menu                 # solo el contexto, sin llamadas
  *   SKIP_RULE=1 npm run compare:menu           # con regla de hueco cerrado
- *   COMPARE_MODELS=gemini-3.5-flash,gemini-3.6-flash npm run compare:menu
+ *   COMPARE_MODELS=gemini-3.5-flash-lite,gemini-3.6-flash npm run compare:menu
  */
 import { build } from "esbuild";
 import { mkdir, rm } from "node:fs/promises";

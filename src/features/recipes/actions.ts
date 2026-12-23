@@ -10,10 +10,14 @@ import { normalizeName } from "@/lib/normalize";
 import type { Database } from "@/lib/supabase/types";
 import { aiErrorForLog, classifyAiError, type AiErrorKind } from "@/lib/ai/errors";
 import { serverFailureMessage } from "@/lib/server-failure";
-import { getModel } from "@/lib/ai/models";
-import { enforceAiRateLimit, refundAiUsage } from "@/lib/ai/rate-limit";
+import { getFallbackModel, getModel } from "@/lib/ai/models";
+import {
+  enforceAiRateLimit,
+  refundAiUsage,
+  refundsQuota,
+} from "@/lib/ai/rate-limit";
 import { buildRecipeDetailsPrompt } from "@/lib/ai/recipe-prompt";
-import { recipeDetailsSchema } from "@/lib/ai/recipe-schema";
+import { recipeDetailsSchema, type RecipeDetails } from "@/lib/ai/recipe-schema";
 import { aiConsentError, getAiConsent } from "@/features/ai-consent/queries";
 import { getCurrentHousehold } from "@/features/household/queries";
 import {
@@ -572,6 +576,76 @@ export async function getRecipeCookingAction(
 }
 
 /**
+ * Lo que se espera en total. Un plato, no una semana: 45 s frente a los 60 s del
+ * menú. Si tarda más que esto, lo que llegue tarde ya no lo está esperando nadie.
+ */
+const RECIPE_DEADLINE_MS = 45_000;
+
+/**
+ * Lo que se espera al modelo principal antes de pasar al de relevo. Medido el
+ * 23-dic-2026: helium contestó en 3-21 s o no contestó antes de los 45, así que
+ * a los 25 no se pierde ninguna receta buena y al relevo le quedan 20 s para
+ * algo que hace en 1-5.
+ */
+const RECIPE_PRIMARY_MS = 25_000;
+
+/**
+ * Le pide la receta al modelo de la tarea y, si falla, al de relevo.
+ *
+ * Pasa al relevo ante CUALQUIER fallo, también uno de configuración: un id que
+ * Google retira es un 404, y ahí el segundo modelo es justo lo que salva la
+ * receta. Lo que NO es un fallo es una respuesta vacía: es lo que helium contesta
+ * a un plato que no existe, y el relevo se inventaría uno.
+ */
+async function generateRecipeWithFallback(
+  prompt: string,
+): Promise<
+  | { generated: RecipeDetails }
+  | { shown: AiErrorKind; billed: AiErrorKind }
+> {
+  // Los dos plazos corren desde ya: el relevo gasta lo que quede del total, no un
+  // plazo nuevo encima del primero.
+  const deadline = AbortSignal.timeout(RECIPE_DEADLINE_MS);
+
+  let first: AiErrorKind;
+  try {
+    const { object } = await generateObject({
+      model: getModel("recipes"),
+      schema: recipeDetailsSchema,
+      abortSignal: AbortSignal.timeout(RECIPE_PRIMARY_MS),
+      // Sin los reintentos del SDK: si está saturado, el segundo intento es el
+      // otro modelo, no el mismo.
+      maxRetries: 0,
+      prompt,
+    });
+    return { generated: object };
+  } catch (err) {
+    console.error("La receta pasa al modelo de relevo:", aiErrorForLog(err));
+    first = classifyAiError(err);
+  }
+
+  try {
+    const { object } = await generateObject({
+      model: getFallbackModel("recipes"),
+      schema: recipeDetailsSchema,
+      abortSignal: deadline,
+      // Uno más que los del SDK: con esperas de 2, 4 y 8 s caben en los 20 s que
+      // le quedan como poco, y aquí detrás ya no hay nadie más a quien pedírselo.
+      maxRetries: 3,
+      prompt,
+    });
+    return { generated: object };
+  } catch (err) {
+    console.error("Error al escribir la receta:", aiErrorForLog(err));
+    const last = classifyAiError(err);
+    // Al usuario se le cuenta el último fallo, pero la cuota solo se le devuelve
+    // si NINGUNO de los dos llegó a trabajar: un 429 del relevo no borra los
+    // 25 s que el primero estuvo generando.
+    return { shown: last, billed: refundsQuota(first) ? last : first };
+  }
+}
+
+/**
  * Le pide al modelo cómo se cocina un plato y devuelve el resultado ya mezclado
  * con lo que la receta tuviera escrito (`ai-draft.ts`).
  *
@@ -591,32 +665,23 @@ async function askForRecipeDetails(input: {
   details?: RecipeDetailsDraft;
   failure?: AiErrorKind;
 }> {
-  let generated;
-  try {
-    const { object } = await generateObject({
-      model: getModel("recipes"),
-      schema: recipeDetailsSchema,
-      // Un plato, no una semana: 45 s frente a los 60 s del menú. Si tarda más
-      // que esto, lo que llegue tarde ya no lo está esperando nadie.
-      abortSignal: AbortSignal.timeout(45_000),
-      prompt: buildRecipeDetailsPrompt({
-        name: input.name,
-        description: input.description,
-        servings: input.servings,
-        mealTypes: input.mealTypes,
-        existing: input.existing.map((i) => ({
-          name: i.name,
-          quantity: i.quantity,
-          unit: i.unit,
-        })),
-      }),
-    });
-    generated = object;
-  } catch (err) {
-    console.error("Error al escribir la receta:", aiErrorForLog(err));
-    const kind = classifyAiError(err);
+  const outcome = await generateRecipeWithFallback(
+    buildRecipeDetailsPrompt({
+      name: input.name,
+      description: input.description,
+      servings: input.servings,
+      mealTypes: input.mealTypes,
+      existing: input.existing.map((i) => ({
+        name: i.name,
+        quantity: i.quantity,
+        unit: i.unit,
+      })),
+    }),
+  );
+  if (!("generated" in outcome)) {
+    const kind = outcome.shown;
     return {
-      failure: kind,
+      failure: outcome.billed,
       error:
         kind === "rate_limit"
           ? "El servicio de IA está saturado ahora mismo. Espera un minuto y vuelve a intentarlo."
@@ -627,6 +692,7 @@ async function askForRecipeDetails(input: {
               : "No se pudo escribir la receta. Vuelve a intentarlo.",
     };
   }
+  const { generated } = outcome;
 
   /*
     Aquí es donde se comprueba que ha llegado algo, y no en el schema:
