@@ -61,6 +61,12 @@ const eslintConfig = defineConfig([
     // return de primer nivel, `figma` y `ARGS` como parámetros): no es un módulo
     // y el parser lo rechazaría. Los scripts de Node de design/figma sí se lintan.
     "design/figma/plugin/**",
+    // Los worktrees de otras ramas viven DENTRO del proyecto y ESLint no mira
+    // el .gitignore de git: sin esto, el lint de la carpeta principal recorría
+    // también el código y el `.next` de la otra rama (unos 20.000 avisos).
+    // Solo los worktrees, no todo `.claude/`: ahí está el hook del push, que
+    // es código del repo y se linta.
+    ".claude/worktrees/**",
   ]),
 ]);
 
