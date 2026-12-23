@@ -94,7 +94,7 @@ export type ValidatableRule = {
 // ---------------------------------------------------------------------------
 
 /** Copia profunda de la estructura (no muta la entrada; `payload` por referencia). */
-function cloneMenu(menu: MenuStructure): MenuStructure {
+export function cloneMenu(menu: MenuStructure): MenuStructure {
   return {
     days: menu.days.map((day) => ({
       dayIndex: day.dayIndex,
@@ -125,7 +125,7 @@ function countRecipe(menu: MenuStructure, recipeId: string): number {
 }
 
 /** ¿El hueco admite esta receta según sus tipos de comida? Sin tipos ⇒ cualquiera. */
-function slotAcceptsRecipe(slot: string, mealTypes: string[]): boolean {
+export function slotAcceptsRecipe(slot: string, mealTypes: string[]): boolean {
   return mealTypes.length === 0 || mealTypes.includes(slot);
 }
 
