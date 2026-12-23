@@ -41,14 +41,22 @@ const DEFAULT_MODELS = {
    */
   menus: "gemini-3.5-flash-lite",
   /**
-   * Cómo se cocina un plato: cantidades por ingrediente y pasos. Flash porque
-   * esto no es extraer lo que ya está escrito, es escribirlo, y con una razón
-   * más: las cantidades que salgan de aquí acaban
+   * Cómo se cocina un plato: cantidades por ingrediente y pasos. Aquí manda la
+   * calidad y no la rapidez, al revés que en los menús: esas cantidades acaban
    * en la lista de la compra y en el descuento del inventario, así que un «500 g
-   * de azafrán» no es una frase fea, es dinero. Es UNA llamada por receta y a
-   * petición del usuario, así que bajarla a lite ahorraría ruido.
+   * de azafrán» no es una frase fea, es dinero.
+   *
+   * Probado el 23-dic-2026 con ocho platos, uno de ellos inventado. Helium
+   * respetó todas las cantidades que ya había y dejó vacío el plato que no
+   * existe; lite cambió una (los pasos pedían 2 yogures y la lista decía 1) y se
+   * inventó la receta.
+   *
+   * Lo que se pierde: helium no siempre llega. Entregó 8 de 14 antes de los 45 s
+   * a los que aborta la acción; las que llegaron tardaron 3-21 s y casi todas
+   * las demás se quedaron colgadas hasta el corte, sin error de cuota y sin
+   * depender del plato. Lite contesta en 1-5 s.
    */
-  recipes: "gemini-3.5-flash",
+  recipes: "gemini-helium",
 } as const;
 
 export type AiTask = keyof typeof DEFAULT_MODELS;
