@@ -39,23 +39,27 @@ const KEYWORD_TO_SLUG: Record<string, string> = {
   "granny smith": "manzana-verde", "manzana golden": "manzana-verde",
   "manzanas golden": "manzana-verde",
   platano: "platano", banana: "platano", naranja: "naranja",
-  mandarina: "naranja", clementina: "naranja", pomelo: "naranja",
+  mandarina: "naranja", clementina: "naranja", pomelo: "pomelo",
   limon: "limon", lima: "lima",
   fresa: "fresa", freson: "fresa", uva: "uvas", sandia: "sandia", pina: "pina",
   pera: "pera", melocoton: "melocoton", nectarina: "melocoton",
   albaricoque: "melocoton", nispero: "melocoton", paraguayo: "melocoton",
+  // La uva sin apellido es la negra; la de Nochevieja suele decirlo.
+  "uva blanca": "uvas-verdes", "uva verde": "uvas-verdes",
   cereza: "cerezas", picota: "cerezas",
   ciruela: "ciruela", melon: "melon", kiwi: "kiwi", mango: "mango", coco: "coco",
-  papaya: "mango", maracuya: "mango", caqui: "melocoton",
+  papaya: "mango", maracuya: "mango", caqui: "caqui",
+  kaki: "caqui", persimon: "caqui",
   arandano: "arandanos", frambuesa: "frambuesa", mora: "frambuesa",
-  grosella: "frambuesa", granada: "frambuesa",
-  higo: "uvas", datil: "castana", chirimoya: "pera", membrillo: "pera",
+  grosella: "frambuesa", granada: "granada",
+  higo: "higo", breva: "higo", datil: "castana", chirimoya: "pera", membrillo: "pera",
   aguacate: "aguacate", guacamole: "aguacate",
   // Verdura
   zanahoria: "zanahoria", tomate: "tomate", "tomate frito": "conserva",
-  patata: "patata", "patatas fritas": "patatas-fritas", boniato: "boniato",
+  patata: "patata", boniato: "boniato",
   batata: "boniato", cebolla: "cebolla", cebolleta: "cebolla",
-  chalota: "cebolla",
+  chalota: "cebolla", "cebolla morada": "cebolla-morada",
+  "cebolla roja": "cebolla-morada",
   ajo: "ajo", puerro: "puerro", pimiento: "pimiento", guindilla: "guindilla",
   // El pimiento a secas es el verde de Fluent; el rojo tiene que decirlo. Las
   // variedades van con "pimiento" delante porque "piquillo" empata en longitud
@@ -72,32 +76,44 @@ const KEYWORD_TO_SLUG: Record<string, string> = {
   // dibujarla salía peor que no tenerla. Cae en la hoja verde, que es lo más
   // cercano de verdad. Si algún día aparece una, basta añadirla al registro.
   alcachofa: "lechuga",
-  guisante: "guisantes", "judias verdes": "guisantes", pepino: "pepino",
+  guisante: "guisantes", "judias verdes": "judias-verdes", pepino: "pepino",
   pepinillo: "pepino",
   calabacin: "calabacin", calabaza: "calabaza", lechuga: "lechuga",
   canonigos: "lechuga", rucula: "lechuga", endivia: "lechuga", cogollo: "lechuga",
-  escarola: "lechuga", berros: "lechuga", apio: "lechuga", hinojo: "lechuga",
-  espinaca: "lechuga", acelga: "lechuga", esparrago: "esparragos",
+  escarola: "lechuga", berros: "lechuga", mezclum: "lechuga",
+  // "brotes de soja" es verdura: sin esta clave lo reclamaba la salsa de soja.
+  brotes: "lechuga",
+  apio: "apio", hinojo: "apio",
+  espinaca: "espinacas", acelga: "espinacas", kale: "espinacas", esparrago: "esparragos",
   trigueros: "esparragos", berenjena: "berenjena", remolacha: "remolacha",
-  nabo: "zanahoria", chirivia: "zanahoria", rabano: "zanahoria",
+  // El nabo es blanco con el cuello rosado: más cerca del rábano que de la zanahoria.
+  nabo: "rabano", rabano: "rabano", rabanito: "rabano", chirivia: "zanahoria",
   champinon: "champinon", seta: "champinon", portobello: "champinon",
   shiitake: "champinon", boletus: "champinon",
   aceituna: "aceituna", alcaparra: "aceituna", encurtido: "aceituna",
   piparra: "guindilla",
   jengibre: "jengibre",
   // Carne. Ojo: "filete", "lomo" y "solomillo" son DÉBILES (ver WEAK_KEYWORDS).
-  carne: "carne", ternera: "carne", cerdo: "carne", "carne picada": "carne",
+  carne: "carne", ternera: "carne", cerdo: "carne",
+  "carne picada": "carne-picada", "ternera picada": "carne-picada",
+  "cerdo picado": "carne-picada", "picada mixta": "carne-picada",
   filete: "carne", solomillo: "carne", lomo: "carne", conejo: "carne",
   carrillera: "carne", carrillada: "carne", entrecot: "carne",
   churrasco: "carne", codillo: "carne", "secreto iberico": "carne",
   "presa iberica": "carne", "pluma iberica": "carne",
-  albondiga: "albondigas", tofu: "carne", seitan: "carne",
+  albondiga: "albondigas",
+  // Hasta L16h salían con el chuletón, justo a quien no come carne.
+  tofu: "tofu", seitan: "tofu", tempeh: "tofu", heura: "tofu",
+  "soja texturizada": "tofu",
   pollo: "pollo",
   pavo: "pollo", pechuga: "pollo", muslo: "pollo", alitas: "pollo",
+  nugget: "pollo",
   costilla: "costilla", chuleta: "costilla",
   cordero: "costilla", bacon: "bacon", panceta: "bacon",
-  // La salchicha fresca es el perrito; el embutido CURADO tiene su icono.
-  salchicha: "perrito", butifarra: "perrito",
+  // La salchicha va suelta; el perrito es el bocadillo, y el embutido CURADO tiene
+  // su propio icono.
+  salchicha: "salchichas", butifarra: "salchichas", frankfurt: "salchichas",
+  "perrito caliente": "perrito", "hot dog": "perrito",
   chorizo: "chorizo", embutido: "chorizo", fuet: "chorizo",
   salchichon: "chorizo", longaniza: "chorizo", morcilla: "chorizo",
   sobrasada: "chorizo", chistorra: "chorizo", txistorra: "chorizo",
@@ -116,9 +132,15 @@ const KEYWORD_TO_SLUG: Record<string, string> = {
   pescado: "pescado", salmon: "salmon", merluza: "pescado",
   // "Atún" en una lista de la compra es casi siempre la lata; el fresco lo dice.
   atun: "atun", "atun fresco": "pescado", "lomo de atun": "pescado",
-  ventresca: "atun", melva: "atun", "bonito del norte": "atun",
+  ventresca: "atun", melva: "atun", bonito: "atun",
   sardina: "pescado", bacalao: "pescado", lubina: "pescado", dorada: "pescado",
-  boqueron: "pescado", anchoa: "pescado", rape: "pescado", rodaballo: "pescado",
+  boqueron: "pescado",
+  // La anchoa se compra en lata. La sardina a secas es la de la pescadería, y solo
+  // pasa a la lata si el nombre lo dice; "lata" es débil, así que necesita la suya.
+  anchoa: "sardinas", sardinilla: "sardinas", "sardinas en aceite": "sardinas",
+  "sardinas en tomate": "sardinas", "sardinas en escabeche": "sardinas",
+  "sardinas en lata": "sardinas", "lata de sardinas": "sardinas",
+  "caballa en aceite": "sardinas",  rape: "pescado", rodaballo: "pescado",
   trucha: "pescado", caballa: "pescado", panga: "pescado", perca: "pescado",
   gamba: "gamba", langostino: "gamba", marisco: "gamba", quisquilla: "gamba",
   // "buey" a secas es carne; solo el buey DE MAR es marisco.
@@ -130,11 +152,19 @@ const KEYWORD_TO_SLUG: Record<string, string> = {
   ostra: "ostra", mejillon: "ostra", berberecho: "ostra", almeja: "ostra",
   navaja: "ostra", vieira: "ostra", zamburina: "ostra", percebe: "ostra",
   surimi: "surimi", "palitos de cangrejo": "surimi",
+  "muslitos de mar": "surimi",
   // Lácteos y huevos
   leche: "leche", yogur: "yogur", yogurt: "yogur", kefir: "yogur",
   cuajada: "yogur", bifidus: "yogur", actimel: "yogur", danacol: "yogur",
   nata: "leche", batido: "leche",
-  queso: "queso", requeson: "queso", mascarpone: "queso", mozzarella: "queso",
+  queso: "queso", quesito: "queso",
+  // Los blancos y tiernos no son la cuña amarilla con agujeros.
+  "queso fresco": "queso-blanco", "queso blanco": "queso-blanco",
+  "queso de burgos": "queso-blanco", "queso de cabra": "queso-blanco",
+  "queso feta": "queso-blanco", feta: "queso-blanco", brie: "queso-blanco",
+  "queso brie": "queso-blanco", "queso camembert": "queso-blanco",
+  camembert: "queso-blanco", mozzarella: "queso-blanco", burrata: "queso-blanco",
+  ricotta: "queso-blanco", requeson: "queso-blanco", mascarpone: "queso-blanco",
   huevo: "huevo", mantequilla: "mantequilla",
   margarina: "mantequilla", helado: "helado",
   // Panadería y cereales
@@ -145,7 +175,9 @@ const KEYWORD_TO_SLUG: Record<string, string> = {
   "pan de cereales": "pan", "pan de hamburguesa": "pan",
   // "pan" empieza antes que "pita": el compuesto necesita su propia clave.
   "pan de pita": "pan-plano",
-  baguette: "baguette", croissant: "croissant", bagel: "bagel",
+  naan: "pan-plano", wrap: "pan-plano",
+  baguette: "baguette", chapata: "baguette", croissant: "croissant",
+  napolitana: "croissant", ensaimada: "croissant", bagel: "bagel",
   pretzel: "pretzel", tortita: "tortitas", gofre: "gofre", pita: "pan-plano",
   // Las tortillas de trigo/maíz son pan plano, no la tortilla de patatas. Ganan
   // por longitud a la regla "tortilla" de más abajo.
@@ -160,17 +192,20 @@ const KEYWORD_TO_SLUG: Record<string, string> = {
   harina: "harina", bicarbonato: "harina",
   cuscus: "arroz", quinoa: "arroz", bulgur: "arroz",
   cereales: "cereales", cereal: "cereales", muesli: "cereales",
-  granola: "cereales", avena: "cereales",
+  granola: "cereales", avena: "cereales", "corn flakes": "cereales",
   tostada: "pan", biscote: "pan", picos: "pan", colines: "pan", regana: "pan",
   // Despensa
-  conserva: "conserva", lata: "conserva", garbanzo: "alubias", lenteja: "alubias",
+  conserva: "conserva", lata: "conserva", garbanzo: "garbanzos", lenteja: "alubias",
   alubia: "alubias", judia: "alubias", legumbre: "alubias", tarro: "tarro",
-  mermelada: "tarro", salsa: "tarro", mayonesa: "tarro", ketchup: "tarro",
-  mostaza: "tarro", tabasco: "tarro", hummus: "tarro", pate: "tarro",
+  mermelada: "mermelada", confitura: "mermelada", salsa: "tarro",
+  mayonesa: "mayonesa", mahonesa: "mayonesa", alioli: "mayonesa",
+  ketchup: "ketchup", mostaza: "mostaza", pesto: "tarro", tabasco: "tarro", hummus: "tarro", pate: "tarro",
   foie: "tarro", soja: "tarro", pisto: "conserva",
-  miel: "miel", sal: "sal", azucar: "harina", levadura: "harina",
+  miel: "miel", sal: "sal", azucar: "azucar", edulcorante: "azucar", stevia: "azucar",
+  sacarina: "azucar", panela: "azucar", levadura: "harina",
   gelatina: "harina", vinagre: "tarro",
   aceite: "aceite", cafe: "cafe", cacao: "chocolate", colacao: "chocolate",
+  nocilla: "chocolate", nutella: "chocolate",
   // Nada de "cocido" a secas: es un adjetivo ("pulpo cocido", "jamón cocido") y le
   // ganaba por longitud al producto de verdad.
   caldo: "sopa", sopa: "sopa", potaje: "sopa", "cocido madrileno": "sopa",
@@ -190,29 +225,44 @@ const KEYWORD_TO_SLUG: Record<string, string> = {
   // Postre lácteo en tarrina, no un plato de arroz ni un vaso de leche.
   "arroz con leche": "yogur",
   "frutos secos": "cacahuetes", cacahuete: "cacahuetes",
-  nuez: "cacahuetes", almendra: "cacahuetes", avellana: "cacahuetes",
-  pistacho: "cacahuetes",
+  // El plural va aparte: "nuez" es clave corta y no cubre la z → c de "nueces".
+  nuez: "nueces", nueces: "nueces", "nuez moscada": "especias",
+  almendra: "almendras", pistacho: "pistachos", avellana: "cacahuetes",
+  anacardo: "cacahuetes", pipas: "cacahuetes",
+  // "Patatas fritas" en una lista de la compra es la bolsa (en el catálogo sembrado
+  // está en «Snacks y dulces»); las de freír lo dicen.
+  "patatas fritas": "patatas-bolsa", "patatas chips": "patatas-bolsa",
+  chips: "patatas-bolsa", nachos: "patatas-bolsa", doritos: "patatas-bolsa",
+  gusanitos: "patatas-bolsa", aperitivo: "patatas-bolsa", snack: "patatas-bolsa",
+  "patatas fritas congeladas": "patatas-fritas", "patatas para freir": "patatas-fritas",
+  "patatas prefritas": "patatas-fritas", "patatas gajo": "patatas-fritas",
+  chipotle: "guindilla",
   // Dulces
   chocolate: "chocolate", galleta: "galleta", caramelo: "caramelo",
-  chuche: "caramelo", piruleta: "piruleta", donut: "donut", tarta: "tarta",
+  chuche: "caramelo", gominola: "caramelo", chicle: "caramelo",
+  "tarta de cumpleanos": "pastel", sobao: "cupcake", piruleta: "piruleta", donut: "donut", tarta: "tarta",
   cupcake: "cupcake", magdalena: "cupcake", bizcocho: "tarta", pastel: "pastel",
   flan: "flan", natilla: "flan", palomita: "palomitas",
   // Bebidas
-  te: "tetera", infusion: "tetera", mate: "mate", refresco: "refresco",
+  te: "tetera", infusion: "tetera", manzanilla: "tetera", mate: "mate", refresco: "refresco",
   cola: "refresco", tonica: "refresco", bitter: "refresco",
   isotonica: "refresco", "bebida energetica": "refresco", kombucha: "refresco",
   // Nada de "moscatel" a secas: también es uva de mesa.
-  agua: "agua", vino: "vino", "pedro ximenez": "vino", jerez: "vino",
+  agua: "agua", vino: "vino", "vino blanco": "vino-blanco",
+  verdejo: "vino-blanco", albarino: "vino-blanco", "vino verdejo": "vino-blanco",
+  "vino albarino": "vino-blanco", sangria: "coctel", "tinto de verano": "coctel", "pedro ximenez": "vino", jerez: "vino",
   // El vaso de whisky de Fluent vale para cualquier licor.
   whisky: "vaso", ron: "vaso", ginebra: "vaso", vodka: "vaso",
   vermut: "vaso", licor: "vaso", brandy: "vaso", orujo: "vaso",
   horchata: "brik",
   // El brik (🧃) ES un zumo, así que lo que viene en cartón va aquí y no al vaso
-  // de refresco. Ojo: "zumo de naranja" cae antes en "naranja", que es más largo.
-  zumo: "brik", gazpacho: "brik", "bebida vegetal": "brik",
+  // de refresco. El de naranja tiene el suyo; los demás son su fruta (ver
+  // WEAK_KEYWORDS).
+  zumo: "brik", "zumo de naranja": "zumo", gazpacho: "brik", salmorejo: "brik", "bebida vegetal": "brik",
   "bebida de avena": "brik", "bebida de soja": "brik",
   "bebida de arroz": "brik", "bebida de almendra": "brik",
   "leche de avena": "brik", "leche de soja": "brik",
+  "leche de almendras": "brik", "leche de coco": "brik",
   cerveza: "cerveza", birra: "cerveza", coctel: "coctel", champan: "champan",
   cava: "champan", sidra: "champan",
   // Platos preparados
@@ -262,11 +312,13 @@ const KEYWORD_TO_SLUG: Record<string, string> = {
   bastoncillo: "tirita", mascarilla: "tirita", betadine: "tirita",
   jeringa: "jeringa", jeringuilla: "jeringa", termometro: "termometro",
   // Cocina / despensa extra
-  sarten: "sarten", especias: "hierbas", especia: "hierbas", oregano: "hierbas",
-  pimienta: "hierbas", comino: "hierbas", laurel: "hierbas", perejil: "hierbas",
-  albahaca: "hierbas", condimento: "hierbas", curry: "hierbas",
-  pimenton: "hierbas", azafran: "hierbas", canela: "hierbas",
-  romero: "hierbas", tomillo: "hierbas", castana: "castana",
+  // Lo que viene molido en bote es especia; lo que se reconoce por la hoja, hierba.
+  sarten: "sarten", especias: "especias", especia: "especias", pimienta: "especias",
+  comino: "especias", condimento: "especias", curry: "especias",
+  curcuma: "especias", cayena: "especias", pimenton: "especias",
+  azafran: "especias", canela: "especias", oregano: "hierbas", laurel: "hierbas",
+  perejil: "hierbas", albahaca: "hierbas", cilantro: "hierbas",
+  hierbabuena: "hierbas", romero: "hierbas", tomillo: "hierbas", castana: "castana",
   tetrabrik: "brik", "tetra brik": "brik",
   // Bebé y mascotas
   biberon: "biberon", papilla: "biberon", panal: "biberon", pienso: "huellas",
@@ -352,8 +404,9 @@ const WEAK_KEYWORDS = new Set([
   // que decidía el orden en que se declararon las claves, y «Tarro de miel» con el
   // tarro porque le ganaba por longitud a «miel».
   "lata", "tarro", "conserva",
-  // «Zumo de naranja» es la naranja a propósito (el diccionario ya lo contaba): el
-  // zumo solo se queda con el brik cuando no dice de qué es.
+  // «Zumo de piña» es la piña a propósito (el diccionario ya lo contaba): el zumo
+  // solo se queda con el brik cuando no dice de qué es. El de naranja es la excepción
+  // desde L16h: tiene dibujo propio y su clave de varias palabras no es débil.
   "zumo",
 ]);
 

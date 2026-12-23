@@ -60,8 +60,8 @@ export default function AcercaDePage() {
                 de Microsoft, variante Flat (licencia MIT).
               </li>
               <li>
-                Diecinueve iconos están dibujados para Fill Good, porque no existen
-                a color en ninguna librería abierta.
+                Cincuenta y cinco iconos están dibujados para Fill Good, porque no
+                existen a color en ninguna librería abierta o no se reconocían bien.
               </li>
               <li>
                 Iconos de la interfaz: Lucide (licencia ISC). Componentes:
