@@ -16,23 +16,34 @@ import type { LanguageModel } from "ai";
  * Los ids van FIJOS, no por alias `*-latest`: con el alias Google mueve el
  * modelo por debajo y la calidad de la extracción o del menú cambia sin que
  * nadie toque el repo. Aquí subir de versión es un commit.
+ *
+ * Ojo: un id fijo tampoco es una garantía. En dic-2026 Google retiró
+ * `gemini-3.5-flash` y dejó el id vivo redirigido a `gemini-3.6-flash`, cuota
+ * incluida (20 peticiones al día en el plan gratuito), sin que aquí cambiara ni
+ * fallara nada. Los avisos salen en aistudio.google.com/docs/deprecations.
  */
 const DEFAULT_MODELS = {
   /** Extracción de tickets: visión + salida estructurada. Barato y rápido. */
   receipts: "gemini-3.5-flash-lite",
   /**
-   * Generación de menús: flash, no flash-lite. Lo que se le pide aquí no es
-   * extraer lo que ya está escrito, sino inventar una semana coherente sin
-   * repetir y respetando el recetario; y es justo lo que NO tiene red debajo
-   * (las reglas de frecuencia, los huecos cerrados y la suma del presupuesto
-   * sí son deterministas: `rules.ts`, `week-budget.ts`). Una llamada por
-   * semana generada — el ahorro de bajarla a lite era ruido.
+   * Generación de menús: flash-lite, y no por ahorrar. Hasta dic-2026 iba en
+   * flash, porque inventar una semana coherente no es extraer lo ya escrito;
+   * pero un menú que no llega no es mejor que uno algo más soso. Medido el
+   * 23-dic-2026 con `npm run compare:menu`, menús entregados antes de los 60 s
+   * a los que aborta la acción: lite 5 de 5 (8-26 s, sin un parche del
+   * validador), helium 1 de 5, 3.6-flash 2 de 8 y 3.8-flash 0 de 8.
+   *
+   * Lo que se pierde: lite repite uno o dos platos de las dos semanas
+   * anteriores aunque el prompt se lo prohíba, y eso NO tiene red debajo (las
+   * reglas de frecuencia, los huecos cerrados y el presupuesto sí son
+   * deterministas: `rules.ts`, `week-budget.ts`). `gemini-helium` no repite y
+   * cabe mejor en el presupuesto, pero tarda 57-85 s.
    */
-  menus: "gemini-3.5-flash",
+  menus: "gemini-3.5-flash-lite",
   /**
-   * Cómo se cocina un plato: cantidades por ingrediente y pasos. Flash por lo
-   * mismo que los menús —esto tampoco es extraer lo que ya está escrito, es
-   * escribirlo— y con una razón más: las cantidades que salgan de aquí acaban
+   * Cómo se cocina un plato: cantidades por ingrediente y pasos. Flash porque
+   * esto no es extraer lo que ya está escrito, es escribirlo, y con una razón
+   * más: las cantidades que salgan de aquí acaban
    * en la lista de la compra y en el descuento del inventario, así que un «500 g
    * de azafrán» no es una frase fea, es dinero. Es UNA llamada por receta y a
    * petición del usuario, así que bajarla a lite ahorraría ruido.
