@@ -900,7 +900,10 @@ export function MenuView({
         apuntar a mano). Solo cambia el CSS; el DOM y la lógica son los mismos.
       */}
       <div
-        key={revealKey}
+        // Con prefijo: el repaso, más abajo, es hermano de esta rejilla y su clave
+        // también empieza en 0. Con las dos iguales, React dejaba en pantalla la
+        // semana vieja encima de la nueva cada vez que se abría un plato.
+        key={`semana-${revealKey}`}
         className="flex flex-col gap-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-3 xl:grid-cols-3 2xl:grid-cols-7 2xl:gap-2 print:!grid print:!grid-cols-7 print:!gap-2"
       >
         {days.map((date, dayIndex) => (
@@ -1293,7 +1296,7 @@ export function MenuView({
       />
 
       <CookedCheckinModal
-        key={checkinSession}
+        key={`repaso-${checkinSession}`}
         open={checkinOpen}
         onOpenChange={setCheckinOpen}
         entries={pendingCheckin}
