@@ -490,9 +490,13 @@ datos. Tres reglas comunes:
 
 Las caducidades usan la **misma ventana de 3 días** que el resumen diario por
 push, para que las dos vías no se contradigan, y agrupan por producto: dos lotes
-del mismo yogur son una sola cosa de la que preocuparse. El menú lee lo
-planificado para hoy saltándose lo que ya marcaste como saltado, y «qué hay de
-cena» acota a ese hueco mientras que «qué toca hoy» los cuenta todos.
+del mismo yogur son una sola cosa de la que preocuparse. A «¿qué caduca?» se
+contesta también con lo ya caducado; la bienvenida y el resumen, que hablan sin
+que nadie pregunte, solo cuentan lo que está por venir, o repetirían cada día el
+mismo yogur olvidado.
+
+El menú lee lo planificado para hoy saltándose lo que ya marcaste como saltado, y
+«qué hay de cena» acota a ese hueco mientras que «qué toca hoy» los cuenta todos.
 
 **La bienvenida los aprovecha**: al abrir la skill se dice lo urgente («Te
 caducan 2 cosas pronto. Tienes 5 cosas apuntadas en la lista.») antes de

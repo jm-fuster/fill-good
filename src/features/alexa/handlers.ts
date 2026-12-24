@@ -2118,7 +2118,8 @@ async function handleLaunch(
   const { householdId } = linked.link;
 
   const [caducan, lista] = await Promise.all([
-    readExpiring(admin, householdId, EXPIRY_WARN_DAYS),
+    // «Te caducan N cosas pronto» solo puede contar lo que aún no ha caducado.
+    readExpiring(admin, householdId, EXPIRY_WARN_DAYS, { upcomingOnly: true }),
     readShoppingList(admin, householdId),
   ]);
   const avisos = [

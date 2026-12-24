@@ -73,8 +73,10 @@ export type ExpiringItem = { name: string; days: number };
 
 /**
  * Lo que caduca dentro de la ventana de aviso, de lo más urgente a lo menos.
- * Misma consulta que el resumen diario por push, para que las dos vías digan lo
- * mismo. `days` es negativo en lo ya caducado.
+ * La ventana es la del resumen diario por push, pero aquí entra también lo ya
+ * caducado (`days` negativo): quien pregunta «¿qué caduca?» quiere saber que algo
+ * se le ha pasado. Lo que se dice sin que nadie pregunte —el resumen y el saludo—
+ * es solo lo que está por venir (`upcomingOnly`), o repetiría cada día lo mismo.
  *
  * Se agrupa por producto quedándose con la fecha más próxima: dos lotes del
  * mismo yogur son una sola cosa de la que preocuparse, y recitar el nombre dos
@@ -84,6 +86,7 @@ export async function readExpiring(
   admin: Admin,
   householdId: string,
   warnDays: number,
+  { upcomingOnly = false }: { upcomingOnly?: boolean } = {},
 ): Promise<ExpiringItem[]> {
   const { data } = await admin
     .from("inventory_items")
@@ -98,6 +101,8 @@ export async function readExpiring(
   for (const row of data ?? []) {
     const status = getExpiryStatus(row.expiry_date, warnDays);
     if (!status || status.status === "ok") continue;
+    // Antes de agrupar: si no, un lote caducado taparía al que caduca mañana.
+    if (upcomingOnly && status.status === "expired") continue;
     const name = displayName(row.product, null);
     if (name === null || porNombre.has(name)) continue;
     porNombre.set(name, { name, days: status.days });
