@@ -74,7 +74,7 @@ export default function RootLayout({
                con ella se iba lo que estuviera a medias —una revisión de ticket
                de treinta líneas, una receta sin guardar—. Justo lo que pasa en
                el garaje del súper o al saltar de wifi a 4G. `/offline` ya se
-               recarga sola cuando vuelve la red (`offline-retry.tsx`).
+               recarga sola cuando vuelve la red (`offline-actions.tsx`).
              - `cacheOnNavigation` pedía un SSR completo de la página en cada
                `replaceState` del router; lo sustituye `PageCacheOnVisit`.
           */}

@@ -7,19 +7,37 @@ import {
   listTotalLabel,
 } from "@/lib/units";
 import type { UnitType } from "@/lib/supabase/types";
-import type { AddInput } from "./components/add-item";
-import type { CatalogProduct, ListItem } from "./queries";
+import { NO_CATEGORY_SORT } from "./grouping";
+import type { ListItemRealtimeRow } from "./list-sync";
+import { planMerge, type MergePlan, type MergeRow } from "./merge";
+import type { CatalogProduct } from "./queries";
 
 /**
- * Lo que decide el alta de `/lista` ANTES de que conteste el servidor: qué se ha
- * escrito, con qué se va a apuntar y si va a ser una fila nueva.
+ * Lo que decide un alta en la lista: qué se ha escrito, con qué se apunta y si es
+ * una fila nueva o se suma a la que ya estaba.
  *
- * Está suelto y sin React porque es una apuesta: la fila se pinta al instante y
- * el servidor la confirma medio segundo después. Si aquí se decide algo distinto
- * de lo que decide `addListItemAction`, no falla nada: la fila aparece en «Otros»
- * y salta a su pasillo, o sale repetida y desaparece. `check:guardas` compara las
- * dos; cómo se lee lo escrito lo fija `check:lista`.
+ * Se decide en el móvil y no en el servidor porque dentro del súper el servidor
+ * puede tardar un rato en enterarse, y para entonces la fila ya lleva tiempo en
+ * pantalla. El inventario, los menús y Alexa siguen decidiendo en el servidor
+ * (`addListItemsAction`), con la misma regla (`merge.ts`): `check:guardas`
+ * compara las dos. Cómo se lee lo escrito lo fija `check:lista`.
  */
+
+/** Un alta: lo escrito a mano o un producto elegido del catálogo. */
+export type AddInput =
+  | {
+      kind: "free";
+      name: string;
+      quantity: number | null;
+      unit: UnitType | null;
+    }
+  | {
+      kind: "product";
+      productId: string;
+      name: string;
+      quantity: number | null;
+      unit: UnitType | null;
+    };
 
 /**
  * Lo escrito, separado en nombre y cantidad con el catálogo delante, que es lo
@@ -69,10 +87,8 @@ export function findInCatalog(
 }
 
 /**
- * Con qué se va a apuntar un alta: el producto, la unidad y la cantidad que
- * aplicará el servidor, adelantados con el catálogo que ya está aquí. Sin las
- * mismas cantidades por defecto, la fila parpadeaba de «+» a «− 1 +» al
- * confirmarse.
+ * Con qué se apunta un alta: el producto del catálogo, si lo hay, y la unidad y la
+ * cantidad que le tocan cuando no se dice ninguna.
  */
 function resolveAdd(
   input: AddInput,
@@ -99,57 +115,70 @@ function resolveAdd(
 }
 
 /**
- * Lo que una fila hereda de su producto: el pasillo en el que se pinta, el
- * dibujo y el envase (que es el dato que justifica la línea: «= 10 ud»). Verlos
- * llegar medio segundo después se lee como que la app ha cambiado de opinión.
+ * Pinta una fila de la que solo se conocen sus columnas: un alta de aquí, una que
+ * llega de otro móvil o una de la copia guardada. Lo que hereda de su producto
+ * —el nombre, el pasillo en el que va, el dibujo y el envase (el dato que
+ * justifica la línea: «= 10 ud»)— sale del catálogo, que ya está en la pantalla:
+ * verlo llegar medio segundo después se lee como que la app ha cambiado de
+ * opinión, y sin cobertura no llegaría.
+ *
+ * El precio y el contenido no están en el catálogo ligero: los trae la relectura.
  */
-export function catalogFields(product: CatalogProduct | undefined) {
+export function itemFromRow(
+  row: ListItemRealtimeRow,
+  catalog: CatalogProduct[],
+  categories: { id: string; name: string }[],
+) {
+  const product = row.product_id
+    ? catalog.find((p) => p.id === row.product_id)
+    : undefined;
+  const category = product?.categoryName ?? null;
   return {
+    id: row.id,
+    name: product?.name ?? row.name,
+    productId: row.product_id,
+    quantity: row.quantity === null ? null : Number(row.quantity),
+    unit: row.unit,
+    isChecked: row.is_checked,
+    position: row.position,
+    createdAt: row.created_at,
     packSize: product?.packSize ?? null,
     productIcon: product?.icon ?? null,
-    categoryName: product?.categoryName ?? undefined,
+    categoryName: category ?? "Otros",
     categoryIcon: product?.categoryIcon ?? null,
-    categorySort: product?.categorySort,
-  } satisfies Partial<ListItem>;
-}
-
-/**
- * La fila con la que se pinta un alta mientras el servidor contesta. El
- * contenido y el aviso de ahorro no están en el catálogo ligero: los trae la
- * cura.
- */
-export function optimisticItem(
-  input: AddInput,
-  catalog: CatalogProduct[],
-  place: { id: string; position: number; createdAt: string },
-): ListItem {
-  const { product, ...line } = resolveAdd(input, catalog);
-  return {
-    ...place,
-    ...line,
-    isChecked: false,
-    productId: product?.id ?? (input.kind === "product" ? input.productId : null),
-    addedByMe: true,
-    ...catalogFields(product),
+    categorySort: product?.categorySort ?? NO_CATEGORY_SORT,
+    // Por él se resuelve el orden de pasillos propio de cada tienda.
+    categoryId: categories.find((c) => c.name === category)?.id ?? null,
   };
 }
 
-/** ¿Son el mismo artículo? Por producto si los dos lo tienen; si no, por nombre. */
-export function sameArticle(a: ListItem, b: ListItem): boolean {
-  if (a.productId && b.productId) return a.productId === b.productId;
-  return normalizeName(a.name) === normalizeName(b.name);
-}
+/** Lo que se apunta de una fila nueva; el sitio y el id los pone la lista. */
+export type NewLine = {
+  name: string;
+  productId: string | null;
+  quantity: number | null;
+  unit: UnitType | null;
+};
 
 /**
- * ¿Se va a SUMAR a una fila que ya está, en vez de ser una nueva? La regla de
- * verdad es la del servidor (`planMerge` en `items.ts`): sin marcar y con
- * unidades que se puedan sumar. Aquí solo evita pintar una segunda fila de lo
- * mismo que desaparecería al llegar la respuesta.
+ * En qué queda un alta con lo que hay en la lista: una fila nueva, o la que ya
+ * estaba con su cantidad sumada (ver `planMerge`).
  */
-export function joinsExistingRow(rows: ListItem[], item: ListItem): boolean {
-  const twin = rows.find((row) => !row.isChecked && sameArticle(row, item));
-  if (!twin) return false;
-  return twin.unit === item.unit || twin.unit === null || item.unit === null;
+export function planAdd<R extends MergeRow & { isChecked: boolean }>(
+  input: AddInput,
+  catalog: CatalogProduct[],
+  rows: R[],
+): { kind: "new"; line: NewLine } | MergePlan<R> {
+  const { product, name, quantity, unit } = resolveAdd(input, catalog);
+  const productId =
+    product?.id ?? (input.kind === "product" ? input.productId : null);
+  return (
+    planMerge(
+      rows.filter((row) => !row.isChecked),
+      { productId, normalized: normalizeName(name) },
+      { quantity, unit },
+    ) ?? { kind: "new", line: { name, productId, quantity, unit } }
+  );
 }
 
 /**

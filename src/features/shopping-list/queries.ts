@@ -1,6 +1,6 @@
 import "server-only";
 
-import { auth } from "@clerk/nextjs/server";
+import { cache } from "react";
 import { addMonths, format, formatISO, parseISO, subHours } from "date-fns";
 
 import { startOfDayInSpain, todayLocalISO } from "@/lib/dates";
@@ -13,7 +13,7 @@ import {
 import { getLatestUnitPrices } from "@/features/prices/queries";
 import { normalizeName } from "@/lib/normalize";
 import type { ChainSavingsTip } from "@/features/prices/chain-savings";
-import type { UnitContent } from "@/lib/units";
+import { formatQuantity, type UnitContent } from "@/lib/units";
 import type { LocationType, UnitType } from "@/lib/supabase/types";
 import type { ItemUnitPrice } from "./line-cost";
 import { compareTripToReceipt } from "./trip-comparison";
@@ -38,7 +38,6 @@ export type ListItem = {
   unit: UnitType | null;
   isChecked: boolean;
   productId: string | null;
-  addedByMe: boolean;
   /**
    * Orden dentro de la lista (el de «Reordenar»). Viaja al cliente porque la
    * pantalla coloca las filas ella misma: cuando llega un alta de otro móvil o
@@ -48,34 +47,38 @@ export type ListItem = {
   position: number;
   /** Antigüedad, para desempatar dos filas con la misma `position`. */
   createdAt: string;
-  /** Categoría del producto para agrupar en `/lista` (L10); ausente en altas optimistas. */
-  categoryName?: string;
-  categoryIcon?: string | null;
-  categorySort?: number;
+  /** Categoría del producto, para agrupar en `/lista` (L10). */
+  categoryName: string;
+  categoryIcon: string | null;
+  categorySort: number;
   /**
-   * Id de la categoría; null/ausente = sin categoría ("Otros"). Hace falta para
-   * resolver el orden de pasillos propio de una tienda (`aisleSort`), que se
-   * guarda por id y no por nombre.
+   * Id de la categoría; null = sin categoría ("Otros"). Hace falta para resolver
+   * el orden de pasillos propio de una tienda (`aisleSort`), que se guarda por id
+   * y no por nombre.
    */
-  categoryId?: string | null;
-  /** Icono manual del producto (L16); null/ausente = automático (se adivina del nombre). */
-  productIcon?: string | null;
-  /** Tienda preferida del producto (L15); null/ausente = sin preferencia. */
+  categoryId: string | null;
+  /** Icono manual del producto (L16); null = automático (se adivina del nombre). */
+  productIcon: string | null;
+  /*
+    Lo opcional de aquí abajo es lo que no está en el catálogo ligero, así que a
+    una fila recién apuntada le falta hasta la siguiente relectura (ver
+    `itemFromRow`).
+  */
+  /** Tienda preferida del producto (L15); null = sin preferencia. */
   preferredChain?: string | null;
   /** Aviso de ahorro si otra cadena sale más barata (L15, fase 3). */
   savings?: ChainSavingsTip | null;
   /**
    * Contenido de cada unidad del producto; con él la lista puede decir cuánto
-   * llevas en total ("3 bricks · 1,5 l"). Ausente en altas optimistas.
+   * llevas en total ("3 bricks · 1,5 l").
    */
   content?: UnitContent;
   /**
    * Unidades por compra (F4); null = sin pack. Viaja hasta la fila porque en la
    * lista la cantidad cuenta COMPRAS: con pack 10, un «1» repone 10 ud, y eso
    * hay que verlo en el pasillo, no descubrirlo al finalizar la compra.
-   * Ausente en altas optimistas.
    */
-  packSize?: number | null;
+  packSize: number | null;
 };
 
 export type SuggestionReason =
@@ -366,11 +369,14 @@ const NO_CATEGORY_SORT = 9_000;
  * por pasillo con el sort_order existente) y el último precio conocido de cada
  * producto, con el que el cliente costea la línea (`lineCostOf`). Una sola
  * pasada + el mapa de precios; sin N+1.
+ *
+ * @param household El de la lista, si no es el activo (ver `syncList`).
  */
 export async function getShoppingModeItems(
   listId: string,
+  household?: string,
 ): Promise<ShoppingModeItem[]> {
-  const householdId = await getActiveHouseholdId();
+  const householdId = household ?? (await getActiveHouseholdId());
   if (!householdId) return [];
   const supabase = createServerSupabaseClient();
   // La cadena inferida se lee MATERIALIZADA del embed (products.inferred_chain);
@@ -385,7 +391,7 @@ export async function getShoppingModeItems(
       .eq("list_id", listId)
       .order("position", { ascending: true })
       .order("created_at", { ascending: true }),
-    getLatestUnitPrices(),
+    getLatestUnitPrices(householdId),
   ]);
   if (error) throw error;
 
@@ -434,7 +440,6 @@ type ListItemRow = {
   position: number;
   created_at: string;
   product_id: string | null;
-  added_by: string | null;
   product: {
     name: string;
     preferred_chain: string | null;
@@ -454,17 +459,20 @@ type ListItemRow = {
   } | null;
 };
 
-export async function getListItems(listId: string): Promise<ListItem[]> {
-  const householdId = await getActiveHouseholdId();
+/** @param household El de la lista, si no es el activo (ver `syncList`). */
+export async function getListItems(
+  listId: string,
+  household?: string,
+): Promise<ListItem[]> {
+  const householdId = household ?? (await getActiveHouseholdId());
   if (!householdId) return [];
-  const { userId } = await auth();
   const supabase = createServerSupabaseClient();
   // Cadena inferida y aviso de ahorro se leen MATERIALIZADOS del embed de
   // products, no escaneando todo el histórico de receipt_items en cada render.
   const { data, error } = await supabase
     .from("shopping_list_items")
     .select(
-      "id, name, quantity, unit, is_checked, position, created_at, product_id, added_by, product:products(name, preferred_chain, inferred_chain, savings_tip, icon, pack_size, content_size, content_unit, content_is_estimate, category:categories(id, name, icon, sort_order))",
+      "id, name, quantity, unit, is_checked, position, created_at, product_id, product:products(name, preferred_chain, inferred_chain, savings_tip, icon, pack_size, content_size, content_unit, content_is_estimate, category:categories(id, name, icon, sort_order))",
     )
     .eq("household_id", householdId)
     .eq("list_id", listId)
@@ -483,7 +491,6 @@ export async function getListItems(listId: string): Promise<ListItem[]> {
     position: i.position,
     createdAt: i.created_at,
     productId: i.product_id,
-    addedByMe: i.added_by === userId,
     categoryName: i.product?.category?.name ?? "Otros",
     categoryIcon: i.product?.category?.icon ?? null,
     productIcon: i.product?.icon ?? null,
@@ -502,6 +509,40 @@ export async function getListItems(listId: string): Promise<ListItem[]> {
           },
     packSize: i.product?.pack_size == null ? null : Number(i.product.pack_size),
   }));
+}
+
+/** Lo que hay en casa, leído una vez por página: sale de aquí en dos sitios. */
+const getStockRows = cache(async (householdId: string) =>
+  createServerSupabaseClient()
+    .from("inventory_items")
+    .select("product_id, quantity, unit, expiry_date")
+    .eq("household_id", householdId),
+);
+
+/**
+ * Existencias de cada producto, ya escritas («2 ud y 500 g»), para avisar al
+ * apuntar algo que hay en casa. Un total POR UNIDAD: los lotes pueden estar en
+ * unidades distintas, y sumarlos a lo bruto decía «501 g» con 500 g en la despensa
+ * y 1 kg en la nevera.
+ */
+export async function getStockLabels(): Promise<Record<string, string>> {
+  const householdId = await getActiveHouseholdId();
+  if (!householdId) return {};
+  const { data } = await getStockRows(householdId);
+  const totals = new Map<string, Map<UnitType, number>>();
+  for (const row of data ?? []) {
+    const quantity = Number(row.quantity);
+    if (quantity <= 0) continue;
+    const byUnit = totals.get(row.product_id) ?? new Map<UnitType, number>();
+    byUnit.set(row.unit, (byUnit.get(row.unit) ?? 0) + quantity);
+    totals.set(row.product_id, byUnit);
+  }
+  return Object.fromEntries(
+    [...totals].map(([productId, byUnit]) => [
+      productId,
+      [...byUnit].map(([unit, total]) => formatQuantity(total, unit)).join(" y "),
+    ]),
+  );
 }
 
 /** Cadencia máxima (días) para sugerir reposición; por encima es compra esporádica. */
@@ -571,17 +612,12 @@ function suggestedQuantityFor(
  *    mínimo definido: quien escribió un mínimo ya dijo cuándo avisarle (fuente
  *    1), y sugerirle con el mínimo cubierto sería llevarle la contraria.
  *
- * Nunca se sugiere algo que ya esté en la lista, ni un producto silenciado con
- * «Descartar» cuyo plazo siga vigente (`suggestions_snoozed_until`).
- *
- * La lista puede llegar como PROMESA: de ella solo sale qué excluir, así que el
- * historial —la lectura más pesada de /lista— no tiene por qué esperar a saber
- * cuál es la lista activa. La página la pasa sin resolver y las otras tres
- * consultas salen ya; `null` (sin lista) no excluye nada.
+ * No sale un producto silenciado con «Descartar» cuyo plazo siga vigente
+ * (`suggestions_snoozed_until`). Lo que ya está en la lista SÍ sale: lo quita la
+ * pantalla, contra la lista que se está viendo. Así, al quitar un artículo vuelve
+ * a sugerirse sin preguntar al servidor, que en el súper puede no contestar.
  */
-export async function getSuggestions(
-  listId: string | Promise<string | null>,
-): Promise<Suggestion[]> {
+export async function getSuggestions(): Promise<Suggestion[]> {
   const householdId = await getActiveHouseholdId();
   if (!householdId) return [];
   const supabase = createServerSupabaseClient();
@@ -602,7 +638,6 @@ export async function getSuggestions(
   const [
     { data: products, error: prodErr },
     { data: inventory, error: invErr },
-    { data: items, error: itemsErr },
     { data: history, error: histErr },
   ] = await Promise.all([
     supabase
@@ -611,22 +646,7 @@ export async function getSuggestions(
         "id, name, min_quantity, default_unit, purchase_count, pack_size, suggestions_snoozed_until",
       )
       .eq("household_id", householdId),
-    supabase
-      .from("inventory_items")
-      .select("product_id, quantity, expiry_date")
-      .eq("household_id", householdId),
-    (async () => {
-      const id = await listId;
-      if (!id) {
-        return { data: [] as { product_id: string | null }[], error: null };
-      }
-      return supabase
-        .from("shopping_list_items")
-        .select("product_id")
-        .eq("household_id", householdId)
-        .eq("list_id", id)
-        .not("product_id", "is", null);
-    })(),
+    getStockRows(householdId),
     // Todo el historial, de mil en mil: de aquí salen la cadencia y el «hace
     // N días» de cada producto, y cortado en mil —con el orden ascendente— lo
     // que se perdía era lo más reciente: se proponía reponer lo comprado ayer.
@@ -642,7 +662,7 @@ export async function getSuggestions(
         .range(from, to),
     ),
   ]);
-  const fallo = prodErr ?? invErr ?? itemsErr ?? histErr;
+  const fallo = prodErr ?? invErr ?? histErr;
   if (fallo) {
     console.error("No se pudieron calcular las sugerencias de la lista:", fallo);
   }
@@ -666,7 +686,6 @@ export async function getSuggestions(
       expiredProducts.add(row.product_id);
     }
   }
-  const onList = new Set((items ?? []).map((i) => i.product_id));
 
   // Días de compra por producto, en orden cronológico y SIN repetir: dos líneas
   // del mismo ticket (dos packs de leche escaneados por separado) son una sola
@@ -687,7 +706,6 @@ export async function getSuggestions(
   const purchaseCountById = new Map<string, number>();
 
   for (const p of products ?? []) {
-    if (onList.has(p.id)) continue;
     // Descartado por el usuario y aún dentro del plazo de silencio.
     if (
       p.suggestions_snoozed_until &&

@@ -24,6 +24,7 @@
  */
 
 import { deletePushSubscriptionAction } from "@/features/push/actions";
+import { PENDING_PREFIX } from "@/features/shopping-list/storage-keys";
 
 /** Subcadena que identifica la caché de precache de Serwist, que NO se borra. */
 const PRESERVED_CACHE_SUBSTRING = "precache";
@@ -85,7 +86,13 @@ async function clearPushSubscription(): Promise<void> {
   }
 }
 
-export async function clearLocalAppData(): Promise<void> {
+/**
+ * `keepUnsent`: que se quede lo hecho en la lista sin cobertura y todavía por
+ * enviar. Es para cuando la sesión se acaba sola: al volver del súper con ella
+ * caducada, borrarlo dejaría sin marcar la compra entera. No lo ve nadie más: solo
+ * se envía a su lista, y si quien entra después no es de ese hogar, se descarta.
+ */
+export async function clearLocalAppData({ keepUnsent = false } = {}): Promise<void> {
   // Suscripción push (fila en servidor + endpoint del navegador). Va primero
   // porque es lo único de aquí que necesita la sesión todavía abierta.
   await clearPushSubscription();
@@ -108,6 +115,7 @@ export async function clearLocalAppData(): Promise<void> {
   try {
     if (typeof localStorage !== "undefined") {
       for (const key of Object.keys(localStorage)) {
+        if (keepUnsent && key.startsWith(PENDING_PREFIX)) continue;
         if (HOUSEHOLD_LOCALSTORAGE_PREFIXES.some((prefix) => key.startsWith(prefix))) {
           localStorage.removeItem(key);
         }

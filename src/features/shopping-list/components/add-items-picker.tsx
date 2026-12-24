@@ -2,14 +2,12 @@
 
 import { useMemo, useRef, useState } from "react";
 import { Check, Plus, Search, ShoppingCart, Sparkles, X } from "lucide-react";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ResponsiveModalFooter } from "@/components/ui/responsive-modal";
 import { ProductIcon } from "@/components/product-icon";
-import { actionErrorMessage } from "@/lib/action-error";
 import { cn } from "@/lib/utils";
 import { normalizeName } from "@/lib/normalize";
 import type { ParsedItem } from "@/lib/parse-quantity";
@@ -18,9 +16,7 @@ import {
   formatPurchaseQuantity,
 } from "@/lib/units";
 import type { CatalogProduct, Suggestion } from "../queries";
-import type { AddListItemsInput } from "../schemas";
-import { addListItemsAction, type BulkAddState } from "../actions";
-import { findInCatalog, readListEntry } from "../quick-add";
+import { findInCatalog, readListEntry, type AddInput } from "../quick-add";
 import { suggestionReasonShort } from "../suggestion-reason";
 
 /** Un bloque de fichas: un pasillo del catálogo, o las sugerencias arriba. */
@@ -47,14 +43,13 @@ const RESULTS_GROUP = "__resultados__";
  * puede teclear aquí, en el buscador: al pulsar Enter, si el nombre existe en el
  * catálogo lo marca, y si no, lo deja preparado para crearse.
  *
- * Nada se escribe hasta «Añadir»: hasta entonces todo es selección, y por eso el
- * alta es una sola Server Action (`addListItemsAction`) y no una por ficha.
+ * Nada se apunta hasta «Añadir»: hasta entonces todo es selección.
  */
 export function AddItemsPicker({
   catalog,
   suggestions,
   onListProductIds,
-  onDone,
+  onAdd,
 }: {
   catalog: CatalogProduct[];
   suggestions: Suggestion[];
@@ -63,12 +58,8 @@ export function AddItemsPicker({
    * no como Set porque cruza la frontera servidor→cliente.
    */
   onListProductIds: string[];
-  /**
-   * Cerrar el selector: el alta ya está guardada. Las filas nuevas llegan a la
-   * lista por Realtime, así que quien abre esto no tiene que recargar nada —
-   * solo, si quiere, pedir una relectura para que traigan pasillo y precio.
-   */
-  onDone: () => void;
+  /** Apunta todo lo marcado; quien lo abre lo cierra. */
+  onAdd: (inputs: AddInput[]) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
@@ -77,7 +68,6 @@ export function AddItemsPicker({
   const [selected, setSelected] = useState<Map<string, ParsedItem>>(new Map());
   // Productos nuevos escritos en el buscador, que se crean al confirmar.
   const [newItems, setNewItems] = useState<ParsedItem[]>([]);
-  const [pending, setPending] = useState(false);
 
   const onList = useMemo(() => new Set(onListProductIds), [onListProductIds]);
 
@@ -220,37 +210,18 @@ export function AddItemsPicker({
 
   const total = selected.size + newItems.length;
 
-  async function submit() {
-    if (total === 0 || pending) return;
-    const entries: AddListItemsInput = [
-      ...newItems.map((item) => ({
-        kind: "free" as const,
-        name: item.name,
-        quantity: item.quantity,
-        unit: item.unit,
-      })),
-      ...[...selected].map(([id, typed]) => ({
+  function submit() {
+    onAdd([
+      ...newItems.map((item) => ({ kind: "free" as const, ...item })),
+      ...[...selected].map(([productId, typed]) => ({
         kind: "product" as const,
-        productId: id,
-        quantity: typed.quantity ?? suggested.get(id)?.suggestedQuantity ?? null,
+        productId,
+        name: typed.name,
+        quantity:
+          typed.quantity ?? suggested.get(productId)?.suggestedQuantity ?? null,
         unit: typed.unit,
       })),
-    ];
-
-    setPending(true);
-    try {
-      const result = await addListItemsAction(entries);
-      if (result.error) {
-        toast.error(result.error);
-        return;
-      }
-      toast.success(resultLabel(result));
-      onDone();
-    } catch (err) {
-      toast.error(actionErrorMessage("No se pudo añadir.", err));
-    } finally {
-      setPending(false);
-    }
+    ]);
   }
 
   return (
@@ -402,18 +373,11 @@ export function AddItemsPicker({
           `px-4`, que es justo el de esta vista: el botón queda siempre a la vista
           mientras se recorre el catálogo. */}
       <ResponsiveModalFooter sticky>
-        <Button
-          size="lg"
-          disabled={total === 0}
-          loading={pending}
-          onClick={submit}
-        >
+        <Button size="lg" disabled={total === 0} onClick={submit}>
           <ShoppingCart aria-hidden />
-          {pending
-            ? "Añadiendo…"
-            : total === 0
-              ? "Añadir a la lista"
-              : `Añadir ${total} ${total === 1 ? "producto" : "productos"} a la lista`}
+          {total === 0
+            ? "Añadir a la lista"
+            : `Añadir ${total} ${total === 1 ? "producto" : "productos"} a la lista`}
         </Button>
       </ResponsiveModalFooter>
     </div>
@@ -527,26 +491,4 @@ function ProductChip({
       ) : null}
     </button>
   );
-}
-
-/** Qué contar en el aviso: filas nuevas y sumas a lo que ya estaba (L3). */
-function resultLabel({ added = 0, merged = 0 }: BulkAddState): string {
-  const parts: string[] = [];
-  if (added > 0) {
-    parts.push(
-      added === 1
-        ? "1 producto añadido a la lista"
-        : `${added} productos añadidos a la lista`,
-    );
-  }
-  if (merged > 0) {
-    parts.push(
-      added > 0
-        ? `${merged} ya estaba${merged === 1 ? "" : "n"} (${merged === 1 ? "cantidad sumada" : "cantidades sumadas"})`
-        : merged === 1
-          ? "Ya estaba en la lista: cantidad sumada"
-          : `${merged} ya estaban en la lista: cantidades sumadas`,
-    );
-  }
-  return parts.join(" · ") || "Lista actualizada";
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Check,
@@ -13,7 +13,6 @@ import {
   Trash,
   X,
 } from "lucide-react";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -29,7 +28,6 @@ import { Fab, fabButtonClass } from "@/components/layout/fab";
 import { useNavListBadge } from "@/components/layout/nav-list-count";
 import { ProductIcon } from "@/components/product-icon";
 import { ChainChip } from "@/components/chain-chip";
-import { actionErrorMessage, safeAction } from "@/lib/action-error";
 import { cn } from "@/lib/utils";
 import {
   usePersistedChoice,
@@ -52,19 +50,15 @@ import {
 import { vibrateTick } from "@/lib/haptics";
 import { formatEuro } from "@/lib/money";
 import { formatPurchaseQuantity, listTotalLabel } from "@/lib/units";
+import type { ListStore } from "../list-store";
 import type { ListItemRealtimeRow } from "../list-sync";
 import { useSyncedList } from "../use-synced-list";
-import { NO_CATEGORY_SORT } from "../grouping";
-import {
-  deleteListItemAction,
-  fetchShoppingModeItemsAction,
-  restoreListItemAction,
-  toggleItemAction,
-} from "../actions";
 import { lineCostOf } from "../line-cost";
 import type { CatalogProduct, ShoppingModeItem, Suggestion } from "../queries";
+import { itemFromRow } from "../quick-add";
 import { AddItemsPicker } from "./add-items-picker";
-import { runAddAction, showAddResultToast, type AddInput } from "./add-item";
+import { addAllToList, addToList, removeFromList } from "./change-list";
+import { ListSyncNotice } from "./list-sync-notice";
 import { QuantityStepper } from "./quantity-stepper";
 import { suggestionReasonLabel } from "../suggestion-reason";
 import { useCheckout } from "./use-checkout";
@@ -83,9 +77,11 @@ type AisleGroup = {
   items: ShoppingModeItem[];
 };
 
+/** Va con `key={listId}` (ver `useSyncedList`). */
 export function ShoppingMode({
   listId,
   initialItems,
+  loadedAt,
   catalog,
   suggestions,
   categories,
@@ -94,6 +90,8 @@ export function ShoppingMode({
 }: {
   listId: string;
   initialItems: ShoppingModeItem[];
+  /** Hora del servidor antes de leer `initialItems` (ms). */
+  loadedAt: number;
   catalog: CatalogProduct[];
   suggestions: Suggestion[];
   /** Pasillos del hogar en su orden GENERAL, para corregirlo sin salir de aquí. */
@@ -103,45 +101,27 @@ export function ShoppingMode({
   /** Supermercados del hogar (elegidos o deducidos de los tickets). */
   chains: string[];
 }) {
-  // Fila con la que se pinta un alta que llega del otro móvil: el evento trae la
-  // fila, no lo que cuelga del producto (pasillo, envase, PRECIO), así que cae en
-  // "Otros" y sin coste hasta que la cura lo complete. En el pasillo, verla
-  // aparecer al instante vale más que verla aparecer completa.
-  const provisionalItem = useCallback(
+  // El precio de lo recién apuntado no está en el catálogo: la fila entra sin
+  // coste y la relectura se lo pone. En el pasillo, verla aparecer al instante
+  // vale más que verla aparecer completa.
+  const toItem = useCallback(
     (row: ListItemRealtimeRow): ShoppingModeItem => ({
-      id: row.id,
-      name: row.name,
-      productId: row.product_id,
-      quantity: row.quantity === null ? null : Number(row.quantity),
-      unit: row.unit,
-      isChecked: row.is_checked,
-      position: row.position,
-      createdAt: row.created_at,
-      categoryName: "Otros",
-      categoryIcon: null,
-      productIcon: null,
-      categoryId: null,
-      categorySort: NO_CATEGORY_SORT,
+      ...itemFromRow(row, catalog, categories),
       unitPrice: null,
       content: null,
-      packSize: null,
       preferredChain: null,
     }),
-    [],
+    [catalog, categories],
   );
-
-  const fetchItems = useCallback(async (id: string) => {
-    const result = await fetchShoppingModeItemsAction(id);
-    return result.items ?? null;
-  }, []);
-
-  // La lista viva de la compra. `checkedLast: false` porque aquí los cogidos se
-  // ordenan dentro de cada pasillo, no al final de todo (ver `groups`).
-  const list = useSyncedList<ShoppingModeItem>({
+  // La lista viva de la compra, que sigue funcionando sin cobertura (ver
+  // `list-store.ts`). `checkedLast: false` porque aquí los cogidos se ordenan
+  // dentro de cada pasillo, no al final de todo (ver `groups`).
+  const { items: visible, list } = useSyncedList<ShoppingModeItem>({
     listId,
+    view: "compra",
     initialItems,
-    fetchItems,
-    provisionalItem,
+    loadedAt,
+    toItem,
     checkedLast: false,
   });
 
@@ -149,13 +129,6 @@ export function ShoppingMode({
   // Orden de pasillos en un sheet: se corrige aquí, delante de la estantería,
   // que es donde se nota que no cuadra (también sigue en Ajustes y en /lista).
   const [ordering, setOrdering] = useState(false);
-  // Recomendaciones ya añadidas en esta sesión: se ocultan al instante y siguen
-  // ocultas mientras dure la compra. Las sugerencias las calcula el servidor al
-  // entrar aquí, y ya no se recalculan en cada cambio (era medio segundo de
-  // trabajo por cada artículo cogido); lo añadido no puede volver a ofrecerse.
-  const [dismissed, setDismissed] = useState<Set<string>>(new Set());
-  /** Ids con un «quitar» ya en marcha (papelera y deslizamiento a la vez). */
-  const removing = useRef<Set<string>>(new Set());
   // L13 — Secciones con los cogidos expandidos (por defecto contraídos).
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   function toggleExpanded(key: string) {
@@ -193,43 +166,7 @@ export function ShoppingMode({
 
   function toggle(id: string, checked: boolean) {
     if (checked) vibrateTick();
-    const before = list.items.find((i) => i.id === id)?.isChecked ?? !checked;
-    list.patch(id, { isChecked: checked });
-    // `track` marca la fila mientras la escritura viaja: lo que llegue del
-    // servidor para ella entre tanto va por detrás y se ignora.
-    list.pending
-      .track(id, toggleItemAction(id, checked))
-      .then((r) => {
-        if (!r?.error) return;
-        toast.error(r.error);
-        list.patch(id, { isChecked: before });
-        list.heal(0);
-      })
-      /*
-        Sin `catch` no había red de seguridad justo donde más falta hace: aquí
-        se marca dentro del súper, con la cobertura que haya. `track` re-lanza
-        el rechazo (su `try/finally` no lo captura), así que una petición que
-        muere por falta de red se saltaba el `then` entero: ni aviso, ni vuelta
-        atrás, y la casilla se quedaba marcada como si se hubiera guardado.
-        Treinta segundos después la cura la desmarcaba sola, ya en otro pasillo
-        y sin nada que lo explicara.
-      */
-      .catch((err: unknown) => {
-        toast.error(actionErrorMessage("No se pudo marcar.", err));
-        list.patch(id, { isChecked: before });
-      });
-  }
-
-  // La cantidad que corrige el stepper se guarda TAMBIÉN aquí, no solo dentro de
-  // su propio estado: es lo que permite recostear la línea y el total en el mismo
-  // toque (ver `costs`). El stepper sigue siendo el que persiste.
-  function setQuantity(id: string, quantity: number | null) {
-    list.patch(id, { quantity });
-  }
-
-  /** El stepper tiene toques sin asentar: que no los pise el servidor. */
-  function setQuantityBusy(id: string, busy: boolean) {
-    list.pending.setHold(id, busy);
+    list.change(id, { checked });
   }
 
   /**
@@ -238,68 +175,8 @@ export function ShoppingMode({
    * cosa —"ya no lo quiero", porque lo han descatalogado o has cambiado de
    * idea delante del estante—, y hasta ahora obligaba a volver a `/lista`
    * mientras el artículo seguía contando en "quedan N por coger".
-   *
-   * Mismo borrado con "Deshacer" que en `/lista`: se confirma en el servidor de
-   * inmediato (sobrevive a una recarga), sale al instante y queda vetado, para
-   * que ninguna respuesta pedida antes del borrado lo devuelva.
    */
-  function removeItem(item: ShoppingModeItem) {
-    if (removing.current.has(item.id)) return;
-    removing.current.add(item.id);
-    list.remove(item.id);
-
-    deleteListItemAction(item.id)
-      .then((r) => {
-      if (r?.error) {
-        removing.current.delete(item.id);
-        list.unremove(item);
-        toast.error(r.error);
-        return;
-      }
-      const snapshot = r?.deleted;
-      // Sin concordar con el producto: «Leche entera quitado» salía en
-      // masculino para todo, y el género del nombre no lo sabe la app.
-      toast(`Has quitado «${item.name}»`, {
-        duration: 5000,
-        action: snapshot
-          ? {
-              label: "Deshacer",
-              onClick: () => {
-                removing.current.delete(item.id);
-                list.unremove(item);
-                restoreListItemAction(snapshot)
-                  .then((res) => {
-                    if (res?.error) {
-                      toast.error(res.error);
-                      list.remove(item.id);
-                    }
-                  })
-                  .catch((err: unknown) => {
-                    toast.error(
-                      actionErrorMessage("No se pudo restaurar.", err),
-                    );
-                    list.remove(item.id);
-                  });
-              },
-            }
-          : undefined,
-      });
-      })
-      /*
-        Sin `catch`, un borrado que no llega al servidor dejaba el artículo
-        fuera de la pantalla PARA SIEMPRE en este móvil: `list.remove` lo mete
-        en `tombstones`, que por diseño no se sueltan mientras dure el montaje,
-        así que ninguna cura ni evento posterior podía devolverlo. El otro móvil
-        seguía viéndolo, y este solo lo recuperaba al recargar en casa.
-      */
-      .catch((err: unknown) => {
-        removing.current.delete(item.id);
-        list.unremove(item);
-        toast.error(actionErrorMessage("No se pudo quitar.", err));
-      });
-  }
-
-  const visible = list.items;
+  const removeItem = (id: string) => removeFromList(list, id);
 
   // Las mismas tiendas que ofrece `/lista`, con la misma regla (ver `aisle-view`).
   const storeOptions = useMemo(
@@ -395,9 +272,7 @@ export function ShoppingMode({
 
   // Coste de cada línea CON LA CANTIDAD QUE HAY EN PANTALLA: en el pasillo se
   // corrige con el stepper (eran 3 cajas y solo quedaban 2), y el total tiene que
-  // seguir al dedo. Antes venía multiplicado del servidor, así que hasta que
-  // Realtime devolvía el cambio la banda de precios enseñaba la cuenta vieja,
-  // justo en la pantalla que existe para vigilar el total.
+  // seguir al dedo, justo en la pantalla que existe para vigilarlo.
   const costs = useMemo(() => {
     const map = new Map<string, number>();
     for (const it of visible) {
@@ -417,6 +292,8 @@ export function ShoppingMode({
     .reduce((s, i) => s + (costs.get(i.id) ?? 0), 0);
   const totalPending = visible.filter((i) => !i.isChecked).length;
   const checkedCount = visible.filter((i) => i.isChecked).length;
+  // El FAB y el aviso de conexión suben con la banda de «Finalizar compra».
+  const fabBottom = checkedCount > 0 ? "bottom-fab-stacked" : "bottom-fab-flush";
 
   // Esta pantalla se hace cargo del badge de la navbar mientras dura la compra.
   // No se ve (el modo compra tapa la nav), y es justo el motivo: sin reclamarlo,
@@ -429,27 +306,7 @@ export function ShoppingMode({
 
   // L7 — Finalizar la compra desde aquí (al salir, el wake lock se libera en
   // el cleanup del efecto). Sin ids que revisar → vuelve a `/lista`.
-  const { checkout, pending: checkingOut } = useCheckout("/lista");
-
-  // L12 — Añadir desde el modo compra. La fila aparece por el cambio suelto de
-  // Realtime (sin optimismo local aquí, aceptable en v1) y la cura le pone
-  // pasillo y precio, que es lo que el evento no trae.
-  async function addItem(
-    input: AddInput,
-    packSize: number | null,
-  ): Promise<boolean> {
-    const result = await safeAction(
-      runAddAction(input),
-      "No se pudo añadir a la lista.",
-    );
-    if (result.error) {
-      toast.error(result.error);
-      return false;
-    }
-    showAddResultToast(result, packSize);
-    list.heal();
-    return true;
-  }
+  const { checkout, pending: checkingOut } = useCheckout(list, "/lista");
 
   // Lo que ya está en la lista, para que el selector lo marque como tal: volver
   // a marcarlo suma cantidad en vez de duplicar la fila (L3).
@@ -458,40 +315,23 @@ export function ShoppingMode({
     [visible],
   );
 
-  // Recomendaciones aún no añadidas. El servidor excluye lo que estaba en la
-  // lista AL ENTRAR, pero no se recalcula durante la compra: lo que apunta
-  // después la otra persona (o tú desde el selector) seguía ofreciéndose, y
-  // tocarlo sumaba cantidad a una fila que ya estaba. Se filtra también contra
-  // la lista viva; `dismissed` cubre el instante entre el toque y el eco.
+  // Recomendaciones aún no añadidas. Las calcula el servidor al entrar, sin mirar
+  // la lista: es aquí, contra la que se está viendo, donde se quita lo que ya
+  // está apuntado (lo hayas apuntado tú o la otra persona).
   const visibleSuggestions = useMemo(() => {
     const onList = new Set(onListProductIds);
-    return suggestions.filter(
-      (s) => !dismissed.has(s.productId) && !onList.has(s.productId),
-    );
-  }, [suggestions, dismissed, onListProductIds]);
+    return suggestions.filter((s) => !onList.has(s.productId));
+  }, [suggestions, onListProductIds]);
 
   // Añadir una recomendación con su cantidad sugerida, de un toque.
-  async function addSuggestion(s: Suggestion) {
-    setDismissed((prev) => new Set(prev).add(s.productId));
-    const ok = await addItem(
-      {
-        kind: "product",
-        productId: s.productId,
-        name: s.name,
-        quantity: s.suggestedQuantity,
-        unit: s.unit,
-      },
-      s.packSize,
-    );
-    if (!ok) {
-      // Al fallar, vuelve a mostrarse para poder reintentar.
-      setDismissed((prev) => {
-        const next = new Set(prev);
-        next.delete(s.productId);
-        return next;
-      });
-    }
-  }
+  const addSuggestion = (s: Suggestion) =>
+    addToList(list, catalog, {
+      kind: "product",
+      productId: s.productId,
+      name: s.name,
+      quantity: s.suggestedQuantity,
+      unit: s.unit,
+    });
 
   return (
     <div className="fixed inset-0 z-[60] flex flex-col bg-background">
@@ -650,8 +490,7 @@ export function ShoppingMode({
                           cost={costs.get(item.id) ?? null}
                           onToggle={toggle}
                           onRemove={removeItem}
-                          onQuantityChange={setQuantity}
-                          onQuantityBusy={setQuantityBusy}
+                          onStep={list.step}
                           activeChain={effectiveChain}
                           showCost={showCost}
                         />
@@ -687,8 +526,7 @@ export function ShoppingMode({
                                 cost={costs.get(item.id) ?? null}
                                 onToggle={toggle}
                                 onRemove={removeItem}
-                                onQuantityChange={setQuantity}
-                                onQuantityBusy={setQuantityBusy}
+                                onStep={list.step}
                                 activeChain={effectiveChain}
                                 showCost={showCost}
                               />
@@ -760,8 +598,7 @@ export function ShoppingMode({
                             cost={costs.get(item.id) ?? null}
                             onToggle={toggle}
                             onRemove={removeItem}
-                            onQuantityChange={setQuantity}
-                            onQuantityBusy={setQuantityBusy}
+                            onStep={list.step}
                             activeChain={effectiveChain}
                             showCost={showCost}
                           />
@@ -810,10 +647,12 @@ export function ShoppingMode({
           completa), así que se apoya en el borde inferior y sube por encima de la
           banda de «Finalizar compra» en cuanto aparece. `max-w-2xl` para caer en
           la misma columna que el contenido. */}
-      <Fab
-        className="max-w-2xl md:hidden"
-        bottomClass={checkedCount > 0 ? "bottom-fab-stacked" : "bottom-fab-flush"}
-      >
+      <ListSyncNotice
+        listId={listId}
+        className="max-w-2xl"
+        bottomClass={fabBottom}
+      />
+      <Fab className="max-w-2xl md:hidden" bottomClass={fabBottom}>
         <Button
           size="icon"
           aria-label="Añadir a la lista"
@@ -842,11 +681,9 @@ export function ShoppingMode({
             catalog={catalog}
             suggestions={visibleSuggestions}
             onListProductIds={onListProductIds}
-            onDone={() => {
+            onAdd={(inputs) => {
+              addAllToList(list, catalog, inputs);
               setAdding(false);
-              // Las filas nuevas llegan por Realtime; esto les pone el pasillo y
-              // el precio, que el evento no trae (y sin precio no cuentan al total).
-              list.heal(0);
             }}
           />
         </ResponsiveModalContent>
@@ -902,8 +739,7 @@ function ShoppingModeRowItem({
   cost,
   onToggle,
   onRemove,
-  onQuantityChange,
-  onQuantityBusy,
+  onStep,
   activeChain = null,
   showCost = false,
 }: {
@@ -911,10 +747,8 @@ function ShoppingModeRowItem({
   /** Coste estimado de la línea ya calculado con la cantidad actual; null = no se sabe. */
   cost: number | null;
   onToggle: (id: string, checked: boolean) => void;
-  onRemove: (item: ShoppingModeItem) => void;
-  onQuantityChange: (id: string, quantity: number | null) => void;
-  /** El stepper tiene toques sin asentar: no aplicar lo del servidor. */
-  onQuantityBusy: (id: string, busy: boolean) => void;
+  onRemove: (id: string) => void;
+  onStep: ListStore<ShoppingModeItem>["step"];
   /** Hay algún precio conocido en la compra; si no, no hay columna de coste. */
   showCost?: boolean;
   /** Cadena filtrada; el badge de tienda se oculta si coincide (redundante). */
@@ -928,7 +762,7 @@ function ShoppingModeRowItem({
     item.content,
     item.packSize,
   );
-  const { swipeProps, actionProps } = useSwipeAction(() => onRemove(item));
+  const { swipeProps, actionProps } = useSwipeAction(() => onRemove(item.id));
 
   return (
     <li
@@ -1020,12 +854,10 @@ function ShoppingModeRowItem({
             botón se queda a 14 px del borde por su propio relleno, así que la fila
             no necesita padding derecho (igual que la papelera en `/lista`). */}
         <QuantityStepper
-          itemId={item.id}
           name={item.name}
           quantity={item.quantity}
           unit={item.unit}
-          onQuantityChange={(quantity) => onQuantityChange(item.id, quantity)}
-          onBusy={(busy) => onQuantityBusy(item.id, busy)}
+          onStep={(next) => onStep(item.id, (i) => next(i.quantity))}
         />
         {/* Quitar: en táctil se destapa deslizando (el pulgar ya está ahí, y la
             fila no puede crecer más: checkbox, nombre, pack, precio y stepper ya
@@ -1039,7 +871,7 @@ function ShoppingModeRowItem({
           variant="ghost"
           size="icon"
           aria-label={`Quitar ${item.name}`}
-          onClick={() => onRemove(item)}
+          onClick={() => onRemove(item.id)}
           className="sr-only transition-opacity focus-visible:not-sr-only md:not-sr-only md:inline-flex md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:group-focus-within:pointer-events-auto md:group-focus-within:opacity-100 md:focus-visible:pointer-events-auto md:focus-visible:opacity-100"
         >
           <Trash aria-hidden className="text-muted-foreground" />

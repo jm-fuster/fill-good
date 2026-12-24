@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { WifiOff } from "lucide-react";
 
-import { OfflineRetry } from "./offline-retry";
+import { OfflineActions } from "./offline-actions";
 
 export const metadata: Metadata = { title: "Sin conexión" };
 
@@ -20,7 +20,7 @@ export default function OfflinePage() {
           Las páginas que ya visitaste siguen disponibles.
         </p>
       </div>
-      <OfflineRetry />
+      <OfflineActions />
     </main>
   );
 }

@@ -4,6 +4,8 @@ import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { useSerwist } from "@serwist/next/react";
 
+import { isListPage } from "@/features/shopping-list/saved-pages";
+
 /** Rutas ya pedidas al service worker en esta pestaña. */
 const cached = new Set<string>();
 
@@ -29,13 +31,16 @@ const cached = new Set<string>();
  * en ese momento (el script de Clerk, los prefetch de la navegación). La visita
  * cuenta igual aunque se salga antes de que llegue el reposo: la llamada
  * pendiente no se cancela.
+ *
+ * Las de la lista no: esas se guardan se visiten o no, y duran más (ver
+ * `saved-pages.ts`).
  */
 export function PageCacheOnVisit() {
   const { serwist } = useSerwist();
   const pathname = usePathname();
 
   useEffect(() => {
-    if (!serwist || !pathname) return;
+    if (!serwist || !pathname || isListPage(pathname)) return;
     const cache = () => {
       if (!navigator.onLine || cached.has(pathname)) return;
       cached.add(pathname);

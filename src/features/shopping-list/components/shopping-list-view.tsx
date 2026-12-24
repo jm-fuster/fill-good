@@ -1,8 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import Link from "next/link";
-import { useUser } from "@clerk/nextjs";
 import {
   ArrowUpDown,
   Check,
@@ -33,7 +32,7 @@ import { Fab, fabButtonClass } from "@/components/layout/fab";
 import { useNavListBadge } from "@/components/layout/nav-list-count";
 import { ProductIcon } from "@/components/product-icon";
 import { ChainChip } from "@/components/chain-chip";
-import { actionErrorMessage, safeAction } from "@/lib/action-error";
+import { safeAction } from "@/lib/action-error";
 import { cn } from "@/lib/utils";
 import { vibrateTick } from "@/lib/haptics";
 import { useSwipeAction } from "@/hooks/use-swipe-action";
@@ -48,6 +47,7 @@ import {
   usePersistedChoice,
   usePersistedFlag,
 } from "@/hooks/use-persisted-flag";
+import type { ListStore } from "../list-store";
 import type { ListItemRealtimeRow } from "../list-sync";
 import { useSyncedList } from "../use-synced-list";
 import {
@@ -61,62 +61,28 @@ import type {
   PendingTicketTrip,
   Suggestion,
 } from "../queries";
-import {
-  deleteListItemAction,
-  dismissSuggestionAction,
-  fetchListItemsAction,
-  reorderListItemsAction,
-  restoreListItemAction,
-  restoreSuggestionAction,
-  toggleItemAction,
-} from "../actions";
+import { dismissSuggestionAction, restoreSuggestionAction } from "../actions";
 import { suggestionReasonLabel } from "../suggestion-reason";
 import { groupByCategory } from "../grouping";
-import {
-  catalogFields,
-  joinsExistingRow,
-  optimisticItem,
-  sameArticle,
-} from "../quick-add";
+import { itemFromRow, type AddInput } from "../quick-add";
 import { AddItemsPicker } from "./add-items-picker";
-import {
-  runAddAction,
-  showAddResultToast,
-  type AddInput,
-  type AddOutcome,
-} from "./add-item";
+import { addAllToList, addToList, removeFromList } from "./change-list";
 import { ItemReorderList } from "./item-reorder-list";
+import { ListSyncNotice } from "./list-sync-notice";
 import { QuantityStepper } from "./quantity-stepper";
 import { QuickAddForm } from "./quick-add-form";
 import { useCheckout } from "./use-checkout";
 import { CheckoutLabel } from "./checkout-label";
 import { EditListItemDrawer } from "./edit-list-item-drawer";
 
-/**
- * Alta optimista pendiente de confirmar contra el servidor. Vive SOLO hasta la
- * confirmación: en cuanto la fila real entra en la lista sincronizada (con la
- * gracia de `list-sync` protegiéndola de lecturas rezagadas), la entrada se
- * elimina. Conservarla «por si acaso» con el id real era el bug de la fila
- * fantasma: quitar el artículo dejaba la entrada viva y el filtro la resucitaba.
- */
-type PendingAdd = {
-  tempId: string;
-  item: ListItem;
-  /**
-   * Ids que ya estaban en la lista al pulsar. El eco de Realtime del alta
-   * suele llegar ANTES que la respuesta de la acción, y entraba como fila
-   * provisional con su id real mientras la optimista seguía viva: el artículo
-   * salía dos veces hasta que la acción contestaba. Una fila nueva (fuera de
-   * este conjunto) que sea el mismo artículo es esa, y la optimista se aparta.
-   */
-  before: Set<string>;
-};
-
+/** Va con `key={listId}` (ver `useSyncedList`). */
 export function ShoppingListView({
   listId,
   initialItems,
+  loadedAt,
   suggestions,
   catalog,
+  stock,
   pendingTicket,
   categories,
   aisleOrders,
@@ -124,8 +90,12 @@ export function ShoppingListView({
 }: {
   listId: string;
   initialItems: ListItem[];
+  /** Hora del servidor antes de leer `initialItems` (ms). */
+  loadedAt: number;
   suggestions: Suggestion[];
   catalog: CatalogProduct[];
+  /** Lo que hay en casa de cada producto, para avisar al apuntarlo. */
+  stock: Record<string, string>;
   /** Compra cerrada sin ticket: ofrece escanearlo (G2). null = nada que ofrecer. */
   pendingTicket: PendingTicketTrip | null;
   /** Pasillos del hogar en su orden GENERAL, para el editor de orden. */
@@ -135,56 +105,22 @@ export function ShoppingListView({
   /** Supermercados del hogar: cada uno puede guardar su propio orden. */
   chains: string[];
 }) {
-  const { user } = useUser();
-  const myUserId = user?.id ?? null;
-
-  // Fila con la que se pinta un alta que llega por Realtime. El evento trae la
-  // fila pero no lo que cuelga del producto; el nombre, el pasillo y el envase
-  // los pone el catálogo que ya está aquí, y el resto (contenido, ahorro), la
-  // cura. Importa también en las altas PROPIAS: su eco suele llegar antes que la
-  // respuesta de la acción, y sin el catálogo la fila recién escrita saltaba de
-  // su pasillo a "Otros" y volvía.
-  const provisionalItem = useCallback(
-    (row: ListItemRealtimeRow): ListItem => {
-      const product = row.product_id
-        ? catalog.find((p) => p.id === row.product_id)
-        : undefined;
-      return {
-        id: row.id,
-        name: product?.name ?? row.name,
-        quantity: row.quantity === null ? null : Number(row.quantity),
-        unit: row.unit,
-        isChecked: row.is_checked,
-        position: row.position,
-        createdAt: row.created_at,
-        productId: row.product_id,
-        addedByMe: row.added_by !== null && row.added_by === myUserId,
-        ...catalogFields(product),
-      };
-    },
-    [myUserId, catalog],
+  const toItem = useCallback(
+    (row: ListItemRealtimeRow): ListItem => itemFromRow(row, catalog, categories),
+    [catalog, categories],
   );
-
-  const fetchItems = useCallback(async (id: string) => {
-    const result = await fetchListItemsAction(id);
-    return result.items ?? null;
-  }, []);
-
-  // La lista viva: siembra del servidor y, a partir de ahí, cambios sueltos de
-  // Realtime aplicados en memoria (ver `use-synced-list.ts`). Antes cada toque
-  // —propio o del otro móvil— recargaba la página entera, y varias respuestas en
-  // vuelo se pisaban entre ellas: de ahí que lo quitado reapareciera.
-  const list = useSyncedList<ListItem>({
+  // La lista viva: lo que trae la página y, a partir de ahí, cambios sueltos
+  // aplicados en memoria. Nada de lo que se hace en ella espera al servidor ni
+  // se deshace si falla la red (ver `list-store.ts`).
+  const { items: allItems, list } = useSyncedList<ListItem>({
     listId,
+    view: "lista",
     initialItems,
-    fetchItems,
-    provisionalItem,
+    loadedAt,
+    toItem,
   });
 
-  const [pendingAdds, setPendingAdds] = useState<PendingAdd[]>([]);
   const [editItem, setEditItem] = useState<ListItem | null>(null);
-  /** Ids con un «quitar» ya en marcha (papelera y deslizamiento a la vez). */
-  const removing = useRef<Set<string>>(new Set());
   // L17 — Selector de altas (el «+»): el catálogo entero para marcar de golpe.
   const [adding, setAdding] = useState(false);
   // Sugerencias descartadas en esta sesión: se ocultan al instante y el servidor
@@ -203,187 +139,12 @@ export function ShoppingListView({
   const [storedChain, setStoredChain] = usePersistedChoice(ACTIVE_CHAIN_KEY);
   const storeLabelId = useId();
 
-  // L6 — Quitar con "Deshacer". El borrado se confirma en el servidor de
-  // inmediato (así sobrevive a una recarga); la fila sale al instante para dar
-  // respuesta inmediata y queda VETADA: ninguna respuesta del servidor pedida
-  // antes del borrado puede devolverla (era justo el bug de «lo quito y vuelve»).
-  // "Deshacer" restaura la fila tal cual (mismo id, posición y added_by) desde la
-  // instantánea que devuelve el borrado.
-  function removeItem(item: ListItem) {
-    if (removing.current.has(item.id)) return;
-    removing.current.add(item.id);
-    list.remove(item.id);
-    // Si era un alta aún sin confirmar, se cae también su fila optimista.
-    setPendingAdds((prev) => prev.filter((p) => p.item.id !== item.id));
-
-    deleteListItemAction(item.id)
-      .then((r) => {
-        if (r?.error) {
-          // El servidor rechazó el borrado: vuelve a mostrarse.
-          removing.current.delete(item.id);
-          list.unremove(item);
-          toast.error(r.error);
-          return;
-        }
-        const snapshot = r?.deleted;
-        // Sin concordar con el producto (ver shopping-mode.tsx)
-        toast(`Has quitado «${item.name}»`, {
-          duration: 5000,
-          action: snapshot
-            ? {
-                label: "Deshacer",
-                onClick: () => {
-                  removing.current.delete(item.id);
-                  list.unremove(item);
-                  restoreListItemAction(snapshot)
-                    .then((res) => {
-                      if (res?.error) {
-                        toast.error(res.error);
-                        // No volvió: fuera otra vez, o quedaría una fila fantasma.
-                        list.remove(item.id);
-                      }
-                    })
-                    .catch((err: unknown) => {
-                      toast.error(
-                        actionErrorMessage("No se pudo restaurar.", err),
-                      );
-                      list.remove(item.id);
-                    });
-                },
-              }
-            : undefined,
-        });
-      })
-      // Un rechazo (sin red) no llega al `then`, y el veto de `tombstones` dura
-      // lo que dure el montaje: sin esto, el artículo desaparecía de este móvil
-      // sin haberse borrado en el servidor y sin forma de recuperarlo.
-      .catch((err: unknown) => {
-        removing.current.delete(item.id);
-        list.unremove(item);
-        toast.error(actionErrorMessage("No se pudo quitar.", err));
-      });
-  }
-
   function toggle(id: string, checked: boolean) {
     if (checked) vibrateTick();
-    const before = list.items.find((i) => i.id === id)?.isChecked ?? !checked;
-    list.patch(id, { isChecked: checked });
-    // `track` marca la fila mientras la escritura viaja: lo que llegue del
-    // servidor para ella entre tanto se ignora. Sin eso, marcar y desmarcar
-    // rápido dejaba la fila marcada medio segundo (el eco del primer toque
-    // aterrizaba cuando ya se había hecho el segundo).
-    list.pending
-      .track(id, toggleItemAction(id, checked))
-      .then((r) => {
-        if (!r?.error) return;
-        toast.error(r.error);
-        list.patch(id, { isChecked: before });
-        list.heal(0);
-      })
-      // `track` re-lanza, así que sin esto un fallo de red se saltaba el `then`:
-      // la casilla se quedaba marcada sin aviso y la cura la desmarcaba sola
-      // medio minuto después.
-      .catch((err: unknown) => {
-        toast.error(actionErrorMessage("No se pudo marcar.", err));
-        list.patch(id, { isChecked: before });
-      });
+    list.change(id, { checked });
   }
 
-  /** Marca varias filas como «escribiéndose» mientras la acción viaja. */
-  function trackAll(ids: string[], work: Promise<unknown>) {
-    for (const id of ids) {
-      list.pending.track(id, work).catch(() => {});
-    }
-  }
-
-  // L14 — Aplica un nuevo orden de pendientes: reordena el estado local al
-  // instante (con las posiciones que va a escribir el servidor, para que el
-  // orden no "salte" al llegar los ecos) y persiste.
-  function applyReorder(globalIds: string[]) {
-    const inSet = new Set(globalIds);
-    const byId = new Map(list.items.map((i) => [i.id, i]));
-    const reordered = globalIds.flatMap((id, index) => {
-      const item = byId.get(id);
-      return item ? [{ ...item, position: index }] : [];
-    });
-    // Conserva cualquier pendiente no incluido y los marcados al final.
-    const rest = list.items.filter((i) => i.isChecked || !inSet.has(i.id));
-    list.replace([...reordered, ...rest]);
-
-    const work = reorderListItemsAction(globalIds);
-    trackAll(globalIds, work);
-    work
-      .then((r) => {
-        if (r?.error) {
-          toast.error(r.error);
-          list.heal(0);
-        }
-      })
-      // Sin red, el orden recién arrastrado se quedaba en pantalla como si se
-      // hubiera guardado y volvía al anterior en la siguiente cura.
-      .catch((err: unknown) => {
-        toast.error(actionErrorMessage("No se pudo guardar el orden.", err));
-        list.heal(0);
-      });
-  }
-
-  // Alta optimista: el ítem aparece al instante y se reconcilia al confirmar.
-  async function addItem(input: AddInput): Promise<AddOutcome> {
-    const tempId =
-      typeof crypto !== "undefined" && "randomUUID" in crypto
-        ? crypto.randomUUID()
-        : `temp-${Date.now()}-${Math.round(Math.random() * 1e6)}`;
-    const optimistic = optimisticItem(input, catalog, {
-      id: tempId,
-      // Al final de la lista, que es donde la va a poner el servidor.
-      position:
-        list.items.reduce((max, i) => Math.max(max, i.position), 0) + 1,
-      createdAt: new Date().toISOString(),
-    });
-    // L3: si se va a sumar a una fila que ya está, no se pinta otra. Cuentan
-    // también las que aún no ha confirmado el servidor (escribir «leche» dos
-    // veces seguidas).
-    const onScreen = [...list.items, ...pendingAdds.map((p) => p.item)];
-    if (!joinsExistingRow(onScreen, optimistic)) {
-      const before = new Set(list.items.map((i) => i.id));
-      setPendingAdds((prev) => [...prev, { tempId, item: optimistic, before }]);
-    }
-
-    let result: Awaited<ReturnType<typeof runAddAction>>;
-    try {
-      result = await runAddAction(input);
-    } catch (err) {
-      // Si la acción lanza, el ítem optimista quedaría huérfano en la lista: se
-      // revierte y se avisa para que el usuario reintente.
-      setPendingAdds((prev) => prev.filter((p) => p.tempId !== tempId));
-      // Con el nombre: apuntando varias cosas seguidas, cuando llega el aviso ya
-      // se está escribiendo la siguiente.
-      toast.error(
-        actionErrorMessage(`No se pudo añadir «${optimistic.name}».`, err),
-      );
-      return "failed";
-    }
-
-    if (result.error) {
-      setPendingAdds((prev) => prev.filter((p) => p.tempId !== tempId));
-      toast.error(result.error);
-      return "failed";
-    }
-    showAddResultToast(result, optimistic.packSize ?? null);
-    if (result.itemId) {
-      const realId = result.itemId;
-      // Fila nueva confirmada: entra ya con su id de verdad (si fue una fusión
-      // L3, la fila que había ya está en la lista y solo cambia su cantidad) y
-      // la optimista se retira en el mismo lote de render.
-      if (!result.merged) list.add({ ...optimistic, id: realId });
-    }
-    // Siempre, con id o sin él: una optimista que no se retira no se va nunca.
-    setPendingAdds((prev) => prev.filter((p) => p.tempId !== tempId));
-    // Y la cura completa lo que el catálogo ligero no trae (contenido, aviso de
-    // ahorro).
-    list.heal();
-    return result.merged ? "merged" : "added";
-  }
+  const removeItem = (id: string) => removeFromList(list, id);
 
   // Descartar una sugerencia: la silencia un mes en todo el hogar. Con
   // "Deshacer", porque es un clic pequeño junto al de añadir y equivocarse aquí
@@ -427,41 +188,18 @@ export function ShoppingListView({
     });
   }
 
-  // Ítems optimistas aún sin confirmar contra el servidor (los confirmados ya
-  // viven en `list.items` con su id real y las salvaguardas de `list-sync`).
-  // La que ya tiene su eco de Realtime en la lista se aparta (ver `before`).
-  const optimisticItems = pendingAdds
-    .filter(
-      (p) =>
-        !list.items.some(
-          (row) => !p.before.has(row.id) && sameArticle(row, p.item),
-        ),
-    )
-    .map((p) => p.item);
-  const allItems = [...list.items, ...optimisticItems];
-
   const pending = allItems.filter((i) => !i.isChecked);
   const done = allItems.filter((i) => i.isChecked);
 
   // El badge de la navbar lo publica esta pantalla mientras está montada: aquí se
-  // sabe la cuenta exacta (con lo optimista incluido) y sale gratis, en vez de
-  // que el badge relea por su cuenta con cada cambio.
+  // sabe la cuenta exacta (también lo que aún no se ha enviado) y sale gratis, en
+  // vez de que el badge relea por su cuenta con cada cambio.
   const badge = useNavListBadge();
   const pendingCount = pending.length;
   useEffect(() => badge.claim(), [badge]);
   useEffect(() => {
     badge.publish(pendingCount);
   }, [badge, pendingCount]);
-
-  /** Cantidad al vuelo desde el stepper: la fila entera cuenta lo mismo. */
-  function setQuantity(id: string, quantity: number | null) {
-    list.patch(id, { quantity });
-  }
-
-  /** El stepper tiene toques sin asentar: que no los pise el servidor. */
-  function setQuantityBusy(id: string, busy: boolean) {
-    list.pending.setHold(id, busy);
-  }
 
   // Tienda con la que se miran los pasillos: la MISMA elección que el modo
   // compra, no una propia de esta pantalla (ver `aisle-view.ts`). Aquí solo
@@ -474,7 +212,8 @@ export function ShoppingListView({
   // orden cambia aquí) y con dos tiendas o más, igual que en el modo compra.
   const showStorePicker = grouped && storeOptions.length >= 2;
 
-  // Productos ya en la lista (servidor + optimistas) para ocultar sus chips.
+  // Productos ya en la lista, para no sugerirlos. El servidor los manda todos: así
+  // al quitar uno vuelve a ofrecerse sin tener que preguntar.
   const onListProductIds = new Set<string>();
   for (const i of allItems) if (i.productId) onListProductIds.add(i.productId);
 
@@ -520,7 +259,8 @@ export function ShoppingListView({
           items={pending}
           grouped={grouped}
           chainOrder={chainOrder}
-          onReorder={applyReorder}
+          // L14 — Orden nuevo de los pendientes, de arriba abajo.
+          onReorder={list.reorder}
         />
 
         {/* `noDrag`: las filas del editor se arrastran, y sin esto arrastrarlas
@@ -584,7 +324,7 @@ export function ShoppingListView({
           className="flex-1"
           catalog={catalog}
           onListProductIds={onListProductIds}
-          onAdd={addItem}
+          onAdd={(input) => addToList(list, catalog, input, stock)}
         />
         <Button
           variant="outline"
@@ -702,8 +442,7 @@ export function ShoppingListView({
                         onToggle={toggle}
                         onEdit={setEditItem}
                         onRemove={removeItem}
-                        onQuantity={setQuantity}
-                        onQuantityBusy={setQuantityBusy}
+                        onStep={list.step}
                         showIcon
                       />
                     ))}
@@ -716,8 +455,7 @@ export function ShoppingListView({
                     onToggle={toggle}
                     onEdit={setEditItem}
                     onRemove={removeItem}
-                    onQuantity={setQuantity}
-                    onQuantityBusy={setQuantityBusy}
+                    onStep={list.step}
                     showIcon
                   />
                 ))}
@@ -737,8 +475,7 @@ export function ShoppingListView({
                 onToggle={toggle}
                 onEdit={setEditItem}
                 onRemove={removeItem}
-                onQuantity={setQuantity}
-                onQuantityBusy={setQuantityBusy}
+                onStep={list.step}
                 showIcon
               />
             ))}
@@ -749,15 +486,16 @@ export function ShoppingListView({
       {visibleSuggestions.length > 0 ? (
         <Suggestions
           suggestions={visibleSuggestions}
-          onAdd={addItem}
+          onAdd={(input) => addToList(list, catalog, input)}
           onDismiss={dismissSuggestion}
         />
       ) : null}
 
-      {done.length > 0 ? <CheckoutBar count={done.length} /> : null}
+      {done.length > 0 ? <CheckoutBar list={list} count={done.length} /> : null}
 
       {editItem ? (
         <EditListItemDrawer
+          list={list}
           item={editItem}
           open={editItem !== null}
           onOpenChange={(open) => {
@@ -766,6 +504,18 @@ export function ShoppingListView({
           onRemove={removeItem}
         />
       ) : null}
+
+      {/* En escritorio va arriba, a la altura del título. Abajo taparía «Finalizar
+          compra», que ahí no está pegada al borde sino donde acabe la lista. */}
+      <ListSyncNotice
+        listId={listId}
+        className="md:top-16 md:max-w-none md:px-8"
+        bottomClass={
+          done.length > 0
+            ? "bottom-fab-over-bar md:bottom-auto"
+            : "bottom-fab md:bottom-auto"
+        }
+      />
 
       {/* Alta en móvil, como en inventario y en el modo compra. Sube por encima
           de la banda de «Finalizar compra» en cuanto hay algo en el carro, que
@@ -799,11 +549,9 @@ export function ShoppingListView({
             catalog={catalog}
             suggestions={visibleSuggestions}
             onListProductIds={[...onListProductIds]}
-            onDone={() => {
+            onAdd={(inputs) => {
+              addAllToList(list, catalog, inputs);
               setAdding(false);
-              // Las filas nuevas llegan por Realtime; esto les pone lo que el
-              // evento no trae (pasillo, contenido, aviso de ahorro).
-              list.heal(0);
             }}
           />
         </ResponsiveModalContent>
@@ -824,22 +572,18 @@ function ListRow({
   onToggle,
   onEdit,
   onRemove,
-  onQuantity,
-  onQuantityBusy,
+  onStep,
   showIcon = false,
 }: {
   item: ListItem;
   onToggle: (id: string, checked: boolean) => void;
   onEdit: (item: ListItem) => void;
-  onRemove: (item: ListItem) => void;
-  /** Cantidad nueva del stepper, en el mismo toque (para la equivalencia). */
-  onQuantity: (id: string, quantity: number | null) => void;
-  /** El stepper tiene toques sin asentar: no aplicar lo del servidor. */
-  onQuantityBusy: (id: string, busy: boolean) => void;
+  onRemove: (id: string) => void;
+  onStep: ListStore<ListItem>["step"];
   /** Muestra el icono de categoría delante del nombre (vista sin agrupar). */
   showIcon?: boolean;
 }) {
-  const { swipeProps, actionProps } = useSwipeAction(() => onRemove(item));
+  const { swipeProps, actionProps } = useSwipeAction(() => onRemove(item.id));
 
   const total = listTotalLabel(
     item.quantity,
@@ -952,12 +696,10 @@ function ListRow({
         {/* Stepper inline para cualquier unidad (L9): ±1 en contables, ±¼ kg /
             ±½ l / ±100 g-ml a granel, que ahí muestra también la unidad. */}
         <QuantityStepper
-          itemId={item.id}
           name={item.name}
           quantity={item.quantity}
           unit={item.unit}
-          onQuantityChange={(quantity) => onQuantity(item.id, quantity)}
-          onBusy={(busy) => onQuantityBusy(item.id, busy)}
+          onStep={(next) => onStep(item.id, (i) => next(i.quantity))}
         />
         {/* Papelera: siempre visible en táctil (móvil, donde no hay hover ni se
             descubre el swipe); en escritorio se oculta y se revela al hover/foco. */}
@@ -965,7 +707,7 @@ function ListRow({
           variant="ghost"
           size="icon"
           aria-label={`Quitar ${item.name}`}
-          onClick={() => onRemove(item)}
+          onClick={() => onRemove(item.id)}
           className="opacity-100 transition-opacity md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:group-focus-within:pointer-events-auto md:group-focus-within:opacity-100 md:focus-visible:pointer-events-auto md:focus-visible:opacity-100"
         >
           <Trash aria-hidden className="text-muted-foreground" />
@@ -1010,7 +752,7 @@ function Suggestions({
   onDismiss,
 }: {
   suggestions: Suggestion[];
-  onAdd: (input: AddInput) => Promise<AddOutcome>;
+  onAdd: (input: AddInput) => void;
   onDismiss: (s: Suggestion) => void;
 }) {
   const [showAll, setShowAll] = useState(false);
@@ -1096,8 +838,14 @@ function Suggestions({
   );
 }
 
-function CheckoutBar({ count }: { count: number }) {
-  const { checkout, pending } = useCheckout();
+function CheckoutBar({
+  list,
+  count,
+}: {
+  list: ListStore<ListItem>;
+  count: number;
+}) {
+  const { checkout, pending } = useCheckout(list);
 
   return (
     <div className="fixed inset-x-0 bottom-16 z-40 mx-auto max-w-lg px-4 pb-safe md:sticky md:inset-x-auto md:bottom-0 md:mx-0 md:max-w-none md:border-t md:bg-background/95 md:px-0 md:pt-3 md:pb-3 md:backdrop-blur-sm">

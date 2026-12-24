@@ -86,7 +86,8 @@ export function useRealtimeList(listId: string, handlers: Handlers = {}) {
   useEffect(() => {
     if (!listId || !session || !supabase) return;
     let cancelled = false;
-    let heartbeat: ReturnType<typeof setInterval> | null = null;
+    let started = false;
+    let starting = false;
     let degraded: ReturnType<typeof setInterval> | null = null;
 
     const channel = supabase.channel(`shopping-list-${channelKey}-${listId}`);
@@ -95,8 +96,10 @@ export function useRealtimeList(listId: string, handlers: Handlers = {}) {
       if (!cancelled) latest.current.onDesync?.(reason);
     };
 
+    // Nunca lanza: sin cobertura Clerk no puede dar un token, y eso aquí es «aún
+    // no», no un fallo que haya que recoger en cada llamada.
     const refreshAuth = async () => {
-      const token = await session.getToken();
+      const token = await session.getToken().catch(() => null);
       if (cancelled || !token) return null;
       supabase.realtime.setAuth(token);
       return token;
@@ -115,9 +118,19 @@ export function useRealtimeList(listId: string, handlers: Handlers = {}) {
       }, DEGRADED_MS);
     };
 
+    /*
+      Se puede llamar las veces que haga falta. Abrir la lista sin cobertura
+      dejaba esto a medias: el primer token fallaba, y al volver la red nadie lo
+      reintentaba, así que lo que hiciera el otro móvil solo se veía al salir de
+      la app y volver.
+    */
     const start = async () => {
+      if (started || starting) return;
+      starting = true;
       const token = await refreshAuth();
+      starting = false;
       if (cancelled || !token) return;
+      started = true;
       channel
         .on(
           "postgres_changes",
@@ -146,23 +159,28 @@ export function useRealtimeList(listId: string, handlers: Handlers = {}) {
             startDegraded();
           }
         });
-
-      heartbeat = setInterval(() => {
-        if (document.visibilityState === "visible") desync("heartbeat");
-      }, HEARTBEAT_MS);
     };
 
-    start();
+    void start();
+
+    const heartbeat = setInterval(() => {
+      if (document.visibilityState === "visible") desync("heartbeat");
+      void start();
+    }, HEARTBEAT_MS);
 
     const tokenTimer = setInterval(() => {
       void refreshAuth();
     }, TOKEN_REFRESH_MS);
 
+    const onOnline = () => void start();
+    window.addEventListener("online", onOnline);
+
     const onVisibility = () => {
       if (document.visibilityState !== "visible") return;
       // El token pudo caducar con la pestaña dormida (los timers no corren
       // fiablemente en segundo plano), así que primero se renueva el auth.
-      void refreshAuth();
+      if (started) void refreshAuth();
+      else void start();
       desync("visible");
     };
     document.addEventListener("visibilitychange", onVisibility);
@@ -170,8 +188,9 @@ export function useRealtimeList(listId: string, handlers: Handlers = {}) {
     return () => {
       cancelled = true;
       clearInterval(tokenTimer);
-      if (heartbeat !== null) clearInterval(heartbeat);
+      clearInterval(heartbeat);
       stopDegraded();
+      window.removeEventListener("online", onOnline);
       document.removeEventListener("visibilitychange", onVisibility);
       supabase.removeChannel(channel);
     };

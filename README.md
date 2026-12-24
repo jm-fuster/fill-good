@@ -74,12 +74,13 @@ lateral y las hojas que suben desde abajo, diálogos centrados.
 - Vercel AI SDK con Gemini en el plan gratuito: 3.5 Flash-Lite para tickets y
   menús, Helium para recetas (Flash-Lite de relevo si falla o tarda más de 25 s). El
   modelo de cada tarea se cambia con una variable de entorno.
-- Serwist para la PWA (instalación, página sin conexión y compartir tickets
-  desde otras apps) y Web Push para los avisos.
+- Serwist para la PWA (instalación, la lista de la compra sin conexión y
+  compartir tickets desde otras apps) y Web Push para los avisos.
 - Vercel y Supabase en Fráncfort, con Vercel Cron para los avisos de caducidad y
   el resumen mensual.
 
-Las lecturas van en Server Components y las escrituras en Server Actions. Toda
+Las lecturas van en Server Components y las escrituras en Server Actions, menos
+las de la lista de la compra, que tienen que aguantar sin cobertura. Toda
 consulta a una tabla con `household_id` filtra además por el hogar activo: la
 RLS solo comprueba que eres miembro, y quien está en dos hogares vería las filas
 de los dos mezcladas.
@@ -109,6 +110,13 @@ respuesta tardía del servidor que devolvía lo que acababas de quitar. El
 servidor manda cambios de una fila, las instantáneas completas se funden con las
 reglas de `list-sync.ts` y `npm run check:lista` reproduce las carreras que
 rompían la lista.
+
+**Y funciona sin cobertura.** En un supermercado la red va y viene, y cada toque
+que fallaba desmarcaba lo que acababas de coger. Ahora se apunta en el móvil y se
+envía cuando se puede. Sin red no hay forma de saber si un envío llegó, así que
+repetirlo no puede cambiar nada: se manda «cantidad 3» y no «suma 1», y el id de
+cada fila nueva lo pone el móvil. Va por una ruta propia y no por Server Actions,
+porque Next las pone en cola y una que no contesta retiene a las demás.
 
 **Un cambio de modelo se mide antes de hacerlo.** `npm run compare:menu` genera
 semanas reales con varios modelos, con el mismo prompt y el schema de
@@ -149,8 +157,8 @@ defiende una regla que ni el compilador ni el lint pueden ver:
 | Comprobación | Qué defiende |
 | --- | --- |
 | `check:fechas` | El calendario español, ejecutado en tres zonas horarias |
-| `check:lista` | La lista compartida frente a respuestas tardías y cambios cruzados |
-| `check:guardas` | Server Actions reales: no pisan lo ya cocinado ni dan por hecha una escritura que no tocó nada |
+| `check:lista` | La lista compartida frente a respuestas tardías, cambios cruzados y cobertura que va y viene |
+| `check:guardas` | Server Actions reales: no pisan lo ya cocinado ni dan por hecha una escritura que no tocó nada; y guardar dos veces lo mismo en la lista no lo duplica |
 | `check:menu` | Lo que sabe la IA antes de planificar y las reglas que reescriben la semana |
 | `check:cocinado` | Cuánto se descuenta de la despensa al cocinar, y en qué unidad |
 | `check:cocina` | El modo cocinado: por dónde se retoma, qué ofrece al terminar y qué tiempos detecta |

@@ -1,14 +1,13 @@
 /**
  * Ejecuta las comprobaciones de la sincronización de la lista de la compra
- * (`scripts/list-sync.check.ts`).
+ * (`scripts/list-sync.check.ts` y, desde él, `saved-pages.check.ts`).
  *
  * Mismo envoltorio que `check-alexa.mjs`: las comprobaciones son TypeScript y
  * tiran del alias `@/`, así que Node no puede ejecutarlas tal cual y se
  * empaquetan al vuelo con esbuild (ya es dependencia de desarrollo del repo).
  *
- * `list-sync.ts` lleva la directiva "use client" y importa hooks de React para
- * el envoltorio del agrupador de curas. Aquí solo se llaman las funciones puras,
- * así que React se empaqueta y no se toca: no hace falta ningún renderer.
+ * No hace falta ningún renderer: las reglas viven en módulos sin React, y los
+ * hooks que las atan a la pantalla (`use-synced-list.ts`) no se prueban aquí.
  */
 import { build } from "esbuild";
 import { mkdir, rm } from "node:fs/promises";

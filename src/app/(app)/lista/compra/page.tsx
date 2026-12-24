@@ -14,20 +14,22 @@ import {
   getShoppingModeItems,
   getSuggestions,
 } from "@/features/shopping-list/queries";
+import { nowMs } from "@/lib/dates";
 
 export const metadata: Metadata = { title: "Modo compra" };
 
 export default async function ModoCompraPage() {
   // Todo sale a la vez que la lista activa, en vez de esperar a saber cuál es:
-  // solo los artículos la necesitan de verdad, y las sugerencias únicamente
-  // para excluir lo apuntado (ver `getSuggestions`). Los precios se piden ya
-  // porque `getShoppingModeItems` los usa siempre y van en `cache()`: es la
-  // misma lectura, empezada antes. Si no hay lista se redirige igual y lo
-  // demás se descarta (el `catch` vacío solo evita un rechazo sin manejar).
+  // solo los artículos la necesitan. Los precios se piden ya porque
+  // `getShoppingModeItems` los usa siempre y van en `cache()`: es la misma
+  // lectura, empezada antes. Si no hay lista se redirige igual y lo demás se
+  // descarta (el `catch` vacío solo evita un rechazo sin manejar). La hora, antes
+  // de leer (ver `/lista`).
+  const loadedAt = nowMs();
   const listPromise = getActiveList();
   const rest = Promise.all([
     getProductCatalog(),
-    getSuggestions(listPromise.then((l) => l?.id ?? null)),
+    getSuggestions(),
     getStoreCategories(),
     getChainAisleOrders(),
     getHouseholdChains(),
@@ -49,8 +51,10 @@ export default async function ModoCompraPage() {
 
   return (
     <ShoppingMode
+      key={list.id}
       listId={list.id}
       initialItems={items}
+      loadedAt={loadedAt}
       catalog={catalog}
       suggestions={suggestions}
       categories={categories}

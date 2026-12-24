@@ -30,6 +30,10 @@ import { clearLocalAppData } from "../clear-local-data";
  * un destino muerto que se borra sola con el primer 410 del cron. Por los
  * botones de la app la purga sigue yendo ANTES del cierre, con la fila incluida;
  * volver a ejecutarla aquí después no rompe nada (todo es idempotente).
+ *
+ * Lo que aquí NO se borra es lo que se hizo en la lista sin cobertura y sigue por
+ * enviar (`keepUnsent`). Cerrar sesión a mano necesita red, y con red eso ya se ha
+ * enviado; si queda algo es que la sesión se ha acabado sola.
  */
 export function SessionEndCleanup() {
   const clerk = useClerk();
@@ -44,7 +48,7 @@ export function SessionEndCleanup() {
       // `undefined` es «Clerk aún no ha cargado», no un cierre de sesión.
       if (session === null && hadSession) {
         hadSession = false;
-        void clearLocalAppData();
+        void clearLocalAppData({ keepUnsent: true });
       }
     });
   }, [clerk]);

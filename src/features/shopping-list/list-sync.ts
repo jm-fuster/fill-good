@@ -1,26 +1,23 @@
-"use client";
-
-import { useEffect, useMemo, useRef, useState } from "react";
-
 import type { UnitType } from "@/lib/supabase/types";
+import { withPending, type Outbox } from "./outbox";
 
 /**
- * Piezas compartidas de la sincronización de la lista en el cliente.
+ * Reglas de la sincronización de la lista en el cliente, sin React.
  *
  * La lista es COLABORATIVA y se usa a la vez en dos móviles dentro de la tienda,
  * así que el estado local es la autoridad mientras la pantalla está montada y el
  * servidor manda CAMBIOS SUELTOS (una fila) en vez de instantáneas de la lista
- * entera. Una instantánea no dice CUÁNDO se leyó: dos respuestas del servidor
- * pueden llegar en orden distinto al que se pidieron, y aplicar la vieja después
- * de la nueva es exactamente lo que hacía reaparecer lo que acababas de quitar o
+ * entera. Una instantánea puede haberse leído antes de lo último que se ve aquí,
+ * y aplicarla sin más es lo que hacía reaparecer lo que acababas de quitar o
  * retroceder el número del stepper.
  *
  * Aquí viven las reglas para que eso no pueda pasar:
  *  · `mergeDeltaInto` — aplicar el cambio de UNA fila.
- *  · `mergeSnapshot`  — aplicar una lista completa sin pisar lo local (curas,
- *    y el payload que traen las Server Actions que revalidan `/lista`).
- *  · `usePendingWrites` — qué filas tienen escritura propia en vuelo.
- *  · `useCoalescedHeal` — una sola cura por ráfaga de cambios.
+ *  · `mergeSnapshot`  — aplicar una lista completa sin pisar nada más nuevo.
+ *  · `createHealScheduler` — una sola relectura por ráfaga de cambios.
+ *
+ * Lo que se hace en esta pantalla y aún no se ha enviado es cosa de `outbox.ts`;
+ * quien junta las dos cosas es `list-store.ts`.
  */
 
 /** Fila de `shopping_list_items` tal como llega en un evento de Realtime. */
@@ -53,6 +50,8 @@ export type ListDelta =
  */
 export type SyncedItem = {
   id: string;
+  /** null en un alta de texto libre, sin producto del catálogo detrás. */
+  productId: string | null;
   name: string;
   quantity: number | null;
   unit: UnitType | null;
@@ -65,28 +64,17 @@ export type SyncedItem = {
 export const HEAL_DELAY_MS = 300;
 
 /**
- * Retardo de la cura cuando el cambio llegó para una fila con escritura propia
- * en vuelo: hay que darle tiempo a asentarse, o la cura leería el valor viejo.
+ * Retardo de la cura cuando se ha descartado un evento que podía ser el eco de
+ * algo propio: hay que darle tiempo a asentarse, o la cura leería a medias.
  */
 export const HEAL_SETTLE_MS = 1_200;
 
 /**
- * Ventana en la que una instantánea NO puede borrar una fila recién aparecida
- * aquí. Cubre el desfase entre pedir los datos y recibirlos: sin ella, la
- * respuesta de una lectura lanzada ANTES del alta borraría el artículo nuevo, y
- * el siguiente evento lo devolvería — el parpadeo de toda la vida.
+ * Margen con el que se trata una lista que llega con la página (una Server
+ * Action que revalida `/lista` la devuelve entera): ahí no se sabe cuándo se
+ * pidió, así que lo que haya cambiado aquí en este rato se da por más nuevo.
  */
-export const ADD_GRACE_MS = 5_000;
-
-/**
- * Ventana en la que una instantánea NO puede deshacer el cambio AJENO que acaba
- * de llegar por Realtime a una fila (lo marcó o cambió la cantidad la otra
- * persona). Es el mismo desfase que `ADD_GRACE_MS`, en otra cara: una cura
- * pedida justo antes del cambio de tu pareja llega justo después, con el valor
- * viejo, y la fila volvía a «pendiente» hasta el siguiente latido (≤ 30 s). Y
- * mientras tanto, tu siguiente «+» escribía sobre la cantidad vieja.
- */
-export const CHANGE_GRACE_MS = 5_000;
+export const PAYLOAD_GRACE_MS = 5_000;
 
 /** Cantidad de Postgres (`numeric` llega como cadena) a número o null. */
 function quantityOf(value: number | string | null): number | null {
@@ -136,125 +124,89 @@ export function mergeDeltaInto<T extends SyncedItem>(
   };
 }
 
-/** Memoria de lo que ha pasado aquí y que ninguna instantánea puede deshacer. */
-export type SyncGuards = {
+/** Una fila quitada, aquí o en otro móvil. */
+export type Tombstone = {
+  /** Cuándo (ms, reloj de aquí). */
+  at: number;
   /**
-   * Ids quitados en esta pantalla. Se conservan mientras dure el montaje: una
-   * respuesta del servidor pedida ANTES del borrado sigue trayendo la fila, y
-   * llegue cuando llegue no puede resucitarla. (El fallo era justo lo contrario:
-   * el id se soltaba en cuanto UNA respuesta no lo traía, y la siguiente
-   * respuesta rezagada lo devolvía a la pantalla.)
+   * ¿Ha llegado ya el evento de su borrado? Hasta entonces, un alta con ese id
+   * es el eco atrasado de cuando se creó; después, es que alguien la ha
+   * recuperado con «Deshacer» y tiene que volver.
    */
-  tombstones: Set<string>;
-  /** Id → cuándo apareció aquí (ms). Ver `ADD_GRACE_MS`. */
-  recentAdds: Map<string, number>;
-  /** Id → cuándo llegó aquí un cambio ajeno de la fila (ms). Ver `CHANGE_GRACE_MS`. */
-  recentChanges: Map<string, number>;
-  /** ¿Hay escritura propia en vuelo sobre esta fila? */
-  isBusy: (id: string) => boolean;
+  echoed: boolean;
+};
+
+/** Lo que ha pasado aquí y una lectura anterior no puede deshacer. */
+export type SyncGuards = {
+  tombstones: Map<string, Tombstone>;
+  /** Id → cuándo llegó aquí lo último de otro móvil sobre esa fila (ms). */
+  touched: Map<string, number>;
+  /** Lo hecho aquí que el servidor aún no ha confirmado. */
+  pending: Outbox;
 };
 
 /**
- * Funde una lista completa del servidor con el estado local, sin perder lo que
- * el usuario acaba de hacer:
- *  · lo quitado aquí no vuelve (`tombstones`);
- *  · en las filas con escritura propia en vuelo se conserva lo local (marcado,
- *    cantidad y posición): el servidor va por detrás en esos campos;
- *  · lo mismo en las que acaban de recibir un cambio AJENO (`CHANGE_GRACE_MS`):
- *    la instantánea pudo leerse antes de ese cambio;
- *  · una fila que la instantánea no trae solo se conserva si acaba de aparecer
- *    (`ADD_GRACE_MS`) o tiene escritura en vuelo; si no, es que se borró.
+ * Funde una lista completa del servidor con lo que hay en pantalla. Manda la
+ * lista, menos en lo que es más nuevo que ella:
+ *  · lo quitado después de pedirla no vuelve (`tombstones`);
+ *  · lo cambiado o añadido por otro móvil después de pedirla se queda como está
+ *    (`touched`). Sin esto, una lectura pedida justo antes de que tu pareja
+ *    marcara algo lo desmarcaba al llegar;
+ *  · lo hecho aquí y sin confirmar se pinta encima (`pending`), y un alta que el
+ *    servidor aún no conoce no se cae.
+ *
+ * @param askedAt Cuándo se pidió la lista (ms, reloj de aquí). Sin él no se
+ *   sabe, y se tira por lo seguro: nada de lo quitado vuelve, y lo de otro móvil
+ *   se respeta durante `PAYLOAD_GRACE_MS`.
  */
 export function mergeSnapshot<T extends SyncedItem>(
   local: T[],
   snapshot: T[],
   guards: SyncGuards,
-  options: { checkedLast?: boolean } = {},
+  options: { askedAt?: number; checkedLast?: boolean } = {},
 ): T[] {
-  const now = Date.now();
+  const { askedAt } = options;
+  const since = askedAt ?? Date.now() - PAYLOAD_GRACE_MS;
+  const removed = (id: string) => {
+    const tombstone = guards.tombstones.get(id);
+    return (
+      guards.pending.get(id)?.removed === true ||
+      (tombstone !== undefined &&
+        (askedAt === undefined || tombstone.at >= askedAt))
+    );
+  };
+  const newer = (id: string) => (guards.touched.get(id) ?? 0) >= since;
+
   const localById = new Map(local.map((item) => [item.id, item]));
   const merged: T[] = [];
-  const changedRecently = (id: string) => {
-    const at = guards.recentChanges.get(id);
-    return at !== undefined && now - at < CHANGE_GRACE_MS;
-  };
-
   for (const row of snapshot) {
-    if (guards.tombstones.has(row.id)) continue;
+    if (removed(row.id)) continue;
     const mine = localById.get(row.id);
-    merged.push(
-      mine && (guards.isBusy(row.id) || changedRecently(row.id))
+    const base =
+      mine && newer(row.id)
         ? {
             ...row,
             isChecked: mine.isChecked,
             quantity: mine.quantity,
             position: mine.position,
           }
-        : row,
-    );
+        : row;
+    merged.push(withPending(base, guards.pending.get(row.id)));
   }
 
   const inSnapshot = new Set(snapshot.map((row) => row.id));
   for (const mine of local) {
-    if (inSnapshot.has(mine.id) || guards.tombstones.has(mine.id)) continue;
-    const addedAt = guards.recentAdds.get(mine.id);
-    const fresh = addedAt !== undefined && now - addedAt < ADD_GRACE_MS;
-    if (fresh || guards.isBusy(mine.id)) merged.push(mine);
+    if (inSnapshot.has(mine.id) || removed(mine.id)) continue;
+    if (newer(mine.id) || guards.pending.get(mine.id)?.create) merged.push(mine);
   }
 
-  // La gracia solo tiene sentido durante su ventana; sin esta poda el mapa
-  // crecería con cada alta de la sesión.
-  for (const [id, at] of guards.recentAdds) {
-    if (now - at >= ADD_GRACE_MS) guards.recentAdds.delete(id);
-  }
-  for (const [id, at] of guards.recentChanges) {
-    if (now - at >= CHANGE_GRACE_MS) guards.recentChanges.delete(id);
+  // Lo anterior a esta lectura ya no protege de nada; sin esta poda el mapa
+  // crecería con cada cambio de la sesión.
+  for (const [id, at] of guards.touched) {
+    if (at < since) guards.touched.delete(id);
   }
 
   return sortSyncedItems(merged, options);
-}
-
-/**
- * Filas con escritura propia en vuelo. Mientras lo estén, lo que llegue del
- * servidor para ellas se ignora: lo local es igual o más nuevo. Sin esto, dos
- * toques rápidos sobre el mismo artículo se pisan (marcar y desmarcar deja la
- * fila marcada durante medio segundo, porque el eco del primer toque llega
- * cuando ya se hizo el segundo).
- */
-export type PendingWrites = {
-  /** Envuelve una escritura: marca la fila, espera y la suelta. */
-  track: <T>(id: string, work: Promise<T>) => Promise<T>;
-  /** Retención sostenida (el stepper, mientras acumula toques sin persistir). */
-  setHold: (id: string, held: boolean) => void;
-  isBusy: (id: string) => boolean;
-};
-
-export function usePendingWrites(): PendingWrites {
-  const counts = useRef(new Map<string, number>());
-  const holds = useRef(new Set<string>());
-
-  return useMemo(() => {
-    const isBusy = (id: string) =>
-      holds.current.has(id) || (counts.current.get(id) ?? 0) > 0;
-
-    return {
-      isBusy,
-      setHold: (id, held) => {
-        if (held) holds.current.add(id);
-        else holds.current.delete(id);
-      },
-      track: async (id, work) => {
-        counts.current.set(id, (counts.current.get(id) ?? 0) + 1);
-        try {
-          return await work;
-        } finally {
-          const left = (counts.current.get(id) ?? 1) - 1;
-          if (left > 0) counts.current.set(id, left);
-          else counts.current.delete(id);
-        }
-      },
-    };
-  }, []);
 }
 
 export type HealScheduler = {
@@ -330,26 +282,4 @@ export function createHealScheduler(run?: () => Promise<void>): HealScheduler {
       timer = null;
     },
   };
-}
-
-/** El agrupador de curas atado al ciclo de vida de un componente. */
-export function useCoalescedHeal(
-  run: () => Promise<void>,
-): (delay?: number) => void {
-  const [scheduler] = useState(createHealScheduler);
-
-  // La lectura del render más reciente, sin rehacer el agrupador (ni la
-  // suscripción que lo usa) en cada render.
-  useEffect(() => {
-    scheduler.setRun(run);
-  });
-
-  // `resume` y no solo `dispose`: en desarrollo React monta, desmonta y vuelve a
-  // montar, y sin esto el agrupador se quedaría apagado para siempre.
-  useEffect(() => {
-    scheduler.resume();
-    return () => scheduler.dispose();
-  }, [scheduler]);
-
-  return scheduler.schedule;
 }
