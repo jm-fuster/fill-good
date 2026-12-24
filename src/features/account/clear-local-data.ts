@@ -13,8 +13,8 @@
  * del usuario anterior (arts. 5.1.f y 32 RGPD). La caché es técnica y exenta de
  * consentimiento; el problema era de confidencialidad, no de cookies.
  *
- * Se conserva el **precache** de Serwist (estáticos y páginas públicas
- * prerenderizadas): borrarlo dejaría la app sin poder servir `/offline` ni
+ * Se conserva el **precache** de Serwist (los estáticos y la página
+ * `/offline`): borrarlo dejaría la app sin poder servir esa página ni
  * arrancar sin red hasta el siguiente ciclo del SW, y no contiene datos
  * personales. Todo lo demás (páginas, RSC, api, cross-origin, fuentes) se
  * regenera con la primera navegación online del siguiente usuario.
