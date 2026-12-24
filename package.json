@@ -18,6 +18,7 @@
     "check:fechas": "node scripts/check-dates.mjs",
     "check:cocina": "node scripts/check-cooking-flow.mjs",
     "check:menu": "node scripts/check-menu.mjs",
+    "check:platos": "node scripts/check-cookable.mjs",
     "check:rotulos": "node scripts/check-rotulos.mjs",
     "check:receta-ia": "node scripts/check-recipe-draft.mjs",
     "check:guardas": "node scripts/check-guards.mjs",

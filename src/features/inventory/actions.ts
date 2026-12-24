@@ -2,6 +2,7 @@
 
 import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { normalizeName } from "@/lib/normalize";
@@ -222,9 +223,14 @@ export async function addInventoryAction(
  * filtro por household_id): el cliente solo dice QUÉ productos, nunca sus datos.
  * `on conflict (household_id, product_id, location) do nothing` lo hace
  * idempotente por si el producto ya tuviera existencias en esa ubicación.
+ *
+ * Con `toDishes` acaba en «Qué puedes cocinar» y no en el inventario. Va con
+ * `redirect` porque así la pantalla nueva llega en la misma respuesta: navegando
+ * después, desde el móvil, entre medias se veía el esqueleto del inventario.
  */
 export async function addStarterItemsAction(
   productIds: string[],
+  toDishes = false,
 ): Promise<ActionState & { added?: number }> {
   const household = await getCurrentHousehold();
   if (!household) return { error: "No perteneces a ningún hogar." };
@@ -265,6 +271,7 @@ export async function addStarterItemsAction(
   if (insErr) return { error: "No se pudieron añadir los productos." };
 
   revalidatePath("/inventario");
+  if (toDishes) redirect("/inventario/platos");
   return { ok: true, added: inserted?.length ?? rows.length };
 }
 

@@ -359,6 +359,29 @@ seccion("Las otras salidas informativas");
   check("el nombre parecido sigue casando (fuzzy)", d.deductible, d);
 }
 
+seccion("La misma leche que dio el plato por posible");
+{
+  // «Qué puedes cocinar» dio el puré por hecho con la semidesnatada: si aquí se
+  // buscara solo «Leche», contestaría que no queda y no restaría de ningún sitio.
+  // La semidesnatada va primero, como en un catálogo ordenado por lo más comprado.
+  const despensa = (leche: number): Producto[] => [
+    { id: "p2", name: "Leche semidesnatada", unit: "l", stock: [["l", 1]] },
+    { id: "p1", name: "Leche", unit: "l", stock: [["l", leche]] },
+  ];
+  const receta: Ingrediente[] = [
+    { name: "Leche", quantity: 200, unit: "ml", productId: "p1" },
+  ];
+  const [sinLeche] = calcular(receta, despensa(0));
+  check(
+    "sin leche, se resta de la semidesnatada",
+    sinLeche.deductible && sinLeche.productId === "p2",
+    sinLeche,
+  );
+  check("y se dice de cuál", sinLeche.productName === "Leche semidesnatada", sinLeche);
+  const [conLeche] = calcular(receta, despensa(1));
+  check("con leche, de la leche", conLeche.productId === "p1", conLeche);
+}
+
 seccion("Por qué no se ha descontado nada");
 {
   const items = calcular(

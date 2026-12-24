@@ -195,41 +195,7 @@ export async function getActiveListBadge(): Promise<{
   return { listId: list.id, pendingCount: counts?.[0]?.count ?? 0 };
 }
 
-/**
- * Ids de producto del catálogo presentes en la lista activa. Se usa para mostrar
- * el estado "En la lista" en el inventario sin duplicar ítems. Solo lee (no crea
- * lista activa como `getActiveList`): si no hay lista, no hay nada que marcar.
- */
-export async function getActiveListProductIds(): Promise<Set<string>> {
-  const householdId = await getActiveHouseholdId();
-  if (!householdId) return new Set();
-  const supabase = createServerSupabaseClient();
-  // Una sola query, como `getActiveListBadge` (antes 2 secuenciales: lista →
-  // artículos, en el camino más lento de /inventario): los productos van
-  // embebidos y filtrados en el propio embed. La clave foránea compuesta
-  // (household_id, list_id) garantiza que los artículos son del mismo hogar.
-  const { data: list } = await supabase
-    .from("shopping_lists")
-    .select("id, shopping_list_items(product_id)")
-    .eq("household_id", householdId)
-    .eq("status", "active")
-    .not("shopping_list_items.product_id", "is", null)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  if (!list) return new Set();
-
-  const items = list.shopping_list_items as unknown as
-    | { product_id: string | null }[]
-    | null;
-  return new Set(
-    (items ?? [])
-      .map((i) => i.product_id)
-      .filter((id): id is string => Boolean(id)),
-  );
-}
-
-/** Lo que hay apuntado en la lista activa, tal como lo necesita el menú (N6). */
+/** Lo que hay apuntado en la lista activa. */
 export type ActiveListContents = {
   /** Ids de producto apuntados. */
   productIds: Set<string>;
@@ -240,9 +206,10 @@ export type ActiveListContents = {
 };
 
 /**
- * Contenido de la lista activa para el generador de menús: lo que está apuntado
- * se va a comprar en los próximos días, así que a la hora de planificar una
- * semana cuenta como disponible.
+ * Contenido de la lista activa. Lo leen el generador de menús (lo apuntado se va
+ * a comprar en los próximos días, así que al planificar una semana cuenta como
+ * disponible), el inventario, para decir qué está ya «en la lista», y «Qué puedes
+ * cocinar».
  *
  * Solo LEE (a diferencia de `getActiveList`, no crea lista activa): el menú se
  * genera sin que el usuario haya pasado por /lista, y crearle una lista vacía de
@@ -264,9 +231,13 @@ export async function getActiveListContents(): Promise<ActiveListContents> {
   const householdId = await getActiveHouseholdId();
   if (!householdId) return empty;
   const supabase = createServerSupabaseClient();
+  // Una sola query, como `getActiveListBadge`: va en el camino de /inventario, y
+  // pedir primero la lista y luego sus artículos lo hacía esperar dos veces. La
+  // clave foránea compuesta (household_id, list_id) garantiza que los artículos
+  // son del mismo hogar.
   const { data: list } = await supabase
     .from("shopping_lists")
-    .select("id")
+    .select("id, shopping_list_items(name, product_id, position)")
     .eq("household_id", householdId)
     .eq("status", "active")
     .order("created_at", { ascending: true })
@@ -274,17 +245,13 @@ export async function getActiveListContents(): Promise<ActiveListContents> {
     .maybeSingle();
   if (!list) return empty;
 
-  const { data } = await supabase
-    .from("shopping_list_items")
-    .select("name, product_id")
-    .eq("household_id", householdId)
-    .eq("list_id", list.id)
-    .order("position", { ascending: true });
-
+  const items = list.shopping_list_items as unknown as
+    | { name: string; product_id: string | null; position: number }[]
+    | null;
   const productIds = new Set<string>();
   const names = new Set<string>();
   const labels: string[] = [];
-  for (const item of data ?? []) {
+  for (const item of (items ?? []).toSorted((a, b) => a.position - b.position)) {
     if (item.product_id) productIds.add(item.product_id);
     const norm = normalizeName(item.name);
     if (!norm || names.has(norm)) continue;
@@ -877,7 +844,7 @@ export async function getRestockCandidates(
   if (ids.length === 0) return [];
   const supabase = createServerSupabaseClient();
 
-  const [{ data: products }, { data: inventory }, onList] = await Promise.all([
+  const [{ data: products }, { data: inventory }, list] = await Promise.all([
     supabase
       .from("products")
       .select(
@@ -890,7 +857,7 @@ export async function getRestockCandidates(
       .select("product_id, quantity")
       .eq("household_id", householdId)
       .in("product_id", ids),
-    getActiveListProductIds(),
+    getActiveListContents(),
   ]);
 
   // Stock total por producto SUMANDO todas las unidades, igual que
@@ -907,7 +874,7 @@ export async function getRestockCandidates(
   const nowISO = new Date().toISOString();
   const candidates: RestockCandidate[] = [];
   for (const p of products ?? []) {
-    if (onList.has(p.id)) continue;
+    if (list.productIds.has(p.id)) continue;
     if (p.suggestions_snoozed_until && p.suggestions_snoozed_until > nowISO) {
       continue;
     }

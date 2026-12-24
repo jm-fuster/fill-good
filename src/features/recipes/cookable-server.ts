@@ -1,0 +1,145 @@
+import "server-only";
+
+import { getCurrentSeason, todayLocalISO } from "@/lib/dates";
+import { normalizeName } from "@/lib/normalize";
+import { getActiveHouseholdId } from "@/features/household/queries";
+import type { InventoryEntry } from "@/features/inventory/queries";
+import { buildCatalogIndex, pantryStock } from "@/features/menus/missing";
+import { recipeFitsActiveSlots } from "@/features/menus/prompt-context";
+import { getMenuPrefs } from "@/features/menus/queries";
+import { activeSlots, currentMealSlot } from "@/features/menus/slots";
+import {
+  getActiveListContents,
+  getProductCatalog,
+  type ActiveListContents,
+  type CatalogProduct,
+} from "@/features/shopping-list/queries";
+import {
+  dishNeeds,
+  rankDishes,
+  urgentProducts,
+  type Dish,
+  type DishCandidate,
+} from "./cookable";
+import { packDishFits } from "./pack-fit";
+import { getRecipeSignals, getSavedRecipesForMenu } from "./queries";
+import { SEED_RECIPES } from "./seed";
+import type { DishNeeds } from "./starter-dishes";
+
+/**
+ * Lo que hace falta para decir qué se puede cocinar, menos la despensa: quien
+ * llama ya la tiene pedida para pintarla. El catálogo y la lista salen también
+ * porque el inventario los usa por su cuenta, y así se piden una vez.
+ */
+export type CookingContext = {
+  candidates: DishCandidate[];
+  catalog: CatalogProduct[];
+  list: ActiveListContents;
+  /** El hogar evita ingredientes: la pantalla dice hasta dónde llega el filtro. */
+  avoids: boolean;
+};
+
+/** Cuántos platos avanza cada día el comienzo del pack. */
+const PACK_STEP = 7;
+
+/**
+ * El pack, empezando cada día por un plato distinto. A igualdad de todo manda el
+ * orden, y una casa que no valora ni marca lo que cocina —la mayoría, al
+ * empezar— tendría siempre los mismos platos arriba.
+ */
+function packOfTheDay() {
+  const day = Date.parse(todayLocalISO()) / 86_400_000;
+  const start = (day * PACK_STEP) % SEED_RECIPES.length;
+  return [...SEED_RECIPES.slice(start), ...SEED_RECIPES.slice(0, start)];
+}
+
+/**
+ * Los platos que se le pueden proponer al hogar: sus recetas y, detrás, las del
+ * pack que no tenga ya guardadas y vayan con cómo come. El recetario suele estar
+ * vacío al empezar (de seis casas con despensa, cuatro no tienen ni una), así que
+ * sin el pack la pantalla no tendría nada que decir justo cuando más falta hace.
+ */
+export async function getCookingContext(): Promise<CookingContext> {
+  const householdId = await getActiveHouseholdId();
+  const [saved, signals, prefs, catalog, list] = await Promise.all([
+    getSavedRecipesForMenu(),
+    householdId ? getRecipeSignals(householdId) : Promise.resolve([]),
+    getMenuPrefs(),
+    getProductCatalog(),
+    getActiveListContents(),
+  ]);
+
+  const signalsById = new Map(signals.map((s) => [s.recipeId, s]));
+  const own: DishCandidate[] = saved.map((r) => ({
+    ref: { kind: "saved", id: r.id },
+    name: r.name,
+    description: null,
+    servings: r.servings,
+    prepMinutes: r.prepMinutes,
+    mealTypes: r.mealTypes,
+    seasons: r.seasons,
+    ingredients: r.ingredients,
+    avgRating: signalsById.get(r.id)?.avgRating ?? null,
+    lastCookedAt: signalsById.get(r.id)?.lastCookedAt ?? null,
+  }));
+
+  const savedNames = new Set(saved.map((r) => normalizeName(r.name)));
+  const slots = activeSlots(prefs.planBreakfast).map((s) => s.key);
+  const pack: DishCandidate[] = packOfTheDay()
+    .filter(
+      (r) =>
+        !savedNames.has(normalizeName(r.name)) &&
+        recipeFitsActiveSlots(r.mealTypes, slots) &&
+        packDishFits(r, prefs),
+    )
+    .map((r) => ({
+      ref: { kind: "seed", id: r.id },
+      name: r.name,
+      description: r.description,
+      servings: r.servings,
+      prepMinutes: null,
+      mealTypes: r.mealTypes,
+      seasons: r.seasons,
+      ingredients: r.ingredients.map((i) => ({
+        ...i,
+        productId: null,
+        optional: false,
+      })),
+      avgRating: null,
+      lastCookedAt: null,
+    }));
+
+  return {
+    candidates: [...own, ...pack],
+    catalog,
+    list,
+    avoids: Boolean(prefs.avoidText?.trim()),
+  };
+}
+
+/** Los platos que salen con esa despensa, ya ordenados. */
+export function dishesFor(
+  context: CookingContext,
+  inventory: readonly InventoryEntry[],
+): Dish[] {
+  return rankDishes({
+    candidates: context.candidates,
+    index: buildCatalogIndex(context.catalog),
+    pantry: {
+      ...pantryStock(inventory),
+      listProductIds: context.list.productIds,
+      listNames: context.list.names,
+    },
+    urgent: urgentProducts(inventory),
+    moment: {
+      todayISO: todayLocalISO(),
+      season: getCurrentSeason(),
+      slot: currentMealSlot(),
+    },
+  });
+}
+
+/** Los mismos platos, para contarlos mientras se marca la despensa. */
+export function starterDishes(context: CookingContext): DishNeeds[] {
+  return dishNeeds(context.candidates, buildCatalogIndex(context.catalog));
+}

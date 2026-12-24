@@ -72,6 +72,8 @@ jobs:
       - if: ${{ !cancelled() }}
         run: npm run check:menu
       - if: ${{ !cancelled() }}
+        run: npm run check:platos
+      - if: ${{ !cancelled() }}
         run: npm run check:lista
       - if: ${{ !cancelled() }}
         run: npm run check:cocinado

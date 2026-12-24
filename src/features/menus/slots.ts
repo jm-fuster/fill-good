@@ -3,6 +3,7 @@
  * imagen y las Server Actions. Comida y cena son fijos; el desayuno depende de
  * la preferencia del hogar (N3). Merienda/snack quedan fuera de alcance.
  */
+import { hourInSpain } from "@/lib/dates";
 
 export type MealSlotKey = "breakfast" | "lunch" | "dinner";
 
@@ -15,6 +16,16 @@ const DINNER: SlotDef = { key: "dinner", label: "Cena" };
 /** Huecos activos según si el hogar planifica desayuno. */
 export function activeSlots(planBreakfast: boolean): SlotDef[] {
   return planBreakfast ? [BREAKFAST, LUNCH, DINNER] : [LUNCH, DINNER];
+}
+
+/**
+ * La comida que toca ahora: hasta las 16 h, la del mediodía; después, la cena. Va
+ * con la hora ESPAÑOLA y no con la del proceso: en Vercel (UTC) el corte caía a
+ * las 18:00 en España, y poner un plato en el menú de hoy metía la cena en la
+ * comida.
+ */
+export function currentMealSlot(): "lunch" | "dinner" {
+  return hourInSpain() < 16 ? "lunch" : "dinner";
 }
 
 /**

@@ -81,14 +81,6 @@ export type ReviewEntry = {
   useSoon: boolean;
 };
 
-export type ProductOption = {
-  id: string;
-  name: string;
-  defaultUnit: UnitType;
-  defaultLocation: LocationType;
-  categoryId: string | null;
-};
-
 /** Producto del catálogo ofrecido como chip en el selector "¿Qué tienes ya en casa?". */
 export type StarterProduct = {
   id: string;
@@ -136,25 +128,6 @@ export async function getPinnedProductIds(): Promise<Set<string>> {
     .eq("household_id", householdId);
   if (error) throw error;
   return new Set((data ?? []).map((r) => r.product_id));
-}
-
-export async function getProducts(): Promise<ProductOption[]> {
-  const householdId = await getActiveHouseholdId();
-  if (!householdId) return [];
-  const supabase = createServerSupabaseClient();
-  const { data, error } = await supabase
-    .from("products")
-    .select("id, name, default_unit, default_location, category_id")
-    .eq("household_id", householdId)
-    .order("name", { ascending: true });
-  if (error) throw error;
-  return (data ?? []).map((p) => ({
-    id: p.id,
-    name: p.name,
-    defaultUnit: p.default_unit,
-    defaultLocation: p.default_location,
-    categoryId: p.category_id,
-  }));
 }
 
 type StarterCatalogRow = {

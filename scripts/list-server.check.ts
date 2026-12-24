@@ -32,17 +32,20 @@ import { normalizeName } from "@/lib/normalize";
 import type { Database, UnitType } from "@/lib/supabase/types";
 
 type Check = (nombre: string, condicion: boolean, extra?: unknown) => void;
-type Fila = Record<string, unknown>;
+export type Fila = Record<string, unknown>;
 type Tablas = Record<string, Fila[]>;
 
-const uuid = (n: number) => `${String(n).padStart(8, "0")}-0000-4000-8000-000000000000`;
+export const uuid = (n: number) => `${String(n).padStart(8, "0")}-0000-4000-8000-000000000000`;
 
 // ── La base ─────────────────────────────────────────────────────────────────
 
 type Escritura = { tabla: string; op: string; filtros: string[] };
 
-/** Lo justo de PostgREST para las consultas de la lista. */
-function enMemoria(tablas: Tablas) {
+/**
+ * Lo justo de PostgREST para las consultas de la lista. La usan también los
+ * botones de «Qué puedes cocinar» (`cookable-actions.check.ts`).
+ */
+export function enMemoria(tablas: Tablas) {
   const escrituras: Escritura[] = [];
   /** Tabla cuyas consultas fallan, para ver qué se contesta entonces. */
   const averia: { tabla: string | null } = { tabla: null };
@@ -104,6 +107,7 @@ function enMemoria(tablas: Tablas) {
       maybeSingle: async () => contesta((filas) => filas[0] ?? null),
       single: async () => contesta((filas) => filas[0] ?? null),
       eq: (c: string, v: unknown) => (filtros.push([c, (x) => x === v]), cadena),
+      is: (c: string, v: unknown) => (filtros.push([c, (x) => (x ?? null) === v]), cadena),
       in: (c: string, vs: unknown[]) => (filtros.push([c, (x) => vs.includes(x)]), cadena),
       // Solo por `position`, que es la única que decide algo aquí (la siguiente).
       order: (columna: string, opciones?: { ascending?: boolean }) => {

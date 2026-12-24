@@ -38,3 +38,54 @@ export function trigramSimilarity(a: string, b: string): number {
   const union = ta.size + tb.size - shared;
   return union === 0 ? 0 : shared / union;
 }
+
+/**
+ * Prepara una lista de nombres para buscar en ella el más parecido muchas veces.
+ * Contesta lo mismo que recorrerla con `trigramSimilarity` y quedarse con el
+ * primero de los mejores, pero solo mira los que comparten algún trigrama. La
+ * diferencia importa donde se pregunta por todos los ingredientes de todas las
+ * recetas en cada carga («Qué puedes cocinar»): en una casa de 400 productos y
+ * 100 recetas, recorrerla costaba medio segundo.
+ *
+ * Da la posición en la lista, o null si ninguno llega al umbral, que tiene que
+ * ser mayor que cero.
+ */
+export function trigramSearch(
+  names: readonly string[],
+): (name: string, threshold: number) => number | null {
+  const sizes: number[] = [];
+  const holders = new Map<string, number[]>();
+  names.forEach((name, position) => {
+    const own = trigrams(name);
+    sizes.push(own.size);
+    for (const t of own) {
+      const positions = holders.get(t);
+      if (positions) positions.push(position);
+      else holders.set(t, [position]);
+    }
+  });
+
+  return (name, threshold) => {
+    const wanted = trigrams(name);
+    const shared = new Map<number, number>();
+    for (const t of wanted) {
+      for (const position of holders.get(t) ?? []) {
+        shared.set(position, (shared.get(position) ?? 0) + 1);
+      }
+    }
+
+    let best: { position: number; score: number } | null = null;
+    for (const [position, common] of shared) {
+      const score = common / (wanted.size + sizes[position] - common);
+      if (score < threshold) continue;
+      if (
+        best === null ||
+        score > best.score ||
+        (score === best.score && position < best.position)
+      ) {
+        best = { position, score };
+      }
+    }
+    return best?.position ?? null;
+  };
+}

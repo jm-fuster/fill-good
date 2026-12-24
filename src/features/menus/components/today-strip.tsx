@@ -20,7 +20,8 @@ import { SkipReasonChips } from "./skip-reason-chips";
  * **Solo aparece si hay algo que hacer**, y eso es lo que la separa de ser una
  * copia de la tarjeta del día:
  *  - platos de hoy sin resolver → los nombra y ofrece las dos respuestas;
- *  - hoy sin nada planificado → aloja «¿Qué hago hoy?», que es su respuesta;
+ *  - hoy sin nada planificado → aloja «¿Qué hago hoy?», que es su respuesta y
+ *    lleva a los platos que salen con la despensa (`/inventario/platos`);
  *  - hoy ya todo resuelto → no se dibuja (no hay nada que decir que la tarjeta
  *    no diga ya).
  *
@@ -49,8 +50,6 @@ export function TodayStrip({
   onMarkCooked,
   markingId,
   skip,
-  onAskTonight,
-  askingTonight,
 }: {
   /** Fecha local de hoy en ISO. */
   today: string;
@@ -81,8 +80,6 @@ export function TodayStrip({
     /** Cerrar la pregunta sin contestarla: el plato ya quedó descartado. */
     onClose: () => void;
   };
-  onAskTonight: () => void;
-  askingTonight: boolean;
 }) {
   return (
     <section
@@ -101,14 +98,11 @@ export function TodayStrip({
           <p className="text-xs text-muted-foreground">
             No tienes nada planificado.
           </p>
-          <Button
-            variant="outline"
-            onClick={onAskTonight}
-            loading={askingTonight}
-            className="self-start"
-          >
-            <Lightbulb aria-hidden />
-            {askingTonight ? "Pensando…" : "¿Qué hago hoy?"}
+          <Button asChild variant="outline" className="self-start">
+            <Link href="/inventario/platos?desde=menus">
+              <Lightbulb aria-hidden />
+              ¿Qué hago hoy?
+            </Link>
           </Button>
         </>
       ) : (

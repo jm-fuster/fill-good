@@ -357,6 +357,7 @@ function score(
             index: fx.catalogIndex,
             stockProductIds: fx.stockProductIds,
             stockNames: fx.stockNames,
+            trackedProductIds: fx.trackedProductIds,
             listProductIds: fx.listProductIds,
             listNames: fx.listNames,
           });

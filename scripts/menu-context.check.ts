@@ -11,8 +11,10 @@
  *     bonito, sino que coincida con el de «añadir a la lista lo que falte»
  *     (`missing.ts`): son dos pantallas que el usuario ve seguidas —el menú dice
  *     "tienes todo" y el botón siguiente apunta la compra— y si cada una
- *     emparejara por su cuenta acabarían contradiciéndose. Por eso las dos usan
- *     `resolveIngredient` y aquí se comparan una contra otra.
+ *     emparejara por su cuenta acabarían contradiciéndose. Por eso las dos salen
+ *     de `classifyIngredients` y aquí se comparan una contra otra. Qué nombre vale
+ *     por cuál (la sal que se da por hecha, la semidesnatada por la leche) se fija
+ *     en `check:platos`; aquí, que las dos lo cuenten igual.
  *
  *   · Qué recetas entran en el prompt cuando el recetario se pasa del tope. La
  *     regla que no se puede romper: una receta nombrada por una regla activa del
@@ -71,6 +73,7 @@ import {
 import {
   computeMissingIngredients,
   type CatalogEntry,
+  type PantryContext,
 } from "@/features/menus/missing";
 import {
   validateAndPatchRules,
@@ -123,6 +126,9 @@ const CATALOGO: CatalogEntry[] = [
   producto("p-zanahoria", "Zanahoria"),
   producto("p-tomate-frito", "Tomate frito Orlando"),
   producto("p-arroz", "Arroz redondo"),
+  producto("p-sal", "Sal"),
+  producto("p-leche", "Leche"),
+  producto("p-semi", "Leche semidesnatada"),
 ];
 const INDICE = buildCatalogIndex(CATALOGO);
 
@@ -130,6 +136,8 @@ type Escenario = {
   ingredientes: AvailabilityIngredient[];
   /** Ids de producto con existencias. */
   enCasa?: string[];
+  /** Ids de producto con fila en la despensa pero a cero. */
+  agotados?: string[];
   /** Ids de producto apuntados en la lista de la compra. */
   enLista?: string[];
   /** Nombres sueltos con existencias, sin producto del catálogo detrás. */
@@ -138,14 +146,21 @@ type Escenario = {
   nombresEnLista?: string[];
 };
 
+function contexto(e: Escenario): PantryContext {
+  return {
+    stockProductIds: new Set(e.enCasa ?? []),
+    stockNames: new Set((e.nombresEnCasa ?? []).map(normalizeName)),
+    trackedProductIds: new Set([...(e.enCasa ?? []), ...(e.agotados ?? [])]),
+    listProductIds: new Set(e.enLista ?? []),
+    listNames: new Set((e.nombresEnLista ?? []).map(normalizeName)),
+  };
+}
+
 function repartir(e: Escenario): RecipeAvailability {
   return summarizeAvailability({
     ingredients: e.ingredientes,
     index: INDICE,
-    stockProductIds: new Set(e.enCasa ?? []),
-    stockNames: new Set((e.nombresEnCasa ?? []).map(normalizeName)),
-    listProductIds: new Set(e.enLista ?? []),
-    listNames: new Set((e.nombresEnLista ?? []).map(normalizeName)),
+    ...contexto(e),
   });
 }
 
@@ -158,10 +173,7 @@ function loQueApuntariaLaLista(e: Escenario): string[] {
       unit: null,
     })),
     catalog: CATALOGO,
-    stockProductIds: new Set(e.enCasa ?? []),
-    stockNames: new Set((e.nombresEnCasa ?? []).map(normalizeName)),
-    listProductIds: new Set(e.enLista ?? []),
-    listNames: new Set((e.nombresEnLista ?? []).map(normalizeName)),
+    ...contexto(e),
   }).map((c) => c.ingredientName);
 }
 
@@ -292,6 +304,41 @@ const LENTEJAS: Escenario = {
   );
 }
 
+// La sal que nadie apunta y la leche que se llama de otra forma.
+const CASERO: Escenario = {
+  ingredientes: [ing("Sal"), ing("Leche"), ing("Zanahoria")],
+  agotados: ["p-leche"],
+  enCasa: ["p-semi"],
+};
+
+{
+  const r = repartir(CASERO);
+  check(
+    "la sal que la despensa no lleva cuenta como que hay",
+    !r.missing.includes("Sal"),
+    r,
+  );
+  check(
+    "y con la leche a cero vale la semidesnatada",
+    !r.missing.includes("Leche"),
+    r,
+  );
+}
+
+{
+  const r = repartir({ ingredientes: [ing("Sal")], agotados: ["p-sal"] });
+  check(
+    "pero si la casa apunta su sal y se ha acabado, hay que comprarla",
+    r.missing.length === 1,
+    r,
+  );
+}
+
+{
+  const r = repartir({ ingredientes: [ing("Leche")], enLista: ["p-semi"] });
+  check("la semidesnatada apuntada también es leche apuntada", r.inList === 1, r);
+}
+
 // ---------------------------------------------------------------------------
 seccion("El menú y la lista de la compra cuentan lo mismo");
 // ---------------------------------------------------------------------------
@@ -316,6 +363,11 @@ for (const [nombre, escenario] of [
       enCasa: ["p-tomate-frito"],
       nombresEnLista: ["Sal"],
     } satisfies Escenario,
+  ],
+  ["sal supuesta y leche de otra clase", CASERO],
+  [
+    "sal y leche que la casa apunta y se han acabado",
+    { ...CASERO, enCasa: [], agotados: ["p-sal", "p-leche", "p-semi"] } satisfies Escenario,
   ],
 ] as const) {
   const delMenu = repartir(escenario).missing;

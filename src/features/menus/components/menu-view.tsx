@@ -73,7 +73,6 @@ import type { WeekBudgetWarning } from "../week-budget";
 import type { MissingCandidate } from "../missing";
 import { noDeductionsReason, type CookedDeduction } from "../cooked";
 import type { SkipReason } from "../skip-reason";
-import type { TonightCard } from "../tonight";
 import { CookedCheckinModal } from "./cooked-checkin-modal";
 import { SkipReasonChips } from "./skip-reason-chips";
 import {
@@ -99,11 +98,9 @@ import { SlotPickerGrid } from "./slot-picker-grid";
 import { TodayStrip } from "./today-strip";
 import {
   addMenuEntryAction,
-  addRecipeToMenuAction,
   addRecipeToSlotAction,
   computeCookedDeductionsAction,
   computeMissingForMenuAction,
-  computeTonightAction,
   confirmCookedDeductionsAction,
   confirmMissingToListAction,
   copyPreviousWeekAction,
@@ -298,8 +295,6 @@ export function MenuView({
     recipeName: string;
     items: CookedDeduction[];
   } | null>(null);
-  const [tonight, setTonight] = useState<TonightCard[] | null>(null);
-  const [askingTonight, startTonight] = useTransition();
   // Acción rápida "Lo cocinamos" desde la celda (R1): el id que se está
   // guardando (para el spinner de SU botón, no de todos).
   const [markingId, setMarkingId] = useState<string | null>(null);
@@ -438,7 +433,7 @@ export function MenuView({
   /*
     Quién aloja «¿Qué hago hoy?»: la tira, cuando hoy está vacío (ahí ES su
     respuesta), y el bloque de generar en cualquier otro caso. Nunca los dos a la
-    vez — dos botones que abren el mismo ranking es justo lo que sobraba.
+    vez: serían dos enlaces a la misma pantalla.
   */
   const tonightInStrip = showTodayStrip && todayRows.length === 0;
   const [confirmReplace, setConfirmReplace] = useState(false);
@@ -525,23 +520,6 @@ export function MenuView({
         setRevealKey((k) => k + 1);
         router.refresh();
       }
-    });
-  }
-
-  function askTonight() {
-    startTonight(async () => {
-      let r: Awaited<ReturnType<typeof computeTonightAction>>;
-      try {
-        r = await computeTonightAction();
-      } catch (err) {
-        toast.error(actionErrorMessage("No se pudo pensar qué hacer hoy.", err));
-        return;
-      }
-      if (r.error) {
-        toast.error(r.error);
-        return;
-      }
-      setTonight(r.cards ?? []);
     });
   }
 
@@ -761,14 +739,11 @@ export function MenuView({
         </p>
       ) : null}
       {tonightInStrip ? null : (
-        <Button
-          variant="link"
-          onClick={askTonight}
-          loading={askingTonight}
-          className="self-center"
-        >
-          <Lightbulb aria-hidden />
-          {askingTonight ? "Pensando…" : "¿Qué hago hoy?"}
+        <Button asChild variant="link" className="self-center">
+          <Link href="/inventario/platos?desde=menus">
+            <Lightbulb aria-hidden />
+            ¿Qué hago hoy?
+          </Link>
         </Button>
       )}
     </div>
@@ -861,8 +836,6 @@ export function MenuView({
             onPickReason: pickSkipReason,
             onClose: () => setSkipAsking(null),
           }}
-          onAskTonight={askTonight}
-          askingTonight={askingTonight}
         />
       ) : null}
 
@@ -1337,15 +1310,6 @@ export function MenuView({
           const retry = aiConsentRetry;
           setAiConsentRetry(null);
           retry?.();
-        }}
-      />
-
-      <TonightDrawer
-        cards={tonight}
-        onClose={() => setTonight(null)}
-        onAdded={() => {
-          setTonight(null);
-          router.refresh();
         }}
       />
     </div>
@@ -2797,119 +2761,6 @@ function CookedDeductionsDrawer({
           </ResponsiveModalDescription>
         </ResponsiveModalHeader>
         <CookedDeductionsSteps flow={flow} onSkip={onClose} onDone={onDone} />
-      </ResponsiveModalContent>
-    </ResponsiveModal>
-  );
-}
-
-/**
- * "¿Qué hago hoy?" (M6): 2–3 recetas cocinables ahora, con su disponibilidad
- * ("Tienes todo" / "Falta 1: X") y el porqué (deriva del score: caducidad,
- * apetencia…). Acciones por tarjeta: ver receta o añadirla al hueco de hoy.
- */
-function TonightDrawer({
-  cards,
-  onClose,
-  onAdded,
-}: {
-  cards: TonightCard[] | null;
-  onClose: () => void;
-  onAdded: () => void;
-}) {
-  const [adding, startAdd] = useTransition();
-  const [addingId, setAddingId] = useState<string | null>(null);
-
-  function add(recipeId: string) {
-    setAddingId(recipeId);
-    startAdd(async () => {
-      const r = await safeAction(
-        addRecipeToMenuAction(recipeId),
-        "No se pudo añadir al menú.",
-      );
-      if (r.error) toast.error(r.error);
-      else {
-        toast.success("Añadida al menú de hoy");
-        onAdded();
-      }
-    });
-  }
-
-  return (
-    <ResponsiveModal open={cards !== null} onOpenChange={(o) => !o && onClose()}>
-      <ResponsiveModalContent>
-        <ResponsiveModalHeader>
-          <ResponsiveModalTitle>¿Qué hago hoy?</ResponsiveModalTitle>
-          <ResponsiveModalDescription>
-            Ideas cocinables ahora mismo con lo que tienes.
-          </ResponsiveModalDescription>
-        </ResponsiveModalHeader>
-
-        {cards && cards.length > 0 ? (
-          <ul className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto px-4">
-            {cards.map((c) => (
-              <li
-                key={c.recipeId}
-                className="flex flex-col gap-2 rounded-xl border p-3"
-              >
-                <div className="flex flex-col gap-1">
-                  <p className="font-medium">{c.name}</p>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge variant={c.missingCount === 0 ? "secondary" : "outline"}>
-                      {c.missingCount === 0
-                        ? "Tienes todo"
-                        : `Falta 1: ${c.missingName}`}
-                    </Badge>
-                    <span className="text-xs text-muted-foreground">
-                      {c.reason}
-                    </span>
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <Button variant="outline" className="flex-1" asChild>
-                    <Link href={`/recetas/${c.recipeId}`}>
-                      <ChefHat aria-hidden />
-                      Ver receta
-                    </Link>
-                  </Button>
-                  <Button
-                    className="flex-1"
-                    disabled={adding && addingId !== c.recipeId}
-                    loading={adding && addingId === c.recipeId}
-                    onClick={() => add(c.recipeId)}
-                  >
-                    <Plus aria-hidden />
-                    {adding && addingId === c.recipeId
-                      ? "Añadiendo…"
-                      : "Añadir a hoy"}
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div className="px-4 pb-2">
-            <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">
-              Ahora mismo no hay ninguna receta cocinable con lo que tienes.
-              Añade recetas a tu recetario o compra lo que falte.
-            </p>
-            {/* El consejo sin enlace dejaba el modal sin más salida que
-                «Cerrar». */}
-            <Button asChild variant="outline" className="mt-2 w-full">
-              <Link href="/recetas">
-                <ChefHat aria-hidden />
-                Ir a mis recetas
-              </Link>
-            </Button>
-          </div>
-        )}
-
-        <ResponsiveModalFooter>
-          <ResponsiveModalClose asChild>
-            <Button type="button" variant="ghost">
-              Cerrar
-            </Button>
-          </ResponsiveModalClose>
-        </ResponsiveModalFooter>
       </ResponsiveModalContent>
     </ResponsiveModal>
   );

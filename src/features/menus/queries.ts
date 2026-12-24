@@ -111,6 +111,21 @@ export async function getMenuEntries(menuId: string): Promise<MenuEntry[]> {
   return rows.map(mapEntryRow);
 }
 
+/** Las recetas que ya están en el menú de hoy, sin las que se descartaron. */
+export async function getTodayRecipeIds(): Promise<string[]> {
+  const householdId = await getActiveHouseholdId();
+  if (!householdId) return [];
+  const { data, error } = await createServerSupabaseClient()
+    .from("menu_entries")
+    .select("recipe_id")
+    .eq("household_id", householdId)
+    .eq("date", todayLocalISO())
+    .is("skipped_at", null)
+    .not("recipe_id", "is", null);
+  if (error) throw error;
+  return (data ?? []).flatMap((e) => (e.recipe_id ? [e.recipe_id] : []));
+}
+
 export type WeekMenuWithEntries = {
   menu: WeekMenu | null;
   entries: MenuEntry[];

@@ -14,11 +14,16 @@ import {
   getCategories,
   getInventory,
   getPinnedProductIds,
-  getProducts,
   getStarterCatalog,
 } from "@/features/inventory/queries";
 import { getHouseholdChains } from "@/features/household/queries";
-import { getActiveListProductIds } from "@/features/shopping-list/queries";
+import { summarizeDishes } from "@/features/recipes/cookable";
+import {
+  dishesFor,
+  getCookingContext,
+  starterDishes,
+} from "@/features/recipes/cookable-server";
+import { CookableCard } from "@/features/recipes/components/cookable-card";
 
 export const metadata: Metadata = { title: "Inventario" };
 
@@ -30,22 +35,15 @@ export default async function InventarioPage({
   const { q, estado } = await searchParams;
   const estadoParam = estado ?? null;
   const initialFilter = isStatusFilter(estadoParam) ? estadoParam : null;
-  const [
-    entries,
-    categories,
-    products,
-    onListProductIds,
-    pinnedProductIds,
-    householdChains,
-  ] = await Promise.all([
-    getInventory(),
-    getCategories(),
-    getProducts(),
-    getActiveListProductIds(),
-    getPinnedProductIds(),
-    getHouseholdChains(),
-  ]);
-  const productNames = products.map((p) => p.name);
+  const [entries, categories, cooking, pinnedProductIds, householdChains] =
+    await Promise.all([
+      getInventory(),
+      getCategories(),
+      getCookingContext(),
+      getPinnedProductIds(),
+      getHouseholdChains(),
+    ]);
+  const cookable = summarizeDishes(dishesFor(cooking, entries));
   // El selector "¿Qué tienes ya en casa?" solo tiene sentido con el inventario
   // vacío; solo entonces consultamos el catálogo sembrado que aún no está en él.
   const starterGroups = entries.length === 0 ? await getStarterCatalog() : [];
@@ -69,7 +67,7 @@ export default async function InventarioPage({
             {/* FAB en móvil, botón en el header en escritorio (mismo modal). */}
             <AddProductDrawer
               categories={categories}
-              productNames={productNames}
+              productNames={cooking.catalog.map((p) => p.name)}
             />
           </div>
         }
@@ -78,7 +76,10 @@ export default async function InventarioPage({
       {entries.length === 0 ? (
         <div className="flex flex-col gap-6">
           {starterGroups.length > 0 ? (
-            <StarterPicker groups={starterGroups} />
+            <StarterPicker
+              groups={starterGroups}
+              dishes={starterDishes(cooking)}
+            />
           ) : (
             <EmptyState
               icon={Package}
@@ -101,15 +102,18 @@ export default async function InventarioPage({
           </div>
         </div>
       ) : (
-        <InventoryList
-          entries={entries}
-          categories={categories}
-          householdChains={householdChains.chains}
-          onListProductIds={[...onListProductIds]}
-          pinnedProductIds={[...pinnedProductIds]}
-          initialQuery={q ?? ""}
-          initialFilter={initialFilter}
-        />
+        <>
+          {cookable ? <CookableCard summary={cookable} /> : null}
+          <InventoryList
+            entries={entries}
+            categories={categories}
+            householdChains={householdChains.chains}
+            onListProductIds={[...cooking.list.productIds]}
+            pinnedProductIds={[...pinnedProductIds]}
+            initialQuery={q ?? ""}
+            initialFilter={initialFilter}
+          />
+        </>
       )}
     </PageContainer>
   );

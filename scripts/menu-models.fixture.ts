@@ -344,6 +344,8 @@ export type Fixture = {
   catalogIndex: CatalogIndex;
   stockProductIds: Set<string>;
   stockNames: Set<string>;
+  /** Todo lo que tiene fila en la despensa: en este hogar, lo mismo que hay. */
+  trackedProductIds: Set<string>;
   listProductIds: Set<string>;
   listNames: Set<string>;
 };
@@ -411,6 +413,7 @@ export function buildFixture(): Fixture {
         index: catalogIndex,
         stockProductIds,
         stockNames,
+        trackedProductIds: stockProductIds,
         listProductIds,
         listNames,
       }),
@@ -508,6 +511,7 @@ export function buildFixture(): Fixture {
     catalogIndex,
     stockProductIds,
     stockNames,
+    trackedProductIds: stockProductIds,
     listProductIds,
     listNames,
   };

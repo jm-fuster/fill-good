@@ -34,6 +34,9 @@ lateral y las hojas que suben desde abajo, diálogos centrados.
   notificaciones, avisa cada mañana. Una vez por semana pregunta por un máximo de
   ocho productos que llevan tiempo sin tocarse, porque fuera de los tickets y del
   modo cocinado nadie apunta el yogur que se come.
+- Con lo que hay en la despensa dice qué platos salen ya y a cuáles les falta una
+  cosa, sin IA. En una casa recién creada, la cuenta sube mientras marcas lo que
+  tienes en la cocina.
 - La lista de la compra se comparte con toda la casa y los cambios llegan al
   momento a todos los móviles. Tiene modo compra y sugiere lo que se está
   acabando.
@@ -160,6 +163,7 @@ defiende una regla que ni el compilador ni el lint pueden ver:
 | `check:lista` | La lista compartida frente a respuestas tardías, cambios cruzados y cobertura que va y viene |
 | `check:guardas` | Server Actions reales: no pisan lo ya cocinado ni dan por hecha una escritura que no tocó nada; y guardar dos veces lo mismo en la lista no lo duplica |
 | `check:menu` | Lo que sabe la IA antes de planificar y las reglas que reescriben la semana |
+| `check:platos` | Qué platos salen con la despensa y qué producto vale por otro, y que el botón prometa lo que luego enseña la pantalla |
 | `check:cocinado` | Cuánto se descuenta de la despensa al cocinar, y en qué unidad |
 | `check:cocina` | El modo cocinado: por dónde se retoma, qué ofrece al terminar y qué tiempos detecta |
 | `check:repaso` | Por qué productos pregunta el repaso semanal de despensa |

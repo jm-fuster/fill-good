@@ -26,7 +26,6 @@ import {
   getExpiryStatus,
   getWeekDays,
   getWeekStart,
-  hourInSpain,
   relativeDaysLabel,
   shiftWeek,
   todayLocalISO,
@@ -40,7 +39,6 @@ import { getCurrentHousehold } from "@/features/household/queries";
 import { aiConsentError, getAiConsent } from "@/features/ai-consent/queries";
 import { recordStockEvent } from "@/features/inventory/events";
 import { getInventory } from "@/features/inventory/queries";
-import { getInventoryStatus } from "@/features/inventory/status";
 import {
   getActiveList,
   getActiveListContents,
@@ -54,7 +52,6 @@ import {
   getSavedRecipesForMenu,
   type SavedRecipeForMenu,
 } from "@/features/recipes/queries";
-import { rankTonight, type TonightCard, type TonightSoonInfo } from "./tonight";
 import {
   getMenuEntries,
   getMenuPrefs,
@@ -64,7 +61,7 @@ import {
   type MenuPrefs,
   type MenuRule,
 } from "./queries";
-import { activeSlots, slotLabel } from "./slots";
+import { activeSlots, currentMealSlot, slotLabel } from "./slots";
 import {
   buildCatalogIndex,
   collectRecentDishes,
@@ -80,8 +77,8 @@ import {
 } from "./recent-repeats";
 import { isSkipReason } from "./skip-reason";
 import { weeklyBudgetTarget } from "./week-budget";
-import type { MissingCandidate } from "./missing";
-import { computeMissingForRecipes } from "./missing-server";
+import { pantryStock, type MissingCandidate } from "./missing";
+import { computeMissingForRecipes, insertMissingToList } from "./missing-server";
 import {
   computeCookedDeductions,
   resolveStockTarget,
@@ -113,10 +110,14 @@ export type MenuState = {
   ok?: boolean;
   added?: number;
   /**
-   * `toggleEntryCookedAction`: el plato YA estaba cocinado y no se ha escrito
-   * nada. Quien llama no debe volver a proponer el descuento de la despensa.
+   * Lo pedido YA estaba hecho y no se ha escrito nada: el plato ya estaba
+   * cocinado (`toggleEntryCookedAction`, y quien llama no debe volver a proponer
+   * el descuento de la despensa) o ya estaba en el menú de hoy
+   * (`addRecipeToMenuAction`).
    */
   already?: boolean;
+  /** En qué hueco de hoy ha quedado el plato (`addRecipeToMenuAction`). */
+  slot?: string;
   /**
    * Id del menú de la semana, que devuelve `generateMenuAction` porque puede
    * acabar de CREARLO (`ensureMenu`). La vista lo recibe como prop del servidor,
@@ -311,23 +312,11 @@ async function loadHouseholdMenuContext(
   const season = getCurrentSeason();
   const activeRules = allRules.filter((r) => r.active);
 
-  // Existencias reales: suma por producto > 0, el mismo criterio que D3 (una
-  // fila a cero es un producto agotado, no uno disponible).
-  const stockByProduct = new Map<string, number>();
-  for (const i of inventory) {
-    stockByProduct.set(
-      i.productId,
-      (stockByProduct.get(i.productId) ?? 0) + i.quantity,
-    );
-  }
-  const stockProductIds = new Set<string>();
-  for (const [productId, qty] of stockByProduct) {
-    if (qty > 0) stockProductIds.add(productId);
-  }
-  const stockNames = new Set<string>();
-  for (const i of inventory) {
-    if (i.quantity > 0) stockNames.add(normalizeName(i.productName));
-  }
+  const pantry = {
+    ...pantryStock(inventory),
+    listProductIds: listContents.productIds,
+    listNames: listContents.names,
+  };
 
   const catalogIndex = buildCatalogIndex(
     catalog.map((c) => ({
@@ -364,10 +353,7 @@ async function loadHouseholdMenuContext(
       summarizeAvailability({
         ingredients: r.ingredients,
         index: catalogIndex,
-        stockProductIds,
-        stockNames,
-        listProductIds: listContents.productIds,
-        listNames: listContents.names,
+        ...pantry,
       }),
     );
   }
@@ -2215,107 +2201,14 @@ export async function confirmCookedDeductionsAction(
   return { ok: true, deducted, restock };
 }
 
-export type TonightState = { error?: string; cards?: TonightCard[] };
-
 /**
- * "¿Qué hago hoy?" (M6): ranking determinista (sin IA) de recetas del recetario
- * cocinables ahora mismo con lo que hay, priorizando lo que caduca. Devuelve
- * 2–3 tarjetas; el cálculo vive en `tonight.ts` (puro y testeable).
- */
-export async function computeTonightAction(): Promise<TonightState> {
-  try {
-    return await computeTonight();
-  } catch (err) {
-    return { error: serverFailureMessage("computeTonightAction", err) };
-  }
-}
-
-async function computeTonight(): Promise<TonightState> {
-  const household = await getCurrentHousehold();
-  if (!household) return { error: "No perteneces a ningún hogar." };
-
-  const [recipes, inventory, catalog, signals] = await Promise.all([
-    getSavedRecipesForMenu(),
-    getInventory(),
-    getProductCatalog(),
-    getRecipeSignals(household.id),
-  ]);
-
-  // Stock real por producto y por nombre (cantidad > 0).
-  const stockByProduct = new Map<string, number>();
-  for (const i of inventory) {
-    stockByProduct.set(
-      i.productId,
-      (stockByProduct.get(i.productId) ?? 0) + i.quantity,
-    );
-  }
-  const stockProductIds = new Set<string>();
-  for (const [pid, qty] of stockByProduct) if (qty > 0) stockProductIds.add(pid);
-  const stockNames = new Set<string>();
-  for (const i of inventory) {
-    if (i.quantity > 0) stockNames.add(normalizeName(i.productName));
-  }
-
-  // Productos "consumir pronto" (caducado o caduca pronto), el más urgente por
-  // producto, para el bonus y la razón de la tarjeta.
-  const soonByProduct = new Map<string, TonightSoonInfo>();
-  for (const i of inventory) {
-    if (i.quantity <= 0) continue;
-    const status = getInventoryStatus({
-      quantity: i.quantity,
-      expiryDate: i.expiryDate,
-      useSoon: i.useSoon,
-      minQuantity: i.minQuantity,
-    });
-    if (!status.soon && !status.expired) continue;
-    const exp = getExpiryStatus(i.expiryDate);
-    const info: TonightSoonInfo = {
-      name: i.productName,
-      days: exp?.days ?? null,
-      expired: status.expired,
-    };
-    const prev = soonByProduct.get(i.productId);
-    const moreUrgent =
-      !prev ||
-      (info.expired && !prev.expired) ||
-      (info.days !== null && (prev.days === null || info.days < prev.days));
-    if (moreUrgent) soonByProduct.set(i.productId, info);
-  }
-
-  const cards = rankTonight({
-    recipes: recipes.map((r) => ({
-      id: r.id,
-      name: r.name,
-      ingredients: r.ingredients.map((i) => ({
-        name: i.name,
-        productId: i.productId,
-      })),
-    })),
-    catalog: catalog.map((c) => ({
-      id: c.id,
-      name: c.name,
-      normalizedName: c.normalizedName,
-      defaultUnit: c.defaultUnit,
-    })),
-    stockProductIds,
-    stockNames,
-    soonByProduct,
-    signals: new Map(
-      signals.map((s) => [
-        s.recipeId,
-        { avgRating: s.avgRating, lastCookedAt: s.lastCookedAt },
-      ]),
-    ),
-    todayISO: todayLocalISO(),
-  });
-
-  return { cards };
-}
-
-/**
- * Añade una receta guardada al hueco de HOY (M6). El slot se elige por la hora
- * (comida antes de las 16:00, cena después). Va a la semana actual aunque la
- * vista muestre otra.
+ * Pone una receta guardada en el menú de HOY (M6), en la comida que toca según la
+ * hora (`currentMealSlot`); lo que solo es de desayuno, en el desayuno si la casa
+ * lo planifica. Va a la semana actual aunque la vista muestre otra.
+ *
+ * Pedirlo dos veces no la pone dos veces: si hoy ya está y nadie la ha
+ * descartado, contesta dónde. La pantalla puede tener un rato y el plato haberlo
+ * puesto la otra persona.
  */
 export async function addRecipeToMenuAction(
   recipeId: string,
@@ -2324,12 +2217,15 @@ export async function addRecipeToMenuAction(
   if (!household) return { error: "No perteneces a ningún hogar." };
   const supabase = createServerSupabaseClient();
 
-  const { data: recipe } = await supabase
-    .from("recipes")
-    .select("id")
-    .eq("id", recipeId)
-    .eq("household_id", household.id)
-    .maybeSingle();
+  const [{ data: recipe }, prefs] = await Promise.all([
+    supabase
+      .from("recipes")
+      .select("id, meal_types")
+      .eq("id", recipeId)
+      .eq("household_id", household.id)
+      .maybeSingle(),
+    getMenuPrefs(),
+  ]);
   if (!recipe) return { error: "Receta no encontrada." };
 
   const weekStart = getWeekStart();
@@ -2337,9 +2233,23 @@ export async function addRecipeToMenuAction(
   if (!menuId) return { error: "No se pudo crear el menú." };
 
   const date = todayLocalISO();
-  // Hora ESPAÑOLA, no la del proceso: en Vercel (UTC) el corte de las 16:00
-  // eran las 18:00 en España y «¿qué hago hoy?» metía la cena en la comida.
-  const slot = hourInSpain() < 16 ? "lunch" : "dinner";
+  const mealTypes = recipe.meal_types ?? [];
+  const onlyBreakfast =
+    mealTypes.length > 0 && mealTypes.every((type) => type === "breakfast");
+  const slot =
+    onlyBreakfast && prefs.planBreakfast ? "breakfast" : currentMealSlot();
+
+  const { data: planned } = await supabase
+    .from("menu_entries")
+    .select("meal_slot")
+    .eq("household_id", household.id)
+    .eq("menu_id", menuId)
+    .eq("date", date)
+    .eq("recipe_id", recipeId)
+    .is("skipped_at", null)
+    .limit(1)
+    .maybeSingle();
+  if (planned) return { ok: true, already: true, slot: planned.meal_slot };
 
   const position = await nextPosition(
     supabase,
@@ -2360,7 +2270,7 @@ export async function addRecipeToMenuAction(
   if (error) return { error: "No se pudo añadir al menú." };
 
   revalidatePath("/menus");
-  return { ok: true };
+  return { ok: true, slot };
 }
 
 export type MissingState = {
@@ -2472,59 +2382,6 @@ export async function confirmMissingForRecipeAction(
   const computed = await computeMissingForRecipeAction(recipeId);
   if (computed.error) return { error: computed.error };
   return insertMissingToList(computed.candidates ?? [], includedKeys);
-}
-
-/**
- * Inserta en la lista activa los faltantes que el usuario dejó marcados. Los que
- * casaron con el catálogo entran vinculados (`product_id`), para que «Finalizar
- * compra» los mande a su ubicación por defecto; los sin match, como texto libre.
- *
- * Recibe los candidatos YA recalculados en servidor: quien la llama es el único
- * que sabe de qué se estaba hablando (un menú o una receta), y así la regla de
- * no fiarse de lo que manda el cliente se cumple una sola vez y en los dos
- * caminos.
- */
-async function insertMissingToList(
-  candidates: MissingCandidate[],
-  includedKeys: string[],
-): Promise<MenuState> {
-  const household = await getCurrentHousehold();
-  if (!household) return { error: "No perteneces a ningún hogar." };
-  const { userId } = await auth();
-  const supabase = createServerSupabaseClient();
-
-  const list = await getActiveList();
-  if (!list) return { error: "No hay lista activa." };
-
-  const included = new Set(includedKeys);
-  const toInsert = candidates.filter((c) => included.has(c.key));
-  if (toInsert.length === 0) return { ok: true, added: 0 };
-
-  const { data: last } = await supabase
-    .from("shopping_list_items")
-    .select("position")
-    .eq("household_id", household.id)
-    .eq("list_id", list.id)
-    .order("position", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  let position = (last?.position ?? 0) + 1;
-
-  const rows = toInsert.map((c) => ({
-    list_id: list.id,
-    household_id: household.id,
-    product_id: c.match?.productId ?? null,
-    name: c.match?.productName ?? c.ingredientName,
-    unit: c.match?.defaultUnit ?? c.unit ?? null,
-    added_by: userId,
-    position: position++,
-  }));
-
-  const { error } = await supabase.from("shopping_list_items").insert(rows);
-  if (error) return { error: "No se pudieron añadir los ingredientes." };
-
-  revalidatePath("/lista");
-  return { ok: true, added: rows.length };
 }
 
 // ---------------------------------------------------------------------------

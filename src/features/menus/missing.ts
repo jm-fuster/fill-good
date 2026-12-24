@@ -1,11 +1,14 @@
 /**
  * Cálculo PURO (sin I/O) de los ingredientes que faltan para un menú.
  *
- * Es la mitad testeable de D3: `computeMissingIngredients` recibe los datos ya
- * cargados (ingredientes del menú, catálogo, stock y lista actual) y devuelve la
- * lista de faltantes con el producto del catálogo al que ha casado cada uno. La
- * acción de servidor (`computeMissingForMenuAction`) se encarga del I/O y de la
- * confirmación con la selección del usuario.
+ * Es la mitad testeable de D3 y la ÚNICA cuenta de «lo que falta» de la app.
+ * `classifyIngredients` reparte los ingredientes de una receta entre lo que hay
+ * en casa, lo que ya está apuntado, lo que se da por hecho y lo que habría que
+ * comprar; de ese reparto salen los faltantes que se apuntan en la lista
+ * (`computeMissingIngredients`), lo que se le cuenta a la IA del menú
+ * (`summarizeAvailability`) y qué platos se pueden hacer con la despensa
+ * (`features/recipes/cookable.ts`). Quien necesite saber si algo falta parte de
+ * aquí: dos cuentas acaban diciendo dos cosas del mismo plato.
  *
  * Matching en TRES niveles (de más fuerte a más débil), sin IA (restricción del
  * proyecto: cero gasto en IA):
@@ -15,6 +18,11 @@
  *   3. Fuzzy por similitud de trigramas (aproxima a `pg_trgm.similarity`) sobre
  *      el nombre normalizado, umbral orientativo 0,4. Así "tomate frito" (receta)
  *      casa con "Tomate frito Orlando" (catálogo) y no se duplica.
+ *
+ * Y dos reglas encima, que viven con su porqué en `ingredient-match.ts`: si el
+ * producto emparejado no está pero sí una variedad suya (la receta pide «Leche» y
+ * en la nevera hay semidesnatada), vale la variedad; y lo básico —sal, aceite— se
+ * da por hecho mientras la despensa no lleve su cuenta.
  *
  * Decisión de diseño (D3): el matching vive en TS, sin migración ni RPC. El
  * catálogo por hogar es pequeño (se filtra en cliente en la lista, A2), así que
@@ -28,15 +36,12 @@ import { normalizeName } from "@/lib/normalize";
 import {
   DEFAULT_FUZZY_THRESHOLD,
   MIN_FUZZY_LENGTH,
-  trigramSimilarity,
+  trigramSearch,
 } from "@/lib/similarity";
 import type { UnitType } from "@/lib/supabase/types";
+import { isAssumedBasic, varietyOf } from "./ingredient-match";
 
-// Reexportados para no romper importadores previos (E2 movió la implementación
-// a `@/lib/similarity`, un módulo compartido).
-export { DEFAULT_FUZZY_THRESHOLD, trigramSimilarity };
-
-export type MatchKind = "product_id" | "exact" | "fuzzy";
+export type MatchKind = "product_id" | "exact" | "fuzzy" | "variety";
 
 /** Producto del catálogo, lo mínimo que el cálculo necesita. */
 export type CatalogEntry = {
@@ -53,19 +58,33 @@ export type IngredientLine = {
   unit: UnitType | null;
 };
 
-export type MissingComputationInput = {
-  ingredients: IngredientLine[];
-  catalog: CatalogEntry[];
+/** Lo que hay en la despensa, contado una sola vez para todas las recetas. */
+export type PantryStock = {
   /** Ids de producto con stock (suma de cantidades > 0). */
   stockProductIds: ReadonlySet<string>;
   /** Nombres normalizados de productos con stock (red de seguridad sin match). */
   stockNames: ReadonlySet<string>;
+  /**
+   * Ids de producto con fila en la despensa, tenga lo que tenga. Es lo que
+   * distingue «aquí no se apunta el aceite» (se da por hecho) de «el aceite se
+   * ha acabado» (falta).
+   */
+  trackedProductIds: ReadonlySet<string>;
+};
+
+/** Todo lo que hace falta para decir dónde está cada ingrediente. */
+export type PantryContext = PantryStock & {
   /** Ids de producto ya presentes en la lista activa. */
   listProductIds: ReadonlySet<string>;
   /** Nombres normalizados ya presentes en la lista activa. */
   listNames: ReadonlySet<string>;
   /** Umbral fuzzy (por defecto {@link DEFAULT_FUZZY_THRESHOLD}). */
   fuzzyThreshold?: number;
+};
+
+export type MissingComputationInput = PantryContext & {
+  ingredients: IngredientLine[];
+  catalog: CatalogEntry[];
 };
 
 /** Un ingrediente faltante y el producto del catálogo al que ha casado (o no). */
@@ -88,14 +107,25 @@ export type ResolvedMatch = {
 };
 
 /**
- * Catálogo preparado para resolver ingredientes: los niveles 1 y 2 son búsquedas
- * directas y el 3 recorre las entradas en su orden original (el primer mejor
- * score gana). Se construye una vez por cálculo, no una por ingrediente.
+ * Catálogo preparado para resolver ingredientes. Se construye una vez por cálculo,
+ * no una por ingrediente: hay pantallas que preguntan por todos los de todas las
+ * recetas.
  */
 export type CatalogIndex = {
   entries: readonly CatalogEntry[];
   byId: ReadonlyMap<string, CatalogEntry>;
   byNorm: ReadonlyMap<string, CatalogEntry>;
+  /**
+   * La entrada con el nombre más parecido, o null si ninguna llega al umbral. A
+   * igual parecido, la primera del catálogo.
+   */
+  closest: (norm: string, threshold: number) => CatalogEntry | null;
+  /**
+   * Las variedades ya buscadas, por ingrediente. Se preguntan al catálogo entero y
+   * los mismos nombres se repiten receta tras receta: la cebolla sale en media
+   * docena de platos.
+   */
+  varieties: Map<string, readonly CatalogEntry[]>;
 };
 
 export function buildCatalogIndex(
@@ -109,7 +139,17 @@ export function buildCatalogIndex(
     // nombre son una fusión pendiente, no un empate que haya que resolver aquí.
     if (!byNorm.has(c.normalizedName)) byNorm.set(c.normalizedName, c);
   }
-  return { entries: catalog, byId, byNorm };
+  const search = trigramSearch(catalog.map((c) => c.normalizedName));
+  return {
+    entries: catalog,
+    byId,
+    byNorm,
+    closest: (norm, threshold) => {
+      const position = search(norm, threshold);
+      return position === null ? null : catalog[position];
+    },
+    varieties: new Map(),
+  };
 }
 
 /**
@@ -144,59 +184,179 @@ export function resolveIngredient(
   if (exact) return asMatch(exact, "exact");
 
   // Nivel 3: fuzzy por trigramas (mejor score por encima del umbral).
-  if (norm.length >= MIN_FUZZY_LENGTH) {
-    let best: { entry: CatalogEntry; score: number } | null = null;
-    for (const c of index.entries) {
-      const score = trigramSimilarity(norm, c.normalizedName);
-      if (score >= threshold && (best === null || score > best.score)) {
-        best = { entry: c, score };
+  const closest =
+    norm.length >= MIN_FUZZY_LENGTH ? index.closest(norm, threshold) : null;
+  return closest && asMatch(closest, "fuzzy");
+}
+
+/** Los productos del catálogo que son una variedad del ingrediente. */
+export function varietiesOf(
+  norm: string,
+  index: CatalogIndex,
+): readonly CatalogEntry[] {
+  let varieties = index.varieties.get(norm);
+  if (varieties === undefined) {
+    const isVariety = varietyOf(norm);
+    varieties = index.entries.filter((c) => isVariety(c.normalizedName));
+    index.varieties.set(norm, varieties);
+  }
+  return varieties;
+}
+
+/**
+ * Igual que `resolveIngredient`, pero mirando qué hay: si el producto emparejado
+ * no está entre los `available` y sí lo está una variedad suya, devuelve la
+ * variedad. Sin ninguna, el emparejado de siempre, que es el que se apunta en la
+ * lista si hay que comprarlo.
+ *
+ * `available` son los ids entre los que buscar: los que tienen existencias, los
+ * de la lista, los que tienen fila en la despensa. También la usa el descuento al
+ * cocinar (`cooked.ts`): si aquí la semidesnatada vale por la leche, es de la
+ * semidesnatada de donde hay que restar.
+ */
+export function resolveAvailable(
+  norm: string,
+  productId: string | null,
+  index: CatalogIndex,
+  available: ReadonlySet<string>,
+  threshold: number = DEFAULT_FUZZY_THRESHOLD,
+): ResolvedMatch | null {
+  const match = resolveIngredient(norm, productId, index, threshold);
+  if (match && available.has(match.productId)) return match;
+
+  // Con varias en casa, la primera del catálogo: llega ordenado por lo más
+  // comprado, así que es la que el hogar gasta.
+  const variety = varietiesOf(norm, index).find((c) => available.has(c.id));
+  return variety
+    ? {
+        productId: variety.id,
+        productName: variety.name,
+        defaultUnit: variety.defaultUnit,
+        kind: "variety",
+      }
+    : match;
+}
+
+/** Una fila de la despensa, lo mínimo para saber si queda. */
+export type PantryRow = {
+  productId: string;
+  productName: string;
+  quantity: number;
+};
+
+/**
+ * Las existencias de la despensa como las espera la cuenta. La cantidad de un
+ * producto es la SUMA de sus filas (puede estar en la nevera y en el congelador),
+ * y una fila a cero es un producto agotado, no uno disponible.
+ */
+export function pantryStock(rows: readonly PantryRow[]): PantryStock {
+  const totals = new Map<string, number>();
+  const stockNames = new Set<string>();
+  for (const row of rows) {
+    totals.set(row.productId, (totals.get(row.productId) ?? 0) + row.quantity);
+    if (row.quantity > 0) stockNames.add(normalizeName(row.productName));
+  }
+  const stockProductIds = new Set<string>();
+  for (const [productId, total] of totals) {
+    if (total > 0) stockProductIds.add(productId);
+  }
+  return { stockProductIds, stockNames, trackedProductIds: new Set(totals.keys()) };
+}
+
+/** Dónde está un ingrediente. */
+export type IngredientStatus =
+  /** En casa. */
+  | "stock"
+  /** No está en casa, pero ya está apuntado en la lista. */
+  | "list"
+  /** De los básicos que se dan por hechos: la despensa no lleva su cuenta. */
+  | "assumed"
+  /** Habría que comprarlo. */
+  | "missing";
+
+export type ClassifiedIngredient<T> = {
+  /** Clave estable: el producto emparejado o, sin él, el nombre. */
+  key: string;
+  ingredient: T;
+  status: IngredientStatus;
+  match: ResolvedMatch | null;
+};
+
+/**
+ * Reparte los ingredientes entre los cuatro montones, sin repetir (dos que casan
+ * con el mismo producto cuentan una vez) y en el orden de la receta.
+ *
+ * La precedencia es casa, lista, básicos y falta: tener algo en casa Y apuntado
+ * cuenta como tenerlo, y una sal apuntada en la lista está apuntada, no supuesta.
+ */
+export function classifyIngredients<
+  T extends { name: string; productId: string | null },
+>(
+  ingredients: readonly T[],
+  index: CatalogIndex,
+  pantry: PantryContext,
+): ClassifiedIngredient<T>[] {
+  const threshold = pantry.fuzzyThreshold ?? DEFAULT_FUZZY_THRESHOLD;
+  const result: ClassifiedIngredient<T>[] = [];
+  const seen = new Set<string>();
+
+  for (const ingredient of ingredients) {
+    const norm = normalizeName(ingredient.name);
+    if (!norm) continue;
+
+    const among = (available: ReadonlySet<string>) => {
+      const found = resolveAvailable(
+        norm,
+        ingredient.productId,
+        index,
+        available,
+        threshold,
+      );
+      return { found, there: found !== null && available.has(found.productId) };
+    };
+
+    let status: IngredientStatus;
+    const inStock = among(pantry.stockProductIds);
+    let match = inStock.found;
+    if (inStock.there || pantry.stockNames.has(norm)) {
+      status = "stock";
+    } else {
+      const onList = among(pantry.listProductIds);
+      match = onList.found;
+      if (onList.there || pantry.listNames.has(norm)) {
+        status = "list";
+      } else if (
+        isAssumedBasic(norm) &&
+        !among(pantry.trackedProductIds).there
+      ) {
+        status = "assumed";
+      } else {
+        status = "missing";
       }
     }
-    if (best) return asMatch(best.entry, "fuzzy");
+
+    const key = match ? `p:${match.productId}` : `n:${norm}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push({ key, ingredient, status, match });
   }
 
-  return null;
+  return result;
 }
 
 export function computeMissingIngredients(
   input: MissingComputationInput,
 ): MissingCandidate[] {
-  const threshold = input.fuzzyThreshold ?? DEFAULT_FUZZY_THRESHOLD;
-  const index = buildCatalogIndex(input.catalog);
-
-  const result: MissingCandidate[] = [];
-  const seen = new Set<string>();
-
-  for (const ing of input.ingredients) {
-    const norm = normalizeName(ing.name);
-    if (!norm) continue;
-
-    const match = resolveIngredient(norm, ing.productId, index, threshold);
-
-    // Ya en stock (por producto emparejado o por nombre): no falta.
-    const inStock =
-      (match !== null && input.stockProductIds.has(match.productId)) ||
-      input.stockNames.has(norm);
-    if (inStock) continue;
-
-    // Ya en la lista (por producto emparejado o por nombre): no re-añadir.
-    const onList =
-      (match !== null && input.listProductIds.has(match.productId)) ||
-      input.listNames.has(norm);
-    if (onList) continue;
-
-    // Dedup: por producto emparejado o, si es texto libre, por nombre.
-    const key = match ? `p:${match.productId}` : `n:${norm}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-
-    result.push({
-      key,
-      ingredientName: ing.name,
-      unit: ing.unit,
-      match,
-    });
-  }
-
-  return result;
+  return classifyIngredients(
+    input.ingredients,
+    buildCatalogIndex(input.catalog),
+    input,
+  )
+    .filter((c) => c.status === "missing")
+    .map((c) => ({
+      key: c.key,
+      ingredientName: c.ingredient.name,
+      unit: c.ingredient.unit,
+      match: c.match,
+    }));
 }

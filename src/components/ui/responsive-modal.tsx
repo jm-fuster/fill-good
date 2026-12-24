@@ -218,6 +218,7 @@ function ResponsiveModalContent({
   overlayClassName,
   children,
   onOpenAutoFocus,
+  onCloseAutoFocus,
   noDrag,
 }: {
   className?: string;
@@ -230,6 +231,12 @@ function ResponsiveModalContent({
   children?: React.ReactNode;
   /** Útil en confirmaciones destructivas para enfocar la acción segura. */
   onOpenAutoFocus?: (event: Event) => void;
+  /**
+   * Para devolver el foco a lo que abrió el modal. Hace falta decirlo porque
+   * Radix solo sabe devolvérselo a su propio trigger, y los modales de la app se
+   * abren con `open`: sin esto, al cerrar, el foco cae al principio de la página.
+   */
+  onCloseAutoFocus?: (event: Event) => void;
   /**
    * Desactiva el arrastre del bottom sheet DENTRO del contenido. Necesario
    * cuando el contenido tiene su propio arrastre vertical (reordenar filas): sin
@@ -252,6 +259,7 @@ function ResponsiveModalContent({
         )}
         overlayClassName={overlayClassName}
         onOpenAutoFocus={onOpenAutoFocus}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         {children}
       </DialogContent>
@@ -263,6 +271,7 @@ function ResponsiveModalContent({
       className={className}
       overlayClassName={overlayClassName}
       onOpenAutoFocus={onOpenAutoFocus}
+      onCloseAutoFocus={onCloseAutoFocus}
     >
       <KeyboardInsetTracker />
       {/* El scroll interno se estira hasta el alto del sheet y NO se pone un

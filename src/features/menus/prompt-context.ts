@@ -7,12 +7,13 @@
  *
  *   1. `summarizeAvailability` reparte los ingredientes de una receta en tres
  *      montones —lo que hay en casa, lo que ya está apuntado en la lista de la
- *      compra y lo que habría que comprar— con el MISMO emparejado de tres
- *      niveles que usa «añadir a la lista lo que falte» (`missing.ts`). El
- *      reparto es exhaustivo y excluyente: `inStock + inList + missing.length`
- *      es siempre el total de ingredientes distintos. La precedencia es
- *      **stock antes que lista**: tener algo en casa Y apuntado cuenta como
- *      tenerlo, no como dos.
+ *      compra y lo que habría que comprar— a partir del MISMO reparto que usa
+ *      «añadir a la lista lo que falte» (`classifyIngredients`, en `missing.ts`).
+ *      Es exhaustivo y excluyente: `inStock + inList + missing.length` es
+ *      siempre el total de ingredientes distintos. La precedencia es **stock
+ *      antes que lista**: tener algo en casa Y apuntado cuenta como tenerlo, no
+ *      como dos. Lo que se da por hecho (sal, aceite) va con lo que hay en casa:
+ *      para el menú es lo mismo, y decirle a la IA que falta sal es ruido.
  *
  *   2. `selectRecipesForPrompt` ordena el recetario por lo que de verdad
  *      interesa a un menú (aprovechar lo que hay, lo que gusta, lo que hace
@@ -31,9 +32,10 @@ import type { MenuRecentDish } from "@/lib/ai/menu-prompt";
 import { normalizeName } from "@/lib/normalize";
 import {
   buildCatalogIndex,
-  resolveIngredient,
+  classifyIngredients,
   type CatalogEntry,
   type CatalogIndex,
+  type PantryContext,
 } from "./missing";
 import { skipRejectedTheDish } from "./skip-reason";
 
@@ -50,7 +52,7 @@ export type AvailabilityIngredient = {
 export type RecipeAvailability = {
   /** Ingredientes DISTINTOS (dos que casan con el mismo producto cuentan uno). */
   total: number;
-  /** Cuántos hay en casa ahora mismo. */
+  /** Cuántos hay en casa ahora mismo, contando lo que se da por hecho. */
   inStock: number;
   /** Cuántos no hay en casa pero ya están apuntados en la lista de la compra. */
   inList: number;
@@ -58,67 +60,24 @@ export type RecipeAvailability = {
   missing: string[];
 };
 
-export type AvailabilityInput = {
+export type AvailabilityInput = PantryContext & {
   ingredients: readonly AvailabilityIngredient[];
   index: CatalogIndex;
-  /** Ids de producto con existencias (suma > 0). */
-  stockProductIds: ReadonlySet<string>;
-  /** Nombres normalizados con existencias (red de seguridad sin match). */
-  stockNames: ReadonlySet<string>;
-  /** Ids de producto ya presentes en la lista activa. */
-  listProductIds: ReadonlySet<string>;
-  /** Nombres normalizados ya presentes en la lista activa. */
-  listNames: ReadonlySet<string>;
-  fuzzyThreshold?: number;
 };
 
 export function summarizeAvailability(
   input: AvailabilityInput,
 ): RecipeAvailability {
-  const seen = new Set<string>();
-  let total = 0;
+  const classified = classifyIngredients(input.ingredients, input.index, input);
   let inStock = 0;
   let inList = 0;
   const missing: string[] = [];
-
-  for (const ing of input.ingredients) {
-    const norm = normalizeName(ing.name);
-    if (!norm) continue;
-
-    const match = resolveIngredient(
-      norm,
-      ing.productId,
-      input.index,
-      input.fuzzyThreshold,
-    );
-
-    // Mismo criterio de deduplicación que `computeMissingIngredients`: por
-    // producto emparejado o, sin match, por nombre normalizado.
-    const key = match ? `p:${match.productId}` : `n:${norm}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    total += 1;
-
-    if (
-      (match !== null && input.stockProductIds.has(match.productId)) ||
-      input.stockNames.has(norm)
-    ) {
-      inStock += 1;
-      continue;
-    }
-
-    if (
-      (match !== null && input.listProductIds.has(match.productId)) ||
-      input.listNames.has(norm)
-    ) {
-      inList += 1;
-      continue;
-    }
-
-    missing.push(ing.name);
+  for (const { status, ingredient } of classified) {
+    if (status === "missing") missing.push(ingredient.name);
+    else if (status === "list") inList += 1;
+    else inStock += 1;
   }
-
-  return { total, inStock, inList, missing };
+  return { total: classified.length, inStock, inList, missing };
 }
 
 // ---------------------------------------------------------------------------
@@ -187,10 +146,10 @@ function daysBetween(fromISO: string, toISO: string): number {
 
 /**
  * Relevancia de una receta para el menú de esta semana. Los pesos siguen el
- * mismo criterio que «¿Qué hago hoy?» (`tonight.ts`) con una diferencia
- * deliberada: aquí lo que ya está en la lista de la compra también suma, porque
- * un menú se planifica para los próximos siete días y esa compra habrá entrado
- * en casa antes de cocinarlo.
+ * mismo criterio que «Qué puedes cocinar» (`recipes/cookable.ts`) con una
+ * diferencia deliberada: aquí lo que ya está en la lista de la compra también
+ * suma, porque un menú se planifica para los próximos siete días y esa compra
+ * habrá entrado en casa antes de cocinarlo.
  */
 export function promptRecipeScore(
   candidate: PromptRecipeCandidate,

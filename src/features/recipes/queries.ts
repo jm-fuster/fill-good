@@ -138,7 +138,8 @@ export type SavedRecipeForMenu = {
   servings: number;
   /** Minutos de preparación declarados; null = sin dato. */
   prepMinutes: number | null;
-  ingredients: { name: string; productId: string | null }[];
+  /** En el orden de la receta. */
+  ingredients: RecipeIngredient[];
 };
 
 type SavedRecipeForMenuRow = {
@@ -148,13 +149,20 @@ type SavedRecipeForMenuRow = {
   seasons: string[] | null;
   servings: number | null;
   prep_minutes: number | null;
-  recipe_ingredients: { name: string; product_id: string | null }[];
+  recipe_ingredients: {
+    name: string;
+    quantity: number | null;
+    unit: UnitType | null;
+    optional: boolean;
+    product_id: string | null;
+    position: number;
+  }[];
 };
 
 /**
- * Recetas guardadas del hogar con sus ingredientes (nombre + product_id), para
- * el generador de menús 2.0. El `product_id` permite saber qué ingredientes hay
- * en stock.
+ * Recetas guardadas del hogar con sus ingredientes, para el generador de menús
+ * 2.0 y para «Qué puedes cocinar» (`cookable-server.ts`). El `product_id`
+ * permite saber qué ingredientes hay en stock.
  *
  * `servings` viaja porque el coste (M7) está calculado para las raciones de la
  * receta: comparar dos recetas por su total sin dividir haría cara una para seis
@@ -168,7 +176,7 @@ export async function getSavedRecipesForMenu(): Promise<SavedRecipeForMenu[]> {
   const { data, error } = await supabase
     .from("recipes")
     .select(
-      "id, name, meal_types, seasons, servings, prep_minutes, recipe_ingredients(name, product_id)",
+      "id, name, meal_types, seasons, servings, prep_minutes, recipe_ingredients(name, quantity, unit, optional, product_id, position)",
     )
     .eq("household_id", householdId)
     .eq("is_saved", true);
@@ -182,10 +190,15 @@ export async function getSavedRecipesForMenu(): Promise<SavedRecipeForMenu[]> {
     seasons: r.seasons ?? ["all"],
     servings: r.servings && r.servings > 0 ? r.servings : 1,
     prepMinutes: r.prep_minutes,
-    ingredients: (r.recipe_ingredients ?? []).map((i) => ({
-      name: i.name,
-      productId: i.product_id,
-    })),
+    ingredients: (r.recipe_ingredients ?? [])
+      .toSorted((a, b) => a.position - b.position)
+      .map((i) => ({
+        name: i.name,
+        quantity: i.quantity === null ? null : Number(i.quantity),
+        unit: i.unit,
+        optional: i.optional,
+        productId: i.product_id,
+      })),
   }));
 }
 

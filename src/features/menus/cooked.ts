@@ -3,9 +3,10 @@
  * del inventario al marcarla como cocinada (M2).
  *
  * Es la operación inversa a `computeMissingIngredients` (`missing.ts`): allí se
- * buscaba lo que FALTA (sin stock); aquí lo que SÍ está para restarlo. Se
- * reutiliza el mismo matching en tres niveles (product_id → nombre exacto →
- * fuzzy trigram) y los mismos primitivos, sin IA.
+ * buscaba lo que FALTA (sin stock); aquí lo que SÍ está para restarlo. Empareja
+ * con la misma función (`resolveAvailable`), sin IA: si «Qué puedes cocinar» dio
+ * por buena la leche semidesnatada para una receta que pide «Leche», se resta de
+ * la semidesnatada y no se contesta que no queda leche.
  *
  * ## Unidades
  *
@@ -28,11 +29,6 @@
  */
 import { normalizeName } from "@/lib/normalize";
 import {
-  DEFAULT_FUZZY_THRESHOLD,
-  MIN_FUZZY_LENGTH,
-  trigramSimilarity,
-} from "@/lib/similarity";
-import {
   convertQuantity,
   roundQuantity,
   unitFamily,
@@ -40,7 +36,12 @@ import {
   type UnitContent,
 } from "@/lib/units";
 import type { UnitType } from "@/lib/supabase/types";
-import type { CatalogEntry, MatchKind } from "./missing";
+import {
+  buildCatalogIndex,
+  resolveAvailable,
+  type CatalogEntry,
+  type MatchKind,
+} from "./missing";
 
 export type CookedIngredientLine = {
   name: string;
@@ -108,12 +109,6 @@ export type CookedComputationInput = {
   fuzzyThreshold?: number;
 };
 
-type ResolvedMatch = {
-  productId: string;
-  productName: string;
-  kind: MatchKind;
-};
-
 /** De dónde y cuánto se puede sacar un ingrediente. */
 export type StockTarget = CookedConversion & {
   /** Existencias de esa unidad expresadas en la unidad de la receta. */
@@ -176,15 +171,16 @@ export function resolveStockTarget(
 export function computeCookedDeductions(
   input: CookedComputationInput,
 ): CookedDeduction[] {
-  const threshold = input.fuzzyThreshold ?? DEFAULT_FUZZY_THRESHOLD;
-
-  const catalogById = new Map(input.catalog.map((c) => [c.id, c]));
-  const catalogByNorm = new Map<string, CatalogEntry>();
-  for (const c of input.catalog) {
-    if (!catalogByNorm.has(c.normalizedName)) {
-      catalogByNorm.set(c.normalizedName, c);
-    }
-  }
+  const index = buildCatalogIndex(input.catalog);
+  /** Existencias de un producto sumando todas sus unidades. */
+  const totalOf = (productId: string) =>
+    [...(input.stockByProductUnit.get(productId)?.values() ?? [])].reduce(
+      (a, b) => a + b,
+      0,
+    );
+  const inStock = new Set(
+    [...input.stockByProductUnit.keys()].filter((id) => totalOf(id) > 0),
+  );
 
   const result: CookedDeduction[] = [];
   const seen = new Set<string>();
@@ -193,35 +189,13 @@ export function computeCookedDeductions(
     const norm = normalizeName(ing.name);
     if (!norm) continue;
 
-    let match: ResolvedMatch | null = null;
-
-    // Nivel 1: product_id explícito.
-    if (ing.productId && catalogById.has(ing.productId)) {
-      const c = catalogById.get(ing.productId)!;
-      match = { productId: c.id, productName: c.name, kind: "product_id" };
-    }
-    // Nivel 2: nombre normalizado exacto.
-    if (!match) {
-      const c = catalogByNorm.get(norm);
-      if (c) match = { productId: c.id, productName: c.name, kind: "exact" };
-    }
-    // Nivel 3: fuzzy por trigramas.
-    if (!match && norm.length >= MIN_FUZZY_LENGTH) {
-      let best: { entry: CatalogEntry; score: number } | null = null;
-      for (const c of input.catalog) {
-        const score = trigramSimilarity(norm, c.normalizedName);
-        if (score >= threshold && (best === null || score > best.score)) {
-          best = { entry: c, score };
-        }
-      }
-      if (best) {
-        match = {
-          productId: best.entry.id,
-          productName: best.entry.name,
-          kind: "fuzzy",
-        };
-      }
-    }
+    const match = resolveAvailable(
+      norm,
+      ing.productId,
+      index,
+      inStock,
+      input.fuzzyThreshold,
+    );
 
     // Dedup: por producto emparejado o, si es texto libre, por nombre.
     const key = match ? `p:${match.productId}` : `n:${norm}`;
@@ -257,12 +231,9 @@ export function computeCookedDeductions(
     }
 
     const unitsInStock = input.stockByProductUnit.get(match.productId);
-    const totalStock = unitsInStock
-      ? [...unitsInStock.values()].reduce((a, b) => a + b, 0)
-      : 0;
 
     // Sin stock → informativo.
-    if (!unitsInStock || totalStock <= 0) {
+    if (!unitsInStock || !inStock.has(match.productId)) {
       result.push(informative("No te queda en el inventario", "no_stock"));
       continue;
     }

@@ -142,6 +142,21 @@ export const recipeDetailsRequestSchema = z.object({
 
 export type RecipeDetailsRequest = z.infer<typeof recipeDetailsRequestSchema>;
 
+/** Un plato de «Qué puedes cocinar»: una receta del hogar o una del pack. */
+export const dishRefSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("saved"), id: z.string().uuid() }),
+  z.object({ kind: z.literal("seed"), id: z.string().min(1).max(80) }),
+]);
+
+/** Qué ingredientes de ese plato apuntar en la lista. */
+export const dishMissingSchema = z.object({
+  dish: dishRefSchema,
+  /** Claves de `classifyIngredients`: un prefijo y el nombre o el id. */
+  keys: z
+    .array(z.string().max(MAX_RECIPE_INGREDIENT_NAME + 2))
+    .max(MAX_RECIPE_INGREDIENTS),
+});
+
 /** Valoración de gusto de un miembro (1–5 estrellas). */
 export const ratingSchema = z
   .number()

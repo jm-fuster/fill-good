@@ -1,0 +1,549 @@
+/**
+ * Comprobaciones de «Qué puedes cocinar». Lo ejecuta `npm run check:platos` (ver
+ * `scripts/check-cookable.mjs`).
+ *
+ * Prueba los módulos puros que deciden qué platos salen con la despensa:
+ *
+ *   · `menus/ingredient-match.ts`: qué se da por hecho que hay y qué producto vale
+ *     por otro. Son reglas sobre nombres, así que lo que se fija es sobre todo lo
+ *     que NO vale: decir «te falta» de más se corrige de un vistazo; prometer un
+ *     salmón a la plancha con el ahumado, no.
+ *   · `recipes/cookable.ts`: qué platos entran, en qué orden y en qué grupo.
+ *   · `recipes/starter-dishes.ts`: la cuenta del botón «Añadir N productos». Corre
+ *     en el navegador con los datos ya masticados, o sea que es una segunda cuenta
+ *     de lo mismo, y promete un número que la pantalla siguiente enseña. Aquí se
+ *     comparan las dos con el pack y el catálogo de verdad.
+ *   · `recipes/pack-fit.ts`: qué platos del pack no se proponen según lo que el
+ *     hogar no come.
+ *   · `trigramSearch`, en `lib/similarity.ts`: el atajo con el que se busca el
+ *     producto de nombre más parecido.
+ *
+ * Nada de esto lo ve el compilador: quitar cualquiera de las reglas deja los
+ * tipos como estaban y lo que cambia es qué plato se le propone a quién.
+ *
+ * Lo que NO se prueba: las consultas (`cookable-server.ts`), el pintado, ni que
+ * «lo que falta» sea lo que la lista apuntaría (eso, en `check:menu`). Lo que
+ * escriben los dos botones de la ficha está en `check:guardas`.
+ */
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+import { isAssumedBasic, varietyOf } from "@/features/menus/ingredient-match";
+import {
+  buildCatalogIndex,
+  pantryStock,
+  type CatalogEntry,
+} from "@/features/menus/missing";
+import {
+  dishNeeds,
+  groupDishes,
+  rankDishes,
+  summarizeDishes,
+  urgentProducts,
+  type CandidateIngredient,
+  type CookingMoment,
+  type Dish,
+  type DishCandidate,
+  type UrgencyRow,
+} from "@/features/recipes/cookable";
+import { packDishFits } from "@/features/recipes/pack-fit";
+import { SEED_RECIPES } from "@/features/recipes/seed";
+import { countDishes } from "@/features/recipes/starter-dishes";
+import { todayLocalISO } from "@/lib/dates";
+import { normalizeName } from "@/lib/normalize";
+import { trigramSearch, trigramSimilarity } from "@/lib/similarity";
+import type { UnitType } from "@/lib/supabase/types";
+
+declare const REPO_ROOT: string;
+
+let fallos = 0;
+function check(nombre: string, condicion: boolean, extra?: unknown) {
+  if (condicion) {
+    console.log(`  ok    ${nombre}`);
+  } else {
+    fallos += 1;
+    console.log(
+      `  FALLO ${nombre}`,
+      extra === undefined ? "" : JSON.stringify(extra),
+    );
+  }
+}
+
+function seccion(titulo: string) {
+  console.log(`\n${titulo}`);
+}
+
+// ---------------------------------------------------------------------------
+seccion("Lo que se da por hecho que hay");
+// ---------------------------------------------------------------------------
+
+{
+  const basicos = ["Sal", "Aceite de oliva virgen extra", "Pimienta", "Agua", "Vinagre"];
+  const no = basicos.filter((n) => !isAssumedBasic(normalizeName(n)));
+  check("la sal, el aceite, la pimienta, el agua y el vinagre", no.length === 0, no);
+}
+{
+  // Parecidos que no están en todas las casas, y lo que se acaba a media receta.
+  const parecidos = ["Aceite de sésamo", "Agua de coco", "Vinagre balsámico", "Azúcar", "Harina"];
+  const si = parecidos.filter((n) => isAssumedBasic(normalizeName(n)));
+  check("pero no sus primos, ni el azúcar o la harina", si.length === 0, si);
+}
+
+// ---------------------------------------------------------------------------
+seccion("Qué producto vale por lo que pide la receta");
+// ---------------------------------------------------------------------------
+
+const VALEN: [ingrediente: string, producto: string][] = [
+  ["Leche", "Leche semidesnatada Lauki 1L"],
+  ["Leche", "Leche sin lactosa"],
+  ["Tomates", "Tomate pera"],
+  ["Pimientos", "Pimiento rojo"],
+  ["Cebollas", "Cebolla morada"],
+  ["Pechugas de pollo", "Pechuga pollo fileteada"],
+  ["Pan", "Pan integral"],
+  ["Huevos", "Huevos camperos L"],
+  // Cómo viene envasado no cambia el plato.
+  ["Atún en lata", "Atún claro en aceite"],
+  ["Guisantes congelados", "Guisantes extrafinos"],
+  ["Garbanzos cocidos", "Garbanzo pedrosillano cocido"],
+];
+const NO_VALEN: [ingrediente: string, producto: string][] = [
+  ["Leche", "Leche de avena"],
+  ["Leche", "Leche condensada"],
+  ["Leche", "Leche corporal"],
+  ["Tomates", "Tomate frito"],
+  ["Patatas", "Patatas fritas"],
+  ["Pan", "Pan rallado"],
+  ["Salmón", "Salmón ahumado"],
+  ["Pechugas de pollo", "Pechuga de pavo"],
+  ["Pechugas de pollo", "Pechuga de pollo empanada"],
+  ["Cebollas", "Cebolla frita"],
+  ["Ajos", "Ajo en polvo"],
+  ["Arroz", "Arroz con leche"],
+  ["Pimientos", "Pimientos del piquillo"],
+  ["Gambas congeladas", "Gambas al ajillo"],
+  ["Garbanzos cocidos", "Garbanzos secos"],
+  ["Atún en lata", "Paté de atún"],
+  ["Jamón cocido", "Jamón serrano"],
+  // Va en un solo sentido: pedir rallado es pedir rallado.
+  ["Queso rallado", "Queso en lonchas"],
+  // El diccionario no conoce el miso, así que no hay quien confirme que lo es.
+  ["Miso", "Miso instantáneo"],
+];
+const vale = ([a, b]: [string, string]) =>
+  varietyOf(normalizeName(a))(normalizeName(b));
+{
+  const mal = VALEN.filter((par) => !vale(par));
+  check(`${VALEN.length} variedades del mismo producto`, mal.length === 0, mal);
+}
+{
+  const mal = NO_VALEN.filter(vale);
+  check(`${NO_VALEN.length} que se llaman parecido y son otra cosa`, mal.length === 0, mal);
+}
+
+// ---------------------------------------------------------------------------
+// El hogar de prueba
+// ---------------------------------------------------------------------------
+
+const producto = (id: string, name: string): CatalogEntry => ({
+  id,
+  name,
+  normalizedName: normalizeName(name),
+  defaultUnit: "ud",
+});
+const CATALOGO = [
+  producto("patatas", "Patatas"),
+  producto("huevos", "Huevos"),
+  producto("cebollas", "Cebollas"),
+  producto("leche", "Leche"),
+  producto("semi", "Leche semidesnatada"),
+  producto("arroz", "Arroz"),
+  producto("sal", "Sal"),
+  producto("perejil", "Perejil"),
+];
+const INDICE = buildCatalogIndex(CATALOGO);
+const HOY = todayLocalISO();
+const dentroDe = (dias: number) => {
+  const d = new Date(`${HOY}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+};
+const CENA_DE_INVIERNO: CookingMoment = { todayISO: HOY, season: "winter", slot: "dinner" };
+
+const ing = (name: string, optional = false): CandidateIngredient => ({
+  name,
+  productId: null,
+  quantity: 1,
+  unit: "ud",
+  optional,
+});
+function plato(
+  name: string,
+  ingredientes: (string | CandidateIngredient)[],
+  extra: Partial<DishCandidate> = {},
+): DishCandidate {
+  return {
+    ref: { kind: "seed", id: normalizeName(name) },
+    name,
+    description: null,
+    servings: 2,
+    prepMinutes: null,
+    mealTypes: ["dinner"],
+    seasons: ["all"],
+    ingredients: ingredientes.map((i) => (typeof i === "string" ? ing(i) : i)),
+    avgRating: null,
+    lastCookedAt: null,
+    ...extra,
+  };
+}
+
+/** Una fila de la despensa: producto, cantidad y, si acaso, días a la caducidad. */
+type Fila = [id: string, cantidad: number, caducaEn?: number];
+
+function salen(
+  platos: DishCandidate[],
+  despensa: Fila[],
+  { lista = [], momento = CENA_DE_INVIERNO }: { lista?: string[]; momento?: CookingMoment } = {},
+): Dish[] {
+  const filas: (UrgencyRow & { productName: string })[] = despensa.map(([id, quantity, caduca]) => ({
+    productId: id,
+    productName: CATALOGO.find((p) => p.id === id)!.name,
+    quantity,
+    expiryDate: caduca === undefined ? null : dentroDe(caduca),
+    useSoon: false,
+    minQuantity: null,
+  }));
+  return rankDishes({
+    candidates: platos,
+    index: INDICE,
+    pantry: { ...pantryStock(filas), listProductIds: new Set(lista), listNames: new Set() },
+    urgent: urgentProducts(filas),
+    moment: momento,
+  });
+}
+const nombres = (platos: readonly Dish[]) => platos.map((d) => d.name).join(", ");
+
+const TORTILLA = plato("Tortilla", ["Patatas", "Huevos", "Cebollas", "Sal"]);
+const PURE = plato("Puré", ["Patatas", "Leche", "Sal"]);
+
+// ---------------------------------------------------------------------------
+seccion("Qué platos salen");
+// ---------------------------------------------------------------------------
+
+{
+  const [d] = salen([TORTILLA], [["patatas", 1], ["huevos", 1], ["cebollas", 1]]);
+  check("con todo en casa no falta nada, aunque nadie apunte la sal", d?.away === 0, d);
+  check(
+    "y la sal sale como lo que es: supuesta",
+    d?.ingredients.find((i) => i.name === "Sal")?.status === "assumed",
+    d?.ingredients,
+  );
+}
+{
+  const [d] = salen([TORTILLA], [["patatas", 1], ["huevos", 1], ["cebollas", 1], ["sal", 0]]);
+  check("si la casa lleva la cuenta de su sal y está a cero, falta", d?.away === 1, d);
+}
+{
+  const [d] = salen([TORTILLA], [["patatas", 1], ["huevos", 1]], { lista: ["cebollas"] });
+  check("lo apuntado en la lista todavía no está en casa", d?.away === 1, d);
+}
+{
+  const [d] = salen(
+    [plato("Tortilla", ["Patatas", "Huevos", ing("Perejil", true)])],
+    [["patatas", 1], ["huevos", 1]],
+  );
+  check("lo opcional no hace falta", d?.away === 0, d);
+}
+{
+  const ds = salen([TORTILLA, PURE], [["arroz", 1]]);
+  check("un plato del que no hay nada en casa no sale", ds.length === 0, nombres(ds));
+}
+{
+  // Con esto contando, a quien solo tiene apuntado el aceite le salía el pack entero.
+  const ds = salen(
+    [TORTILLA, plato("Arroz", ["Arroz", ing("Perejil", true)])],
+    [["sal", 1], ["perejil", 1]],
+  );
+  check("ni si de él solo están la sal o lo opcional", ds.length === 0, nombres(ds));
+}
+{
+  const [d] = salen([PURE], [["patatas", 1], ["leche", 0], ["semi", 1]]);
+  const leche = d?.ingredients.find((i) => i.name === "Leche");
+  check("la semidesnatada vale por la leche que se acabó", d?.away === 0, d);
+  check("y se dice con qué se hace", leche?.madeWith === "Leche semidesnatada", leche);
+}
+{
+  const [d] = salen([PURE], [["patatas", 1], ["leche", 1], ["semi", 1]]);
+  const leche = d?.ingredients.find((i) => i.name === "Leche");
+  check("con la leche en casa no hay nada que explicar", leche?.madeWith === null, leche);
+}
+
+// ---------------------------------------------------------------------------
+seccion("En qué orden");
+// ---------------------------------------------------------------------------
+
+const DESPENSA: Fila[] = [["patatas", 1], ["huevos", 1], ["arroz", 1]];
+const A = plato("A", ["Patatas"]);
+const B = plato("B", ["Huevos"]);
+
+{
+  const falta = plato("Le falta una", ["Huevos", "Cebollas"], { avgRating: 5 });
+  const ds = salen([falta, plato("Entero", ["Patatas"], { avgRating: 1 })], DESPENSA);
+  check("primero lo que ya se puede hacer, guste lo que guste", ds[0]?.name === "Entero", nombres(ds));
+}
+{
+  const ds = salen([A, B], [["patatas", 1], ["huevos", 1, 1]]);
+  check("entre iguales, el que gasta lo que caduca", ds[0]?.name === "B", nombres(ds));
+}
+{
+  const ds = salen([A, B], [["patatas", 1], ["huevos", 1, -2]]);
+  check("pero lo ya caducado no empuja a cocinarlo", ds[0]?.name === "A", nombres(ds));
+  check(
+    "aunque el plato sale, con su aviso",
+    ds[1]?.ingredients[0]?.urgency?.expired === true,
+    ds[1]?.ingredients,
+  );
+}
+{
+  const ds = salen([plato("A", ["Patatas"], { lastCookedAt: dentroDe(-2) }), B], DESPENSA);
+  check("lo de antes de ayer descansa", ds[0]?.name === "B", nombres(ds));
+}
+{
+  const verano = plato("A", ["Patatas"], { seasons: ["summer"] });
+  check("lo de verano, en invierno, al final", nombres(salen([verano, B], DESPENSA)) === "B, A");
+  const agosto = { ...CENA_DE_INVIERNO, season: "summer" as const };
+  check("y en verano, en su sitio", nombres(salen([verano, B], DESPENSA, { momento: agosto })) === "A, B");
+}
+{
+  const comida = plato("A", ["Patatas"], { mealTypes: ["lunch"] });
+  check("a la hora de cenar, lo de cenar", nombres(salen([comida, B], DESPENSA)) === "B, A");
+}
+check("a igualdad se respeta el orden en que llegan", nombres(salen([B, A], DESPENSA)) === "B, A");
+
+{
+  const urgente = urgentProducts([
+    { productId: "huevos", quantity: 1, expiryDate: dentroDe(2), useSoon: false, minQuantity: null },
+    { productId: "huevos", quantity: 1, expiryDate: dentroDe(1), useSoon: false, minQuantity: null },
+    { productId: "huevos", quantity: 1, expiryDate: dentroDe(3), useSoon: false, minQuantity: null },
+    { productId: "patatas", quantity: 0, expiryDate: dentroDe(-1), useSoon: false, minQuantity: null },
+    { productId: "arroz", quantity: 1, expiryDate: dentroDe(200), useSoon: false, minQuantity: null },
+    { productId: "leche", quantity: 1, expiryDate: dentroDe(40), useSoon: true, minQuantity: null },
+  ]);
+  check("de varias filas del mismo producto manda la que antes caduca", urgente.get("huevos")?.days === 1);
+  check("lo agotado no corre prisa", !urgente.has("patatas"));
+  check("ni lo que caduca el año que viene", !urgente.has("arroz"));
+  check("lo marcado «consumir pronto» sí, y no por la fecha", urgente.get("leche")?.days === null, urgente.get("leche"));
+}
+
+// ---------------------------------------------------------------------------
+seccion("Los grupos de la pantalla y el aviso del inventario");
+// ---------------------------------------------------------------------------
+
+{
+  const con = (away: number, n: number) =>
+    Array.from({ length: n }, (_, i) => ({ name: `${away}-${i}`, away }) as Dish);
+  const forma = (ds: Dish[]) => groupDishes(ds).map((g) => `${g.away}:${g.dishes.length}`).join(" ");
+
+  check("se enseña hasta lo que le faltan dos cosas", forma([...con(0, 3), ...con(1, 1), ...con(2, 2), ...con(3, 9)]) === "0:3 1:1 2:2");
+  check("y más allá solo si con eso no hay casi nada", forma([...con(2, 1), ...con(3, 9), ...con(4, 9)]) === "2:1 3:9");
+  check("sin platos no hay grupos", forma([]) === "");
+
+  const aviso = summarizeDishes([...con(0, 2), ...con(1, 5)]);
+  check("el aviso habla de lo que ya se puede cocinar", aviso?.ready === true && aviso.count === 2, aviso);
+  const casi = summarizeDishes([...con(1, 5), ...con(2, 5)]);
+  check("si no hay nada, de lo que le falta una cosa", casi?.ready === false && casi.count === 5, casi);
+  check("y si no, se calla", summarizeDishes(con(2, 5)) === null);
+}
+
+// ---------------------------------------------------------------------------
+seccion("El botón promete lo mismo que enseña la pantalla");
+// ---------------------------------------------------------------------------
+
+/** El catálogo sembrado, que es lo que se marca al empezar. */
+function catalogoSembrado(): CatalogEntry[] {
+  const sql = readFileSync(
+    path.join(REPO_ROOT, "supabase/migrations/20260721170000_seed_default_products.sql"),
+    "utf8",
+  );
+  const fila = /\('([^']+)',\s*'([^']+)',\s*'[^']+',\s*'([^']+)',\s*'[^']+'\)/g;
+  return [...sql.matchAll(fila)].map(([, name, normalizedName, unit], i) => ({
+    id: `s${i}`,
+    name,
+    normalizedName,
+    defaultUnit: unit as UnitType,
+  }));
+}
+
+{
+  const catalogo = catalogoSembrado();
+  check("el catálogo sembrado se lee de su migración", catalogo.length > 50, catalogo.length);
+  const index = buildCatalogIndex(catalogo);
+  const pack = SEED_RECIPES.map((r) =>
+    plato(r.name, r.ingredients.map((i) => ({ ...ing(i.name), ...i })), { seasons: r.seasons }),
+  );
+  const sinProducto = [
+    ...new Set(
+      pack.flatMap((p) =>
+        p.ingredients
+          .map((i) => normalizeName(i.name))
+          .filter((n) => !isAssumedBasic(n) && !index.byNorm.has(n)),
+      ),
+    ),
+  ];
+  // Un plato con un ingrediente que no se puede marcar no saldría nunca.
+  check("todo lo que lleva el pack se puede marcar", sinProducto.length === 0, sinProducto);
+
+  const candidatos = [
+    ...pack,
+    // Lo que tiene un recetario de verdad y el pack no: opcionales, un producto
+    // enlazado que se llama de otra forma, algo que no está en el catálogo y
+    // platos de una sola cosa o de ninguna.
+    plato("Mía", ["Patatas", ing("Huevos", true), "Azafrán"]),
+    plato("Enlazada", [{ ...ing("Papas"), productId: index.byNorm.get("patatas")!.id }, "Huevos"]),
+    plato("Arroz blanco", ["Arroz", "Sal"]),
+    plato("Solo sal", ["Sal", "Aceite de oliva"]),
+  ];
+  const needs = dishNeeds(candidatos, index);
+
+  // Aleatorio con semilla, para que un fallo se pueda repetir.
+  let semilla = 20261224;
+  const azar = () => {
+    semilla = (semilla * 1103515245 + 12345) % 2147483648;
+    return semilla / 2147483648;
+  };
+  const distintas: unknown[] = [];
+  let conPlatos = 0;
+  for (let vuelta = 0; vuelta < 400; vuelta += 1) {
+    const cuanto = azar();
+    const marcados = catalogo.filter(() => azar() < cuanto);
+    const boton = countDishes(needs, new Set(marcados.map((c) => c.id)));
+    const filas = marcados.map((c) => ({ productId: c.id, productName: c.name, quantity: 1 }));
+    const pantalla = rankDishes({
+      candidates: candidatos,
+      index,
+      pantry: { ...pantryStock(filas), listProductIds: new Set(), listNames: new Set() },
+      urgent: new Map(),
+      moment: CENA_DE_INVIERNO,
+    });
+    const listos = pantalla.filter((d) => d.away === 0).length;
+    const casi = pantalla.filter((d) => d.away === 1).length;
+    if (listos > 0) conPlatos += 1;
+    if (boton.ready !== listos || boton.almost !== casi) {
+      distintas.push({ marcados: marcados.map((c) => c.name), boton, listos, casi });
+    }
+  }
+  check("en 400 despensas al azar, los dos cuentan lo mismo", distintas.length === 0, distintas[0]);
+  check("y no por salir siempre cero", conPlatos > 100 && conPlatos < 400, conPlatos);
+}
+
+// ---------------------------------------------------------------------------
+seccion("El nombre más parecido del catálogo");
+// ---------------------------------------------------------------------------
+
+{
+  // `trigramSearch` se salta lo que no puede parecerse, porque el inventario
+  // pregunta en cada carga por todos los ingredientes de todas las recetas. Lo que
+  // tiene que contestar lo define recorrer la lista entera. Va dos veces la misma
+  // lista: a igual parecido gana el primero, y así hay empates.
+  const nombres = catalogoSembrado().flatMap((c) => [
+    c.normalizedName,
+    `${c.normalizedName} extra`,
+  ]);
+  const lista = [...nombres, ...nombres];
+  const buscar = trigramSearch(lista);
+  const recorrer = (nombre: string, umbral: number) => {
+    let mejor: { sitio: number; parecido: number } | null = null;
+    for (const [sitio, otro] of lista.entries()) {
+      const parecido = trigramSimilarity(nombre, otro);
+      if (parecido >= umbral && (mejor === null || parecido > mejor.parecido)) {
+        mejor = { sitio, parecido };
+      }
+    }
+    return mejor?.sitio ?? null;
+  };
+
+  const preguntas = [
+    ...SEED_RECIPES.flatMap((r) => r.ingredients.map((i) => normalizeName(i.name))),
+    ...nombres.map((n) => n.slice(0, -2)),
+    ...nombres.map((n) => n.split(" ").toReversed().join(" ")),
+    "azafran en hebras",
+    "",
+  ].flatMap((nombre) => [0.2, 0.4, 0.8].map((umbral) => ({ nombre, umbral })));
+  const distintas = preguntas.filter(
+    ({ nombre, umbral }) => buscar(nombre, umbral) !== recorrer(nombre, umbral),
+  );
+  const sinNadie = preguntas.filter((p) => buscar(p.nombre, p.umbral) === null).length;
+  check("sale el mismo que recorriéndolo entero", distintas.length === 0, distintas.slice(0, 3));
+  check("lo haya o no", sinNadie > 0 && sinNadie < preguntas.length / 2, sinNadie);
+}
+
+// ---------------------------------------------------------------------------
+seccion("Los platos del pack que no van con cómo come la casa");
+// ---------------------------------------------------------------------------
+
+const propuestos = (avoidText: string | null, dietStyle: Parameters<typeof packDishFits>[1]["dietStyle"] = "omnivore") =>
+  SEED_RECIPES.filter((r) => packDishFits(r, { dietStyle, avoidText }));
+const llevan = (platos: typeof SEED_RECIPES, ingrediente: RegExp) =>
+  platos.filter((r) => r.ingredients.some((i) => ingrediente.test(normalizeName(i.name)))).map((r) => r.name);
+
+check("sin nada que evitar sale el pack entero", propuestos(null).length === SEED_RECIPES.length);
+check("una casa vegetariana no ve carne ni pescado", llevan(propuestos(null, "vegetarian"), /pollo|cerdo|jamon|carne|merluza|salmon|atun|gambas/).length === 0);
+check("una vegana, tampoco huevos ni lácteos", llevan(propuestos(null, "vegan"), /huevo|leche|queso|nata|mantequilla|yogur|miel|mayonesa/).length === 0);
+check("ni pasta o pan una sin gluten", llevan(propuestos(null, "gluten_free"), /^pan|macarrones|espaguetis/).length === 0);
+
+// Lo que se escribe, y lo que entonces no puede llevar ningún plato.
+const EVITA: [dicho: string, ingrediente: RegExp][] = [
+  ["marisco", /gambas/],
+  ["Nada de mariscos ni frutos secos", /gambas|frutos secos/],
+  ["soy alérgica a las nueces", /frutos secos/],
+  ["pescado", /merluza|salmon|atun/],
+  ["cerdo", /cerdo|jamon|carne picada/],
+  ["carne", /pollo|carne|cerdo|jamon/],
+  ["carne de cerdo", /cerdo|jamon|carne picada/],
+  ["Lactosa", /leche|nata|queso|mantequilla|yogur/],
+  ["huevo", /huevo|mayonesa/],
+  ["gluten", /^pan|macarrones|espaguetis/],
+  ["legumbres", /lentejas|garbanzos|guisantes/],
+  ["cebolla", /cebolla/],
+  ["brócoli y pepino", /brocoli|pepino/],
+];
+for (const [dicho, ingrediente] of EVITA) {
+  const con = llevan(propuestos(dicho), ingrediente);
+  const antes = llevan(SEED_RECIPES, ingrediente).length;
+  check(`«${dicho}» quita los ${antes} platos que lo llevan`, antes > 0 && con.length === 0, con);
+}
+for (const dicho of ["poca sal", "aceite de palma", "nada frito", "picante", "cilantro", "alcohol"]) {
+  check(`«${dicho}» no quita ninguno`, propuestos(dicho).length === SEED_RECIPES.length);
+}
+check("«carne de cerdo» no deja sin pollo", llevan(propuestos("carne de cerdo"), /pollo/).length > 0);
+
+{
+  /*
+    El filtro sabe qué es marisco porque alguien leyó el pack ingrediente a
+    ingrediente. Con un plato nuevo de mejillones, «marisco» dejaría de quitar
+    todo el marisco sin que nada fallara: esta lista es la que obliga a mirarlo.
+    Al añadir aquí un ingrediente, míralo antes contra las familias de
+    `pack-fit.ts`.
+  */
+  const REVISADOS = new Set(
+    `aceite de oliva virgen extra, ajos, arroz, atun en lata, brocoli, cacao soluble,
+     calabacines, caldo de pollo, carne picada, cebollas, cereales, espaguetis,
+     frutos secos, gambas congeladas, garbanzos cocidos, guisantes congelados,
+     huevos, jamon cocido, jamon serrano, leche, lechuga, lentejas, limones,
+     lomo de cerdo, macarrones, mantequilla, manzanas, mayonesa, merluza, miel,
+     nata para cocinar, pan, pan de molde, pan rallado, patatas, pechugas de pollo,
+     pepinos, pimientos, platanos, queso curado, queso rallado, sal, salmon,
+     tomate frito, tomates, vinagre, yogures, zanahorias`.split(/,\s*/),
+  );
+  const nuevos = [
+    ...new Set(SEED_RECIPES.flatMap((r) => r.ingredients.map((i) => normalizeName(i.name)))),
+  ].filter((n) => !REVISADOS.has(n));
+  check("todos los ingredientes del pack están revisados", nuevos.length === 0, nuevos);
+}
+
+console.log(
+  fallos === 0
+    ? "\nQué puedes cocinar: todo correcto.\n"
+    : `\nQué puedes cocinar: ${fallos} fallo(s).\n`,
+);
+process.exit(fallos === 0 ? 0 : 1);
