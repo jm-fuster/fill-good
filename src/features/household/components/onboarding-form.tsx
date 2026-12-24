@@ -1,6 +1,5 @@
 "use client";
 
-import { useActionState } from "react";
 import { House, LogIn } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -8,33 +7,28 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-import {
-  createHouseholdAction,
-  joinHouseholdAction,
-  type ActionState,
-} from "../actions";
+import { createHouseholdAction, joinHouseholdAction } from "../actions";
+import { useHouseholdForm } from "../use-household-form";
 
-const initialState: ActionState = {};
-
-export function OnboardingForm({ initialCode }: { initialCode?: string }) {
-  const [createState, createFormAction, creating] = useActionState(
+export function OnboardingForm() {
+  const create = useHouseholdForm(
     createHouseholdAction,
-    initialState,
+    "No se pudo crear el hogar.",
   );
-  const [joinState, joinFormAction, joining] = useActionState(
+  const join = useHouseholdForm(
     joinHouseholdAction,
-    initialState,
+    "No has podido unirte al hogar.",
   );
 
   return (
-    <Tabs defaultValue={initialCode ? "join" : "create"} className="w-full">
+    <Tabs defaultValue="create" className="w-full">
       <TabsList className="grid w-full grid-cols-2">
         <TabsTrigger value="create">Crear hogar</TabsTrigger>
         <TabsTrigger value="join">Unirme</TabsTrigger>
       </TabsList>
 
       <TabsContent value="create">
-        <form action={createFormAction} className="flex flex-col gap-4">
+        <form {...create.form} className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
             <Label htmlFor="create-name">Nombre del hogar</Label>
             <Input
@@ -59,20 +53,20 @@ export function OnboardingForm({ initialCode }: { initialCode?: string }) {
               placeholder="Cómo te verán los demás"
             />
           </div>
-          {createState.error ? (
+          {create.error ? (
             <p role="alert" className="text-sm text-destructive">
-              {createState.error}
+              {create.error}
             </p>
           ) : null}
-          <Button type="submit" size="lg" disabled={creating}>
+          <Button type="submit" size="lg" disabled={create.pending}>
             <House aria-hidden />
-            {creating ? "Creando…" : "Crear mi hogar"}
+            {create.pending ? "Creando…" : "Crear mi hogar"}
           </Button>
         </form>
       </TabsContent>
 
       <TabsContent value="join">
-        <form action={joinFormAction} className="flex flex-col gap-4">
+        <form {...join.form} className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
             <Label htmlFor="join-code">Código de invitación</Label>
             <Input
@@ -80,7 +74,6 @@ export function OnboardingForm({ initialCode }: { initialCode?: string }) {
               name="code"
               required
               maxLength={12}
-              defaultValue={initialCode}
               autoComplete="off"
               autoCapitalize="characters"
               className="font-mono tracking-widest uppercase"
@@ -100,14 +93,14 @@ export function OnboardingForm({ initialCode }: { initialCode?: string }) {
               placeholder="Cómo te verán los demás"
             />
           </div>
-          {joinState.error ? (
+          {join.error ? (
             <p role="alert" className="text-sm text-destructive">
-              {joinState.error}
+              {join.error}
             </p>
           ) : null}
-          <Button type="submit" size="lg" disabled={joining}>
+          <Button type="submit" size="lg" disabled={join.pending}>
             <LogIn aria-hidden />
-            {joining ? "Uniéndote…" : "Unirme al hogar"}
+            {join.pending ? "Uniéndote…" : "Unirme al hogar"}
           </Button>
         </form>
       </TabsContent>

@@ -86,6 +86,7 @@ async function requireVisibleHousehold(
  */
 export async function switchHouseholdAction(
   householdId: string,
+  to: "/inventario" | "/lista" = "/inventario",
 ): Promise<ActionState> {
   const households = await getUserHouseholds();
   const target = households.find((h) => h.id === householdId);
@@ -93,7 +94,9 @@ export async function switchHouseholdAction(
 
   await setActiveHouseholdCookie(target.id);
   revalidatePath("/", "layout");
-  redirect("/inventario");
+  // Comparado y no `redirect(to)`: el tipo no existe en la petición, y ahí podría
+  // venir la dirección de otra web.
+  redirect(to === "/lista" ? "/lista" : "/inventario");
 }
 
 export async function createHouseholdAction(
@@ -157,7 +160,11 @@ export async function joinHouseholdAction(
   formData: FormData,
 ): Promise<ActionState> {
   const { userId } = await auth();
-  if (!userId) return { error: "Debes iniciar sesión." };
+  if (!userId) {
+    return {
+      error: "Tu sesión se ha cerrado. Recarga la página para volver a entrar.",
+    };
+  }
 
   const parsed = joinHouseholdSchema.safeParse({
     code: formData.get("code"),
@@ -196,7 +203,9 @@ export async function joinHouseholdAction(
   await setActiveHouseholdCookie(data);
 
   revalidatePath("/", "layout");
-  redirect("/inventario");
+  // A la lista, que es lo que va a compartir y donde ya hay algo puesto. El
+  // inventario de otra casa no le dice nada a quien acaba de llegar.
+  redirect("/lista");
 }
 
 export type BudgetState = { error?: string; ok?: boolean };

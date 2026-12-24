@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore, useTransition } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowRight, Copy, Share2, User, Users } from "lucide-react";
 import { toast } from "sonner";
@@ -10,6 +10,7 @@ import { safeAction } from "@/lib/action-error";
 import { trackFromClient } from "@/features/usage/track";
 
 import { finishWelcomeAction } from "../actions";
+import { useInviteLink } from "../use-invite-link";
 
 /**
  * «¿Compartes la compra con alguien?», al terminar de crear un hogar.
@@ -23,25 +24,18 @@ import { finishWelcomeAction } from "../actions";
  */
 export function WelcomeShare({
   householdName,
-  inviteCode,
+  invitePath,
 }: {
   householdName: string;
-  inviteCode: string;
+  invitePath: string;
 }) {
   const [shares, setShares] = useState(false);
   const [pending, startTransition] = useTransition();
   const [leaving, setLeaving] = useState<"solo" | "skip" | null>(null);
-  // Igual que en Ajustes del hogar: navigator.share solo existe en cliente, y
-  // useSyncExternalStore da false en el servidor y en la hidratación.
-  const canShare = useSyncExternalStore(
-    () => () => {},
-    () => "share" in navigator,
-    () => false,
-  );
-
-  function inviteUrl() {
-    return `${window.location.origin}/unirse/${inviteCode}`;
-  }
+  const { canShare, copyLink, shareLink } = useInviteLink({
+    householdName,
+    invitePath,
+  });
 
   function answerYes() {
     setShares(true);
@@ -63,40 +57,14 @@ export function WelcomeShare({
     });
   }
 
-  // Se anota al TERMINAR de compartir o copiar, como en Ajustes: lo que se
-  // compara con las invitaciones aceptadas son los enlaces que salieron.
-  function copyLink() {
-    navigator.clipboard
-      .writeText(inviteUrl())
-      .then(() => {
-        toast.success("Enlace copiado");
-        trackFromClient({ name: "invite_shared", props: { via: "copy" } });
-      })
-      .catch(() => toast.error("No se pudo copiar"));
-  }
-
-  function shareLink() {
-    navigator
-      .share({
-        title: `Únete a ${householdName} en Fill Good`,
-        text: "Te invito a nuestro hogar en Fill Good para compartir la compra.",
-        url: inviteUrl(),
-      })
-      .then(() =>
-        trackFromClient({ name: "invite_shared", props: { via: "share" } }),
-      )
-      .catch(() => {
-        // El usuario canceló el diálogo de compartir: no es un error.
-      });
-  }
-
   if (shares) {
     return (
       <div className="flex flex-col gap-4">
         <p className="text-sm text-muted-foreground text-pretty">
           Invita a quien compra contigo: pareja, familia, compañeros de piso…
-          Con el enlace entran directos a «{householdName}» y veis la misma
-          lista, al momento. Caduca en 7 días; puedes generar otro en Ajustes.
+          Al abrir el enlace verá tu nombre y el de «{householdName}», y en
+          cuanto se una tendréis la misma lista. Caduca en 7 días; puedes
+          generar otro en Ajustes.
         </p>
         <div className="flex flex-col gap-2">
           {canShare ? (

@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { useSerwist } from "@serwist/next/react";
 
+import { isInvitePage } from "@/features/household/invite-link";
 import { isListPage } from "@/features/shopping-list/saved-pages";
 
 /** Rutas ya pedidas al service worker en esta pestaña. */
@@ -33,14 +34,15 @@ const cached = new Set<string>();
  * pendiente no se cancela.
  *
  * Las de la lista no: esas se guardan se visiten o no, y duran más (ver
- * `saved-pages.ts`).
+ * `saved-pages.ts`). Ni las invitaciones: ver `PageStrategy` en `app/sw.ts`.
  */
 export function PageCacheOnVisit() {
   const { serwist } = useSerwist();
   const pathname = usePathname();
 
   useEffect(() => {
-    if (!serwist || !pathname || isListPage(pathname)) return;
+    if (!serwist || !pathname) return;
+    if (isListPage(pathname) || isInvitePage(pathname)) return;
     const cache = () => {
       if (!navigator.onLine || cached.has(pathname)) return;
       cached.add(pathname);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore, useTransition } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import {
   Copy,
@@ -14,7 +14,6 @@ import {
 import { toast } from "sonner";
 
 import { safeAction } from "@/lib/action-error";
-import { trackFromClient } from "@/features/usage/track";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -41,6 +40,7 @@ import {
   regenerateInviteCodeAction,
   removeMemberAction,
 } from "../actions";
+import { useInviteLink } from "../use-invite-link";
 import {
   HouseholdSwitcherButton,
   type SwitcherHousehold,
@@ -65,6 +65,7 @@ export function HouseholdSettings({
   households,
   members,
   invite,
+  invitePath,
 }: {
   household: CurrentHousehold;
   /** Todos los hogares del usuario, para alternar entre ellos. */
@@ -72,6 +73,7 @@ export function HouseholdSettings({
   members: HouseholdMember[];
   /** Si el código sigue valiendo; lo resuelve la página (depende del reloj). */
   invite: InviteCodeStatus;
+  invitePath: string;
 }) {
   const [pending, startTransition] = useTransition();
   const [leaveOpen, setLeaveOpen] = useState(false);
@@ -80,48 +82,10 @@ export function HouseholdSettings({
   const isOwner = household.role === "owner";
   const otherMembers = members.filter((m) => !m.isCurrentUser);
   const hasOtherMembers = otherMembers.length > 0;
-  // navigator.share solo existe en cliente; useSyncExternalStore devuelve false
-  // en servidor e hidratación, evitando el desajuste de hidratación.
-  const canShare = useSyncExternalStore(
-    () => () => {},
-    () => "share" in navigator,
-    () => false,
-  );
-
-  function inviteUrl() {
-    return `${window.location.origin}/unirse/${household.inviteCode}`;
-  }
-
-  /*
-    Medición de uso: compartir solo lo ve el navegador. Se anota al TERMINAR
-    —copiado de verdad, o el diálogo de compartir completado— y no al pulsar,
-    porque lo que se quiere comparar con las invitaciones aceptadas son los
-    enlaces que salieron, no los diálogos que se abrieron y se cancelaron.
-  */
-  function copyLink() {
-    navigator.clipboard
-      .writeText(inviteUrl())
-      .then(() => {
-        toast.success("Enlace copiado");
-        trackFromClient({ name: "invite_shared", props: { via: "copy" } });
-      })
-      .catch(() => toast.error("No se pudo copiar"));
-  }
-
-  function shareLink() {
-    navigator
-      .share({
-        title: `Únete a ${household.name} en Fill Good`,
-        text: "Te invito a nuestro hogar en Fill Good para compartir la compra.",
-        url: inviteUrl(),
-      })
-      .then(() =>
-        trackFromClient({ name: "invite_shared", props: { via: "share" } }),
-      )
-      .catch(() => {
-        // El usuario canceló el diálogo de compartir: no es un error.
-      });
-  }
+  const { canShare, copyLink, shareLink } = useInviteLink({
+    householdName: household.name,
+    invitePath,
+  });
 
   function regenerate() {
     startTransition(async () => {
@@ -208,6 +172,9 @@ export function HouseholdSettings({
                 baja un punto y aprieta el espaciado; `min-w-0` deja que el
                 bloque encoja y `break-all` lo parte en dos líneas en los
                 móviles más estrechos (360) antes que esconder un carácter.
+
+                Copiar y compartir esperan mientras se regenera: el enlace que
+                hay en pantalla en ese momento ya no vale.
               */}
               <div className="flex items-center gap-2">
                 <code className="min-w-0 flex-1 rounded-lg border bg-muted px-3 py-2.5 font-mono text-base tracking-wider break-all sm:text-lg sm:tracking-widest">
@@ -218,6 +185,7 @@ export function HouseholdSettings({
                   size="icon"
                   aria-label="Copiar enlace de invitación"
                   onClick={copyLink}
+                  disabled={pending}
                 >
                   <Copy aria-hidden />
                 </Button>
@@ -227,6 +195,7 @@ export function HouseholdSettings({
                     size="icon"
                     aria-label="Compartir enlace de invitación"
                     onClick={shareLink}
+                    disabled={pending}
                   >
                     <Share2 aria-hidden />
                   </Button>
@@ -242,7 +211,8 @@ export function HouseholdSettings({
                 </Button>
               </div>
               <p className="mt-2 text-sm text-muted-foreground">
-                Caduca {invite.when}.
+                Caduca {invite.when}. Quien abra el enlace verá tu nombre y el
+                del hogar.
               </p>
             </>
           )}

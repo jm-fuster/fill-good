@@ -12,6 +12,10 @@ const isPublicRoute = createRouteMatcher([
   // Textos legales: públicos por definición (enlazados desde la landing).
   "/privacidad",
   "/terminos",
+  // La invitación a un hogar: quien la recibe tiene que ver quién le invita y a
+  // qué ANTES de crear una cuenta. Sin sesión solo enseña dos nombres, el del
+  // hogar y el de quien comparte el enlace (`household/invite-preview.ts`).
+  "/unirse/(.*)",
   // El cron de caducidades lo llama Vercel Cron con `Authorization: Bearer
   // CRON_SECRET`, no con sesión de Clerk: sin esto, auth.protect() lo bloquearía
   // antes de su propia comprobación. La ruta valida el secreto por su cuenta.

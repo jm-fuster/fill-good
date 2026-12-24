@@ -160,6 +160,12 @@ export default function PrivacidadPage() {
           igual que tu nombre y tu foto de perfil como miembro.
         </p>
         <p>
+          <strong>Con quien abra tu enlace de invitación.</strong> Mientras el
+          enlace vale (7 días), enseña el nombre del hogar y el tuyo a quien lo
+          abra, antes de unirse. La aplicación por la que lo envíes también los
+          recibe, porque los usa para la vista previa del mensaje.
+        </p>
+        <p>
           <strong>Con proveedores que nos prestan servicio</strong>{" "}
           (encargados del tratamiento), solo en la medida necesaria:
         </p>

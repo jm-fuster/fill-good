@@ -25,7 +25,8 @@
  * CONTARLO, porque un borrado que no encuentra fila no es un error para Supabase
  * y la action devolvía «ok» sobre un ticket que seguía existiendo.
  *
- * Lo de la lista de la compra va en su propio archivo, `list-server.check.ts`.
+ * Lo de la lista de la compra va en su propio archivo, `list-server.check.ts`, y
+ * lo de la invitación a un hogar, en `invite.check.ts`.
  *
  * Lo que NO cubre: el cliente falso entiende `.eq()`/`.is()`/`.gte()` sobre
  * listas y da una fila única por tabla para `maybeSingle()` (que puede
@@ -61,6 +62,7 @@ import {
   todayLocalISO,
 } from "@/lib/dates";
 import type { Database } from "@/lib/supabase/types";
+import { checkInvite } from "./invite.check";
 import { checkListServer } from "./list-server.check";
 
 let fallos = 0;
@@ -1140,6 +1142,12 @@ console.log("\nEl relevo de modelo de las recetas");
 // ---------------------------------------------------------------------------
 
 await checkListServer(check);
+
+// ---------------------------------------------------------------------------
+// 13. La invitación a un hogar
+// ---------------------------------------------------------------------------
+
+await checkInvite(check);
 
 console.log(
   fallos === 0

@@ -13,6 +13,7 @@ import {
 } from "serwist";
 import { defaultCache } from "@serwist/next/worker";
 
+import { isInvitePage } from "@/features/household/invite-link";
 import {
   isListPage,
   SAVE_LIST_PAGES,
@@ -96,10 +97,12 @@ class PageStrategy extends Strategy {
     const { pathname } = new URL(request.url);
     const list = isListPage(pathname);
     // Las de la lista no se guardan al pasar por aquí, sino en `saveListPages`,
-    // que comprueba antes que sirvan.
-    const network = list
-      ? handler.fetch(request)
-      : handler.fetchAndCachePut(request);
+    // que comprueba antes que sirvan. Y una invitación, nunca: cambia en cuanto
+    // creas la cuenta, y con poca cobertura la copia te mandaría crearla otra vez.
+    const network =
+      list || isInvitePage(pathname)
+        ? handler.fetch(request)
+        : handler.fetchAndCachePut(request);
     const short = list || pathname === "/";
     return (
       (await inTime(network, short ? SHORT_PATIENCE_MS : PATIENCE_MS)) ??

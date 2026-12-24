@@ -17,8 +17,14 @@ import type { Database } from "./types";
  *
  * No usarlo en Server Actions ni en Server Components: ahí hay JWT de Clerk y el
  * cliente normal (`createServerSupabaseClient`) es la opción correcta y segura.
- * Única excepción, deliberada: `refundAiUsage` (`lib/ai/rate-limit.ts`), porque
- * devolver cuota de IA no puede estar al alcance de ninguna sesión.
+ * Dos excepciones, deliberadas:
+ *
+ *  - `refundAiUsage` (`lib/ai/rate-limit.ts`), porque devolver cuota de IA no
+ *    puede estar al alcance de ninguna sesión.
+ *  - `getInvitePreview` (`features/household/invite-preview.ts`), porque quien
+ *    abre una invitación puede no tener cuenta. Es la única consulta que filtra
+ *    por algo que viene en la petición, el código, y por eso devuelve dos nombres
+ *    y nada más.
  */
 export function createAdminClient(): SupabaseClient<Database> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

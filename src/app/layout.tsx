@@ -35,6 +35,15 @@ export const metadata: Metadata = {
   description:
     "Controla tu despensa, compra solo lo que falta y ahorra: inventario, lista de la compra, escaneo de tickets, precios y menús semanales.",
   applicationName: "Fill Good",
+  // La vista previa al compartir un enlace: el título y la descripción son los de
+  // cada página, y la imagen, `opengraph-image.png`, la misma para todas. Esa
+  // imagen necesita la dirección entera, y el dominio lo pone Vercel.
+  metadataBase: new URL(
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : "http://localhost:3000",
+  ),
+  openGraph: { siteName: "Fill Good", locale: "es_ES", type: "website" },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",

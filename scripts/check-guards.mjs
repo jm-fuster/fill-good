@@ -15,7 +15,8 @@
  *     el cliente falso en vez de quedar también sustituidas.
  *   - `next/cache` y `next/headers` → `revalidatePath` no tiene a quién avisar y
  *     no hay cookies de petición; sin hogar en la cookie, `getCurrentHousehold`
- *     coge el más antiguo, que es el único que hay.
+ *     coge el más antiguo, que es el único que hay. Las que ESCRIBE una acción se
+ *     apuntan en un global, para poder mirarlas.
  *
  * Los sustitutos van como módulos virtuales y no como ficheros en `scripts/`
  * para que se lean aquí, junto al porqué de cada uno.
@@ -43,7 +44,7 @@ const SUSTITUTOS = {
   "server-only": "export {};",
   "next/cache": "export function revalidatePath() {}\nexport function revalidateTag() {}",
   "next/headers":
-    "export async function cookies() {\n  return { get: () => undefined };\n}",
+    "export async function cookies() {\n  return { get: () => undefined, set: (k, v) => globalThis.__checkCookies?.set(k, v) };\n}",
   /*
     `after()` aplaza trabajo a después de la respuesta (lo usa la confirmación de
     tickets para rematerializar señales sin hacer esperar al usuario). Aquí se
@@ -55,7 +56,9 @@ const SUSTITUTOS = {
   "next/server": "export function after(fn) {\n  return fn();\n}",
   "@clerk/nextjs/server": `
     export async function auth() {
-      return { userId: globalThis.__checkUserId ?? "u1" };
+      // Sin decir nada, «u1»; null es «sin sesión».
+      const quien = globalThis.__checkUserId;
+      return { userId: quien === undefined ? "u1" : quien };
     }
     export async function currentUser() {
       // Versión alta a propósito: \`getAiConsent\` pide >= AI_CONSENT_VERSION, y

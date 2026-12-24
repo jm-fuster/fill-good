@@ -2,6 +2,8 @@ import { type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
+import { BrandLockup } from "./brand-lockup";
+
 /**
  * Marco de las páginas de autenticación (`/sign-in`, `/sign-up`). Da presencia
  * de marca (logo + wordmark) sobre el widget de Clerk y un enlace "Volver" a la
@@ -21,20 +23,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
       </div>
 
       <div className="flex flex-1 flex-col items-center justify-center gap-8 py-8">
-        <div className="flex items-center gap-2">
-          {/* eslint-disable-next-line @next/next/no-img-element -- marca estática SVG local */}
-          <img
-            src="/brand/fillgood-logo.svg"
-            alt=""
-            width={36}
-            height={36}
-            className="size-9 shrink-0 rounded-md"
-            aria-hidden
-          />
-          <span className="font-heading text-xl font-semibold tracking-tight">
-            Fill Good
-          </span>
-        </div>
+        <BrandLockup />
         {children}
       </div>
     </div>

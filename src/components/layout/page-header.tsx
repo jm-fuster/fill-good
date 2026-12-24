@@ -35,7 +35,9 @@ export function PageHeader({
       <div className="flex items-start justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3">
           {avatar}
-          <div className="min-w-0">
+          {/* `break-words`: un nombre largo sin espacios (el del hogar, el de una
+              receta) ensancharía la página, y el móvil la aleja para que quepa. */}
+          <div className="min-w-0 break-words">
             <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
               {title}
             </h1>
