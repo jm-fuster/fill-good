@@ -431,12 +431,13 @@ export async function addListItemsAction(
       const product = byId.get(entry.productId);
       // Id desconocido (o de otro hogar): se ignora en silencio, el resto entra.
       if (!product) continue;
+      const unit = entry.unit ?? product.default_unit;
       items.push({
         productId: product.id,
         name: product.name,
         normalized: normalizeName(product.name),
-        quantity: entry.quantity ?? defaultListQuantity(product.default_unit),
-        unit: product.default_unit,
+        quantity: entry.quantity ?? defaultListQuantity(unit),
+        unit,
         ifMissing: entry.ifMissing,
       });
       continue;

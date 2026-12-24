@@ -56,6 +56,7 @@ import {
 import { PLACEHOLDER_DISH_TEXT } from "@/features/menus/rules";
 import { deleteReceiptAction, scanReceiptAction } from "@/features/receipts/actions";
 import { generateRecipeDetailsAction } from "@/features/recipes/actions";
+import { addListItemsAction } from "@/features/shopping-list/actions";
 import {
   runAddAction,
   type AddInput,
@@ -1279,6 +1280,40 @@ console.log("\nEl campo de /lista y addListItemAction");
       { r, suma, pintada, escritura },
     );
   }
+
+  /*
+    El selector del «+» manda lo marcado en una tanda y por id. Si lo escrito
+    llevaba unidad tiene que llegar con ella: solo con la cantidad, «300 g de
+    arroz» serían 300 unidades.
+  */
+  const ARROZ_ID = "33333333-3333-4333-8333-333333333333";
+  const HUEVOS_ID = "44444444-4444-4444-8444-444444444444";
+  const cliente = usar({
+    shopping_lists: { single: { id: "l1", name: "Lista" } },
+    products: {
+      list: [
+        { id: ARROZ_ID, name: "Arroz", default_unit: "ud" },
+        { id: HUEVOS_ID, name: "Huevos", default_unit: "ud" },
+      ],
+    },
+    shopping_list_items: { single: { position: 4 }, list: [] },
+  });
+  const r = await addListItemsAction([
+    { kind: "product", productId: ARROZ_ID, quantity: 300, unit: "g" },
+    { kind: "product", productId: HUEVOS_ID, quantity: null, unit: null },
+  ]);
+  const filas = escriturasEn(cliente, "shopping_list_items")[0]
+    ?.datos as unknown as Record<string, unknown>[] | undefined;
+  check(
+    "en el «+», lo escrito entra con su unidad y lo demás con la del producto",
+    r.ok === true &&
+      filas?.length === 2 &&
+      filas[0]!.quantity === 300 &&
+      filas[0]!.unit === "g" &&
+      filas[1]!.quantity === 1 &&
+      filas[1]!.unit === "ud",
+    { r, filas },
+  );
 }
 
 console.log(

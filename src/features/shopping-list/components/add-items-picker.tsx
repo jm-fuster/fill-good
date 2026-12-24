@@ -12,19 +12,16 @@ import { ProductIcon } from "@/components/product-icon";
 import { actionErrorMessage } from "@/lib/action-error";
 import { cn } from "@/lib/utils";
 import { normalizeName } from "@/lib/normalize";
+import type { ParsedItem } from "@/lib/parse-quantity";
 import {
   effectivePackSize,
   formatPurchaseQuantity,
 } from "@/lib/units";
-import type { UnitType } from "@/lib/supabase/types";
 import type { CatalogProduct, Suggestion } from "../queries";
 import type { AddListItemsInput } from "../schemas";
 import { addListItemsAction, type BulkAddState } from "../actions";
 import { findInCatalog, readListEntry } from "../quick-add";
 import { suggestionReasonShort } from "../suggestion-reason";
-
-/** Producto nuevo escrito en el buscador, pendiente de crearse al confirmar. */
-type NewItem = { name: string; quantity: number | null; unit: UnitType | null };
 
 /** Un bloque de fichas: un pasillo del catálogo, o las sugerencias arriba. */
 type PickerGroup = {
@@ -75,8 +72,11 @@ export function AddItemsPicker({
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [newItems, setNewItems] = useState<NewItem[]>([]);
+  // Lo marcado, por id de producto, con la cantidad si se escribió: «2 yogures»
+  // marca Yogures, y perder el 2 por el camino no lo delata nada en pantalla.
+  const [selected, setSelected] = useState<Map<string, ParsedItem>>(new Map());
+  // Productos nuevos escritos en el buscador, que se crean al confirmar.
+  const [newItems, setNewItems] = useState<ParsedItem[]>([]);
   const [pending, setPending] = useState(false);
 
   const onList = useMemo(() => new Set(onListProductIds), [onListProductIds]);
@@ -90,7 +90,7 @@ export function AddItemsPicker({
     return map;
   }, [suggestions]);
 
-  // L8: «2 leche» filtra por «leche» y, si hay que crearlo, se crea con cantidad 2.
+  // L8: «2 leche» filtra por «leche», y se marca o se crea con cantidad 2.
   const parsed = useMemo(() => readListEntry(query, catalog), [query, catalog]);
   const filter = normalizeName(parsed.name);
   const searching = filter.length > 0;
@@ -176,11 +176,11 @@ export function AddItemsPicker({
       ? formatPurchaseQuantity(parsed.quantity, parsed.unit, null)
       : null;
 
-  function toggleProduct(id: string) {
+  function toggleProduct(product: CatalogProduct) {
+    const typed = readListEntry(query, catalog, product);
     setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      const next = new Map(prev);
+      if (!next.delete(product.id)) next.set(product.id, typed);
       return next;
     });
   }
@@ -191,26 +191,26 @@ export function AddItemsPicker({
   }
 
   function createFromQuery() {
-    const name = parsed.name.trim();
-    if (name.length === 0) return;
-    setNewItems((prev) => [
-      ...prev,
-      { name, quantity: parsed.quantity, unit: parsed.unit },
-    ]);
+    setNewItems((prev) => [...prev, parsed]);
     setQuery("");
     refocus();
   }
 
   /**
    * Enter en el buscador: si lo que has escrito ya existe, lo marca; si no, lo
-   * prepara para crearse. Nunca desmarca —repetir Enter sobre lo mismo no puede
-   * deshacer lo que acabas de pedir— y nunca guarda: eso lo hace «Añadir».
+   * prepara para crearse. Nunca desmarca ni borra la cantidad —repetir Enter
+   * sobre lo mismo no puede deshacer lo que acabas de pedir— y nunca guarda: eso
+   * lo hace «Añadir».
    */
   function handleSearchSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!searching) return;
     if (existing) {
-      setSelected((prev) => new Set(prev).add(existing.id));
+      setSelected((prev) => {
+        const before = prev.get(existing.id);
+        const keep = before && parsed.quantity === null;
+        return new Map(prev).set(existing.id, keep ? before : parsed);
+      });
       setQuery("");
       refocus();
       return;
@@ -229,10 +229,11 @@ export function AddItemsPicker({
         quantity: item.quantity,
         unit: item.unit,
       })),
-      ...[...selected].map((id) => ({
+      ...[...selected].map(([id, typed]) => ({
         kind: "product" as const,
         productId: id,
-        quantity: suggested.get(id)?.suggestedQuantity ?? null,
+        quantity: typed.quantity ?? suggested.get(id)?.suggestedQuantity ?? null,
+        unit: typed.unit,
       })),
     ];
 
@@ -373,9 +374,10 @@ export function AddItemsPicker({
                   key={product.id}
                   product={product}
                   selected={selected.has(product.id)}
+                  typed={selected.get(product.id)}
                   onList={onList.has(product.id)}
                   suggestion={suggested.get(product.id)}
-                  onToggle={() => toggleProduct(product.id)}
+                  onToggle={() => toggleProduct(product)}
                 />
               ))}
             </div>
@@ -426,12 +428,15 @@ export function AddItemsPicker({
 function ProductChip({
   product,
   selected,
+  typed,
   onList,
   suggestion,
   onToggle,
 }: {
   product: CatalogProduct;
   selected: boolean;
+  /** Lo que se escribió al marcarla, por si llevaba cantidad. */
+  typed?: ParsedItem;
   /** Ya está en la lista: marcarlo suma cantidad, no duplica (L3). */
   onList: boolean;
   /** Sugerencia asociada, si el producto viene del bloque de arriba. */
@@ -439,19 +444,26 @@ function ProductChip({
   onToggle: () => void;
 }) {
   const pack = effectivePackSize(product.defaultUnit, product.packSize);
-  // Qué se añade al marcarla: la cantidad sugerida cuando es más de una compra
-  // («2 packs»), o el tamaño del envase, que es lo que multiplica lo que llevas.
+  // Qué se añade al marcarla: lo que se haya escrito, la cantidad sugerida
+  // cuando es más de una compra («2 packs»), o el tamaño del envase, que es lo
+  // que multiplica lo que llevas.
   const suggestedQuantity = suggestion?.suggestedQuantity ?? null;
   const suffix =
-    suggestedQuantity !== null && suggestedQuantity > 1
+    typed && typed.quantity !== null
       ? formatPurchaseQuantity(
-          suggestedQuantity,
-          suggestion?.unit ?? product.defaultUnit,
-          suggestion?.packSize ?? null,
+          typed.quantity,
+          typed.unit ?? product.defaultUnit,
+          product.packSize,
         )
-      : pack
-        ? `pack ${pack}`
-        : null;
+      : suggestedQuantity !== null && suggestedQuantity > 1
+        ? formatPurchaseQuantity(
+            suggestedQuantity,
+            suggestion?.unit ?? product.defaultUnit,
+            suggestion?.packSize ?? null,
+          )
+        : pack
+          ? `pack ${pack}`
+          : null;
 
   // Lo que oirá un lector de pantalla: el rótulo visible se queda en el nombre,
   // así que el motivo y el «ya está en la lista» tienen que viajar aquí.
