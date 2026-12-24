@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default function PrivacidadPage() {
   return (
-    <LegalPage title="Política de privacidad" updated="28 de septiembre de 2026">
+    <LegalPage title="Política de privacidad" updated="24 de diciembre de 2026">
       <p>
         Esta política explica qué datos personales tratamos cuando usas{" "}
         <strong>Fill Good</strong>, con qué finalidad, con qué base legal y qué
@@ -385,14 +385,22 @@ export default function PrivacidadPage() {
           plegadas), para recordar por dónde vas (cómo agrupas la lista de la
           compra y la tienda en la que compras, o el paso de la receta que estás
           cocinando) y para que la app funcione sin conexión (caché de la PWA).
+          Para esto último se guarda una copia de la lista de la compra, que se
+          puede abrir sin cobertura hasta dos semanas después de la última vez que
+          usaste la app, y lo que marques o apuntes así, hasta que nos llega.
+        </p>
+        <p>
           Al cerrar sesión desde la app borramos esa caché y lo que guardaba de
           tu hogar; se quedan algunas preferencias del dispositivo, como el
           tema, y el registro técnico de la caché (qué direcciones se guardaron,
-          sin su contenido). No hay
-          cookies de
-          publicidad, de analítica ni de seguimiento: la medición de uso de la
-          sección 2 no guarda nada en tu dispositivo, se anota en nuestro
-          servidor cuando usas la app.
+          sin su contenido). Si la sesión caduca sola, lo que hiciste en la lista
+          y no nos había llegado se queda en el dispositivo y se envía cuando
+          vuelves a entrar.
+        </p>
+        <p>
+          No hay cookies de publicidad, de analítica ni de seguimiento: la
+          medición de uso de la sección 2 no guarda nada en tu dispositivo, se
+          anota en nuestro servidor cuando usas la app.
         </p>
       </LegalSection>
 

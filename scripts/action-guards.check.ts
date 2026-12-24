@@ -25,9 +25,7 @@
  * CONTARLO, porque un borrado que no encuentra fila no es un error para Supabase
  * y la action devolvía «ok» sobre un ticket que seguía existiendo.
  *
- * El campo de `/lista` está aquí por lo mismo visto desde el otro lado: pinta la
- * fila antes de que conteste el servidor, así que la decisión vive en dos sitios.
- * Se comparan las dos, y no cada una con su número esperado.
+ * Lo de la lista de la compra va en su propio archivo, `list-server.check.ts`.
  *
  * Lo que NO cubre: el cliente falso entiende `.eq()`/`.is()`/`.gte()` sobre
  * listas y da una fila única por tabla para `maybeSingle()` (que puede
@@ -56,26 +54,14 @@ import {
 import { PLACEHOLDER_DISH_TEXT } from "@/features/menus/rules";
 import { deleteReceiptAction, scanReceiptAction } from "@/features/receipts/actions";
 import { generateRecipeDetailsAction } from "@/features/recipes/actions";
-import { addListItemsAction } from "@/features/shopping-list/actions";
-import {
-  runAddAction,
-  type AddInput,
-} from "@/features/shopping-list/components/add-item";
-import type { CatalogProduct, ListItem } from "@/features/shopping-list/queries";
-import {
-  findInCatalog,
-  joinsExistingRow,
-  optimisticItem,
-  readListEntry,
-} from "@/features/shopping-list/quick-add";
 import {
   getWeekDays,
   getWeekStart,
   shiftWeek,
   todayLocalISO,
 } from "@/lib/dates";
-import { normalizeName } from "@/lib/normalize";
 import type { Database } from "@/lib/supabase/types";
+import { checkListServer } from "./list-server.check";
 
 let fallos = 0;
 function check(nombre: string, condicion: boolean, extra?: unknown) {
@@ -1150,171 +1136,10 @@ console.log("\nEl relevo de modelo de las recetas");
 }
 
 // ---------------------------------------------------------------------------
-// 12. El campo de /lista pinta lo mismo que guarda el servidor
+// 12. La lista de la compra (aparte: necesita una base con memoria)
 // ---------------------------------------------------------------------------
 
-/*
-  La fila sale en pantalla al pulsar Enter y `addListItemAction` la confirma medio
-  segundo después: la misma decisión (qué producto es, qué unidad y cantidad le
-  tocan, si es una fila nueva o se suma a una que ya está) está escrita dos veces.
-  Si una cambia y la otra no, no falla nada: la fila nace en «Otros» y salta, o
-  sale repetida y desaparece. Por eso se comparan entre ellas con la acción de
-  verdad, desde lo que se teclea hasta lo que se inserta.
-*/
-console.log("\nEl campo de /lista y addListItemAction");
-{
-  const producto = (
-    id: string,
-    name: string,
-    defaultUnit: CatalogProduct["defaultUnit"],
-    packSize: number | null = null,
-  ): CatalogProduct => ({
-    id,
-    name,
-    normalizedName: normalizeName(name),
-    defaultUnit,
-    defaultLocation: "pantry",
-    purchaseCount: 0,
-    packSize,
-    icon: null,
-    categoryName: "Despensa",
-    categoryIcon: null,
-    categorySort: 5,
-  });
-  const catalogo = [
-    producto("p-leche", "Leche", "ud"),
-    producto("p-tomates", "Tomates", "kg"),
-    producto("p-huevos", "Huevos", "ud", 12),
-    producto("p-arroz", "Arroz", "ud"),
-    producto("p-freson", "Fresón 500g", "ud"),
-  ];
-  /** Lo que ya hay en la lista: arroz en gramos, leche, y pan sin producto. */
-  const fila = (
-    id: string,
-    name: string,
-    quantity: number | null,
-    unit: ListItem["unit"],
-    productId: string | null,
-    isChecked = false,
-  ): ListItem => ({
-    id,
-    name,
-    quantity,
-    unit,
-    isChecked,
-    productId,
-    addedByMe: true,
-    position: 1,
-    createdAt: "2026-12-24T09:00:00Z",
-  });
-  const lista = [
-    fila("i-leche", "Leche", 2, "ud", "p-leche"),
-    fila("i-arroz", "Arroz", 300, "g", "p-arroz"),
-    fila("i-pan", "pan", 1, null, null),
-    fila("i-huevos", "Huevos", 1, "ud", "p-huevos", true),
-  ];
-
-  const casos: [escrito: string, esperado: "nueva" | "suma"][] = [
-    ["2 yogures griegos", "nueva"], // no está en el catálogo
-    ["tomate", "nueva"], // en singular, y al peso: sin cantidad
-    ["1 kg de tomates", "nueva"],
-    ["Fresón 500g", "nueva"], // la cifra es del nombre
-    ["huevos", "nueva"], // está, pero ya en el carro
-    ["leche", "suma"],
-    ["3 leches", "suma"],
-    ["arroz", "nueva"], // 1 ud no se suma a 300 g
-    ["200 g de arroz", "suma"],
-    ["2 pan", "suma"], // sin unidad ninguno de los dos
-    ["1 kg pan", "suma"], // uno de los dos no tiene unidad
-  ];
-
-  for (const [escrito, esperado] of casos) {
-    const cliente = usar({
-      shopping_lists: { single: { id: "l1", name: "Lista" } },
-      products: {
-        single: ({ normalized_name }: Record<string, unknown>) => {
-          const p = catalogo.find((c) => c.normalizedName === normalized_name);
-          return p ? { id: p.id, name: p.name, default_unit: p.defaultUnit } : null;
-        },
-      },
-      inventory_items: { list: [] },
-      shopping_list_items: {
-        single: { id: "i-nueva", position: 4 },
-        list: lista.map((i) => ({
-          id: i.id,
-          name: i.name,
-          quantity: i.quantity,
-          unit: i.unit,
-          product_id: i.productId,
-          is_checked: i.isChecked,
-          product: i.productId ? { name: i.name } : null,
-        })),
-      },
-    });
-
-    const { name, quantity, unit } = readListEntry(escrito, catalogo);
-    const alta: AddInput = {
-      kind: "free",
-      name: findInCatalog(name, catalogo)?.name ?? name,
-      quantity,
-      unit,
-    };
-    const pintada = optimisticItem(alta, catalogo, { id: "t", position: 5, createdAt: "" });
-    const suma = joinsExistingRow(lista, pintada);
-
-    const r = await runAddAction(alta);
-    const [escritura] = escriturasEn(cliente, "shopping_list_items");
-    const datos = escritura?.datos ?? {};
-    check(
-      `«${escrito}»: ${esperado === "suma" ? "se suma a lo que hay" : "fila nueva, igual en los dos lados"}`,
-      r.ok === true &&
-        suma === (esperado === "suma") &&
-        suma === Boolean(r.merged) &&
-        (suma
-          ? escritura?.op === "update"
-          : escritura?.op === "insert" &&
-            datos.product_id === pintada.productId &&
-            datos.quantity === pintada.quantity &&
-            datos.unit === pintada.unit &&
-            datos.name === pintada.name),
-      { r, suma, pintada, escritura },
-    );
-  }
-
-  /*
-    El selector del «+» manda lo marcado en una tanda y por id. Si lo escrito
-    llevaba unidad tiene que llegar con ella: solo con la cantidad, «300 g de
-    arroz» serían 300 unidades.
-  */
-  const ARROZ_ID = "33333333-3333-4333-8333-333333333333";
-  const HUEVOS_ID = "44444444-4444-4444-8444-444444444444";
-  const cliente = usar({
-    shopping_lists: { single: { id: "l1", name: "Lista" } },
-    products: {
-      list: [
-        { id: ARROZ_ID, name: "Arroz", default_unit: "ud" },
-        { id: HUEVOS_ID, name: "Huevos", default_unit: "ud" },
-      ],
-    },
-    shopping_list_items: { single: { position: 4 }, list: [] },
-  });
-  const r = await addListItemsAction([
-    { kind: "product", productId: ARROZ_ID, quantity: 300, unit: "g" },
-    { kind: "product", productId: HUEVOS_ID, quantity: null, unit: null },
-  ]);
-  const filas = escriturasEn(cliente, "shopping_list_items")[0]
-    ?.datos as unknown as Record<string, unknown>[] | undefined;
-  check(
-    "en el «+», lo escrito entra con su unidad y lo demás con la del producto",
-    r.ok === true &&
-      filas?.length === 2 &&
-      filas[0]!.quantity === 300 &&
-      filas[0]!.unit === "g" &&
-      filas[1]!.quantity === 1 &&
-      filas[1]!.unit === "ud",
-    { r, filas },
-  );
-}
+await checkListServer(check);
 
 console.log(
   fallos === 0

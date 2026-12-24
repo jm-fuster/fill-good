@@ -24,28 +24,34 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  defaultListQuantity,
   effectivePackSize,
   formatPurchaseQuantity,
   formatQuantity,
   listTotalLabel,
+  roundQuantity,
   UNIT_OPTIONS,
 } from "@/lib/units";
 import { actionErrorMessage } from "@/lib/action-error";
 import type { UnitType } from "@/lib/supabase/types";
+import type { ListStore } from "../list-store";
+import { MAX_QUANTITY } from "../outbox";
 import type { ListItem } from "../queries";
 import { updateListItemAction } from "../actions";
 
 export function EditListItemDrawer({
+  list,
   item,
   open,
   onOpenChange,
   onRemove,
 }: {
+  list: ListStore<ListItem>;
   item: ListItem;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Quitar de la lista con ventana de "Deshacer" (L6). */
-  onRemove: (item: ListItem) => void;
+  onRemove: (id: string) => void;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -53,9 +59,7 @@ export function EditListItemDrawer({
     «Quitar de la lista» pide un segundo toque, como «Eliminar del inventario» en
     la ficha del producto (edit-item-drawer.tsx), que es su hermano: el mismo
     sheet de edición con el destructivo en el pie. Antes cerraba y quitaba al
-    primero, y el botón está entre «Guardar cambios» y «Cancelar». El «Deshacer»
-    de 5 s sigue después, pero solo sale si el servidor devolvió copia de la
-    fila, así que no bastaba como red.
+    primero, y el botón está entre «Guardar cambios» y «Cancelar».
   */
   const [confirmRemove, setConfirmRemove] = useState(false);
   const confirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -104,22 +108,56 @@ export function EditListItemDrawer({
       ? `Viene en pack de ${formatQuantity(pack, "ud")}.`
       : null;
 
+  function saved() {
+    toast.success("Cambios guardados");
+    onOpenChange(false);
+  }
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     setError(null);
+
+    const amount =
+      quantity.trim() === "" ? null : roundQuantity(Number(quantity));
+    if (amount !== null && !(amount > 0 && amount <= MAX_QUANTITY)) {
+      setError("Cantidad no válida.");
+      return;
+    }
+    // La cantidad y la unidad son de esta línea: se guardan como el resto de la
+    // lista, al instante y aunque no haya cobertura.
+    if (String(formData.get("name")).trim() === item.name) {
+      if (!list.items().some((i) => i.id === item.id)) {
+        setError("Ese artículo ya no está en la lista.");
+        return;
+      }
+      list.change(item.id, {
+        quantity: amount ?? defaultListQuantity(unit),
+        unit,
+      });
+      saved();
+      return;
+    }
+
+    // El nombre es el del producto en todo el hogar y puede chocar con otro, así
+    // que eso lo decide el servidor. Antes tiene que conocer la fila tal como se
+    // ve: puede haberse apuntado aquí hace un momento.
     setPending(true);
     try {
+      if (!(await list.flush())) {
+        setError(
+          "Sin conexión no se puede cambiar el nombre. La cantidad y la unidad, sí.",
+        );
+        return;
+      }
       const result = await updateListItemAction({}, formData);
       if (result.error) {
         setError(result.error);
         return;
       }
-      toast.success("Cambios guardados");
-      onOpenChange(false);
-      // Sin `router.refresh()`: la acción ya revalida `/lista` (así se refresca
-      // el catálogo si el nombre cambió) y la fila la actualiza el cambio suelto
-      // de Realtime. Refrescar además duplicaba el render de la página.
+      // Sin `router.refresh()`: la acción ya revalida `/lista` y devuelve la
+      // página con el nombre nuevo.
+      saved();
     } catch (err) {
       setError(actionErrorMessage("No se pudieron guardar los cambios.", err));
     } finally {
@@ -136,9 +174,9 @@ export function EditListItemDrawer({
     }
     if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
     setConfirmRemove(false);
-    // Cierra el drawer y delega en el borrado diferido con "Deshacer" (L6).
+    // Cierra el drawer y quita la línea, con su "Deshacer" (L6).
     onOpenChange(false);
-    onRemove(item);
+    onRemove(item.id);
   }
 
   return (

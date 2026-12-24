@@ -156,12 +156,19 @@ export async function getPriceOverview(): Promise<PriceOverviewRow[]> {
  * Último precio por unidad conocido de cada producto (total/cantidad de la
  * compra más reciente) con su unidad. Base del coste por receta (M7). Coincide
  * con el `lastUnitPrice` que muestra el overview de precios.
+ *
+ * @param household Hogar del que se piden; sin él, el activo.
  */
-export const getLatestUnitPrices = cache(async (): Promise<
+export async function getLatestUnitPrices(
+  household?: string,
+): Promise<Map<string, LatestUnitPrice>> {
+  const householdId = household ?? (await getActiveHouseholdId());
+  return householdId ? latestUnitPricesOf(householdId) : new Map();
+}
+
+const latestUnitPricesOf = cache(async (householdId: string): Promise<
   Map<string, LatestUnitPrice>
 > => {
-  const householdId = await getActiveHouseholdId();
-  if (!householdId) return new Map();
   const supabase = createServerSupabaseClient();
   const { data, error } = await fetchAllRows((from, to) =>
     supabase

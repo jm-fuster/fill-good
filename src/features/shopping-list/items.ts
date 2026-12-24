@@ -2,8 +2,8 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { normalizeName } from "@/lib/normalize";
 import type { Database, UnitType } from "@/lib/supabase/types";
+import { planMerge, type MergeRow } from "./merge";
 
 /**
  * Escrituras de bajo nivel sobre los artículos de la lista, compartidas por las
@@ -59,65 +59,42 @@ export type MergeResult = {
   unit: UnitType | null;
 };
 
-type CandidateRow = {
-  id: string;
-  name: string;
-  quantity: number | null;
-  unit: UnitType | null;
-  product_id: string | null;
-  product: { name: string } | null;
+/** Lo que se puede fusionar, con el rótulo de la fila en `name`. */
+type Candidate = MergeRow & {
+  /** Nombre vivo del producto vinculado: el que se le dice al usuario. */
+  productName: string | null;
 };
 
-/** Qué hacer con un alta que ya tiene un ítem equivalente en la lista. */
-type MergePlan =
-  /** El alta no trae cantidad: la fila se queda como está, solo se informa. */
-  | { kind: "keep"; row: CandidateRow }
-  /** Hay que sumar: la fila pasa a esta cantidad y unidad. */
-  | { kind: "sum"; row: CandidateRow; quantity: number; unit: UnitType | null };
-
-const SELECT_CANDIDATES = "id, name, quantity, unit, product_id, product:products(name)";
-
 /**
- * Las REGLAS de la fusión L3, sobre candidatos ya leídos y sin tocar la base.
- * Están aquí sueltas para que el alta de uno en uno y la de varios de golpe
- * decidan igual: si divergieran, «no duplicar» significaría una cosa al teclear
- * un producto y otra al marcarlo en el selector.
+ * Los artículos sin marcar de una lista, para aplicarles la regla de no duplicar
+ * (`planMerge`).
  */
-function planMerge(
-  rows: CandidateRow[],
-  match: { productId: string | null; normalized: string },
-  incoming: { quantity: number | null; unit: UnitType | null },
-): MergePlan | null {
-  // Casar por `product_id` es lo que sigue funcionando tras un renombrado: el
-  // rótulo de la fila puede haber quedado desfasado, así que la comparación de
-  // nombres solo salva al texto libre, que no tiene producto al que agarrarse.
-  const candidate = rows.find(
-    (r) =>
-      (match.productId !== null && r.product_id === match.productId) ||
-      normalizeName(r.name) === match.normalized,
-  );
-  if (!candidate) return null;
-
-  // Sin cantidad nueva: dejar la existente tal cual, solo informar de la fusión.
-  if (incoming.quantity == null) return { kind: "keep", row: candidate };
-
-  const existingQty =
-    candidate.quantity === null ? null : Number(candidate.quantity);
-  const existingUnit = candidate.unit;
-
-  // Unidades incompatibles (ambas definidas y distintas) → no fusionar.
-  const unitsCompatible =
-    existingUnit === incoming.unit ||
-    existingUnit === null ||
-    incoming.unit === null;
-  if (!unitsCompatible) return null;
-
-  return {
-    kind: "sum",
-    row: candidate,
-    quantity: (existingQty ?? 0) + incoming.quantity,
-    unit: existingUnit ?? incoming.unit,
-  };
+async function readCandidates(
+  supabase: Supabase,
+  target: ListTarget,
+): Promise<Candidate[]> {
+  const { data } = await supabase
+    .from("shopping_list_items")
+    .select("id, name, quantity, unit, product_id, product:products(name)")
+    .eq("household_id", target.householdId)
+    .eq("list_id", target.listId)
+    .eq("is_checked", false);
+  const rows = (data ?? []) as unknown as {
+    id: string;
+    name: string;
+    quantity: number | string | null;
+    unit: UnitType | null;
+    product_id: string | null;
+    product: { name: string } | null;
+  }[];
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    productId: r.product_id,
+    productName: r.product?.name ?? null,
+    quantity: r.quantity === null ? null : Number(r.quantity),
+    unit: r.unit,
+  }));
 }
 
 /**
@@ -134,26 +111,19 @@ export async function mergeIntoExisting(
   match: { productId: string | null; normalized: string },
   incoming: { quantity: number | null; unit: UnitType | null },
 ): Promise<MergeResult | null> {
-  const { data } = await supabase
-    .from("shopping_list_items")
-    .select(SELECT_CANDIDATES)
-    .eq("household_id", target.householdId)
-    .eq("list_id", target.listId)
-    .eq("is_checked", false);
-
   const plan = planMerge(
-    (data ?? []) as unknown as CandidateRow[],
+    await readCandidates(supabase, target),
     match,
     incoming,
   );
   if (!plan) return null;
 
-  const displayName = plan.row.product?.name ?? plan.row.name;
+  const displayName = plan.row.productName ?? plan.row.name;
   if (plan.kind === "keep") {
     return {
       itemId: plan.row.id,
       name: displayName,
-      quantity: plan.row.quantity === null ? null : Number(plan.row.quantity),
+      quantity: plan.row.quantity,
       unit: plan.row.unit,
     };
   }
@@ -209,13 +179,7 @@ export async function addManyToList(
   target: ListTarget & { userId: string | null },
   entries: BulkAddItem[],
 ): Promise<BulkAddResult | null> {
-  const { data } = await supabase
-    .from("shopping_list_items")
-    .select(SELECT_CANDIDATES)
-    .eq("household_id", target.householdId)
-    .eq("list_id", target.listId)
-    .eq("is_checked", false);
-  const rows = (data ?? []) as unknown as CandidateRow[];
+  const rows = await readCandidates(supabase, target);
 
   // Sumas pendientes por fila. Agrupadas por fila y no por alta porque dos altas
   // pueden caer en la misma (un producto y un texto libre que se llaman igual):

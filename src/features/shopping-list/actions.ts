@@ -17,14 +17,7 @@ import { getCurrentHousehold } from "@/features/household/queries";
 import { recordStockEvent } from "@/features/inventory/events";
 import { findUnclaimedRecentReceipt } from "./trips";
 import type { UnitType } from "@/lib/supabase/types";
-import {
-  getActiveList,
-  getActiveListBadge,
-  getListItems,
-  getShoppingModeItems,
-  type ListItem,
-  type ShoppingModeItem,
-} from "./queries";
+import { getActiveList, getActiveListBadge } from "./queries";
 import {
   addManyToList,
   mergeIntoExisting,
@@ -32,9 +25,7 @@ import {
   type BulkAddItem,
 } from "./items";
 import {
-  addListItemSchema,
   addListItemsSchema,
-  reorderListItemsSchema,
   restoreListItemSchema,
   updateListItemSchema,
   type AddListItemsInput,
@@ -44,46 +35,7 @@ export type ActionState = {
   error?: string;
   ok?: boolean;
   warning?: string;
-  /** Id de la fila recién insertada (para reconciliar el alta optimista). */
-  itemId?: string;
-  /** Presente cuando el alta se fusionó con un ítem existente (L3). */
-  merged?: { name: string; quantity: number | null; unit: UnitType | null };
 };
-
-// ── Relecturas para el cliente ("curas") ────────────────────────────────────
-// La lista se sincroniza con CAMBIOS SUELTOS de Realtime (ver `list-sync.ts`).
-// Lo que un cambio suelto no puede traer —la categoría y el precio de un alta
-// ajena, o lo que pasara mientras el móvil dormía— se pide con esto: UNA
-// consulta, en vez del `router.refresh()` que re-renderizaba la página entera
-// (sugerencias, catálogo, pasillos, tiendas… seis consultas) por cada toque de
-// cualquiera de los dos móviles.
-//
-// El `listId` llega del cliente y no se valida aparte: las lecturas van acotadas
-// al hogar activo, así que un id ajeno devuelve la lista vacía, no datos de otra
-// casa (ver la regla del hogar activo en AGENTS.md).
-
-export async function fetchListItemsAction(
-  listId: string,
-): Promise<{ items?: ListItem[]; error?: string }> {
-  try {
-    return { items: await getListItems(listId) };
-  } catch {
-    // La cura es best-effort: el cliente se queda con lo que tiene y lo
-    // reintenta en el siguiente latido. Devolver un error aquí solo sirve para
-    // que no se aplique una lista a medias.
-    return { error: "No se pudo leer la lista." };
-  }
-}
-
-export async function fetchShoppingModeItemsAction(
-  listId: string,
-): Promise<{ items?: ShoppingModeItem[]; error?: string }> {
-  try {
-    return { items: await getShoppingModeItems(listId) };
-  } catch {
-    return { error: "No se pudo leer la lista." };
-  }
-}
 
 /** Pendientes de la lista activa, para el badge de la navbar. */
 export async function fetchListBadgeAction(): Promise<{
@@ -97,114 +49,17 @@ export async function fetchListBadgeAction(): Promise<{
   }
 }
 
-export async function addListItemAction(
-  _prev: ActionState,
-  formData: FormData,
-): Promise<ActionState> {
-  const household = await getCurrentHousehold();
-  if (!household) return { error: "No perteneces a ningún hogar." };
-  const { userId } = await auth();
-
-  const parsed = addListItemSchema.safeParse({
-    name: formData.get("name"),
-    quantity: formData.get("quantity") || undefined,
-    unit: formData.get("unit") || undefined,
-  });
-  if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
-  }
-  const d = parsed.data;
-
-  const supabase = createServerSupabaseClient();
-  const list = await getActiveList();
-  if (!list) return { error: "No hay lista activa." };
-
-  // Enlazar con el catálogo si el nombre coincide (para checkout y avisos).
-  const normalized = normalizeName(d.name);
-  const { data: product } = await supabase
-    .from("products")
-    .select("id, name, default_unit")
-    .eq("household_id", household.id)
-    .eq("normalized_name", normalized)
-    .maybeSingle();
-
-  // Aviso si ya tienes existencias de ese producto. Un total POR UNIDAD: los
-  // lotes pueden estar en unidades distintas, y sumarlos a lo bruto decía
-  // «501 g» con 500 g en la despensa y 1 kg en la nevera. Con el nombre, porque
-  // apuntando varias cosas seguidas llega cuando ya se escribe la siguiente.
-  let warning: string | undefined;
-  if (product) {
-    const { data: inv } = await supabase
-      .from("inventory_items")
-      .select("quantity, unit")
-      .eq("household_id", household.id)
-      .eq("product_id", product.id)
-      .gt("quantity", 0);
-    const byUnit = new Map<UnitType, number>();
-    for (const r of inv ?? []) {
-      byUnit.set(r.unit, (byUnit.get(r.unit) ?? 0) + Number(r.quantity));
-    }
-    const parts = [...byUnit.entries()]
-      .filter(([, t]) => t > 0)
-      .map(([u, t]) => formatQuantity(t, u));
-    if (parts.length > 0) {
-      warning = `Ya tienes ${parts.join(" y ")} de ${product.name} en el inventario`;
-    }
-  }
-
-  const unit = d.unit ?? product?.default_unit ?? null;
-  const quantity = d.quantity ?? defaultListQuantity(unit);
-
-  // L3: si ya está en la lista (sin marcar), fusionar en vez de duplicar.
-  const merged = await mergeIntoExisting(
-    supabase,
-    { listId: list.id, householdId: household.id },
-    { productId: product?.id ?? null, normalized },
-    { quantity, unit },
-  );
-  if (merged) {
-    revalidatePath("/lista");
-    return {
-      ok: true,
-      warning,
-      itemId: merged.itemId,
-      merged: {
-        name: merged.name,
-        quantity: merged.quantity,
-        unit: merged.unit,
-      },
-    };
-  }
-
-  const position = await nextListPosition(supabase, {
-    listId: list.id,
-    householdId: household.id,
-  });
-
-  const { data: inserted, error } = await supabase
-    .from("shopping_list_items")
-    .insert({
-      list_id: list.id,
-      household_id: household.id,
-      product_id: product?.id ?? null,
-      name: d.name,
-      quantity,
-      unit,
-      added_by: userId,
-      position,
-    })
-    .select("id")
-    .single();
-  if (error) return { error: "No se pudo añadir a la lista." };
-
+/**
+ * Olvida las páginas que Next guarda en el móvil medio minuto. Revalidar es lo
+ * único que lo hace, y desde una ruta (`POST /api/lista`) no llega al navegador.
+ */
+export async function refreshVisitedPagesAction(): Promise<void> {
   revalidatePath("/lista");
-  return { ok: true, warning, itemId: inserted.id };
 }
 
+/** Apunta un producto desde el inventario, con la cantidad por defecto. */
 export async function addProductToListAction(
   productId: string,
-  quantity?: number | null,
-  unit?: UnitType | null,
 ): Promise<ActionState> {
   const household = await getCurrentHousehold();
   if (!household) return { error: "No perteneces a ningún hogar." };
@@ -224,55 +79,33 @@ export async function addProductToListAction(
     .maybeSingle();
   if (!product) return { error: "Producto no encontrado." };
 
-  const resolvedUnit = unit ?? product.default_unit;
-  const qty =
-    typeof quantity === "number" && Number.isFinite(quantity) && quantity > 0
-      ? quantity
-      : defaultListQuantity(resolvedUnit);
+  const unit = product.default_unit;
+  const quantity = defaultListQuantity(unit);
+  const target = { listId: list.id, householdId: household.id };
 
   // L3: fusionar con el ítem existente (sin marcar) si ya está en la lista.
   const merged = await mergeIntoExisting(
     supabase,
-    { listId: list.id, householdId: household.id },
+    target,
     { productId: product.id, normalized: normalizeName(product.name) },
-    { quantity: qty, unit: resolvedUnit },
+    { quantity, unit },
   );
-  if (merged) {
-    revalidatePath("/lista");
-    return {
-      ok: true,
-      itemId: merged.itemId,
-      merged: {
-        name: merged.name,
-        quantity: merged.quantity,
-        unit: merged.unit,
-      },
-    };
-  }
-
-  const position = await nextListPosition(supabase, {
-    listId: list.id,
-    householdId: household.id,
-  });
-
-  const { data: inserted, error } = await supabase
-    .from("shopping_list_items")
-    .insert({
+  if (!merged) {
+    const { error } = await supabase.from("shopping_list_items").insert({
       list_id: list.id,
       household_id: household.id,
       product_id: product.id,
       name: product.name,
-      quantity: qty,
-      unit: resolvedUnit,
+      quantity,
+      unit,
       added_by: userId,
-      position,
-    })
-    .select("id")
-    .single();
-  if (error) return { error: "No se pudo añadir a la lista." };
+      position: await nextListPosition(supabase, target),
+    });
+    if (error) return { error: "No se pudo añadir a la lista." };
+  }
 
   revalidatePath("/lista");
-  return { ok: true, itemId: inserted.id };
+  return { ok: true };
 }
 
 /**
@@ -358,14 +191,12 @@ export type BulkAddState = {
 };
 
 /**
- * L17 — Alta de varios artículos de golpe (el selector que abre el «+»). Un solo
- * viaje: las Server Actions se despachan de una en una desde el cliente, así que
- * marcar quince productos y llamar quince veces al alta suelta las pondría en
- * cola una detrás de otra.
+ * Alta de varios artículos de golpe, desde los menús, una receta o el repaso de
+ * despensa. Un solo viaje: las Server Actions se despachan de una en una desde el
+ * cliente, así que quince altas sueltas irían en cola una detrás de otra.
  *
- * A diferencia del alta suelta NO avisa de existencias en el inventario: quince
- * altas serían quince avisos, y el sitio donde eso se dice sin estorbar es la
- * propia ficha de cada producto.
+ * El campo y el selector de `/lista` NO pasan por aquí: deciden en el móvil
+ * (`planAdd`), con la misma regla.
  */
 export async function addListItemsAction(
   input: AddListItemsInput,
@@ -609,111 +440,6 @@ export async function updateListItemAction(
   return { ok: true };
 }
 
-/**
- * L9 — Ajuste ligero de solo la cantidad (stepper ±1). Optimista en cliente y
- * SIN `revalidatePath`: el cambio llega al resto de dispositivos como cambio
- * suelto de Realtime, que lo aplican en memoria. Es lo que hace que sumar
- * cantidad no cueste un render de la página por toque.
- */
-export async function setListItemQuantityAction(
-  itemId: string,
-  quantity: number | null,
-): Promise<ActionState> {
-  // `quantity` llega del cliente: null (sin cantidad) o un número finito >= 0.
-  if (quantity !== null && (!Number.isFinite(quantity) || quantity < 0)) {
-    return { error: "Cantidad no válida." };
-  }
-  const household = await getCurrentHousehold();
-  if (!household) return { error: "No perteneces a ningún hogar." };
-  const supabase = createServerSupabaseClient();
-  const { data, error } = await supabase
-    .from("shopping_list_items")
-    .update({ quantity })
-    .eq("id", itemId)
-    .eq("household_id", household.id)
-    .select("id");
-  if (error) return { error: "No se pudo actualizar." };
-  // Sin revalidatePath, lo que se ve es puro estado de cliente: si la fila ya no
-  // existe, nadie iba a corregir ese número hasta la siguiente cura.
-  if (!data || data.length === 0) {
-    return { error: "Ese artículo ya no está en la lista." };
-  }
-  return { ok: true };
-}
-
-/**
- * L14 — Reordenar la lista a mano: fija `position` = índice (0..n-1) según el
- * orden recibido de artículos pendientes. `getListItems` ordena por is_checked
- * y luego por position, así que basta con posicionar los pendientes. Optimista
- * en cliente (sin revalidatePath): Realtime reconcilia el resto de dispositivos.
- */
-export async function reorderListItemsAction(
-  orderedIds: string[],
-): Promise<ActionState> {
-  const household = await getCurrentHousehold();
-  if (!household) return { error: "No perteneces a ningún hogar." };
-  const parsedIds = reorderListItemsSchema.safeParse(orderedIds);
-  if (!parsedIds.success) return { error: "Datos no válidos." };
-  const supabase = createServerSupabaseClient();
-  const results = await Promise.all(
-    parsedIds.data.map((id, index) =>
-      supabase
-        .from("shopping_list_items")
-        .update({ position: index })
-        .eq("id", id)
-        .eq("household_id", household.id)
-        .select("id"),
-    ),
-  );
-  if (results.some((r) => r.error)) {
-    return { error: "No se pudo guardar el orden." };
-  }
-  /*
-    Aquí no se exige colocar TODAS las filas, al revés que en las acciones de
-    un solo artículo: reordenar diez y que una se haya borrado mientras
-    arrastrabas no invalida la posición de las otras nueve. Lo que no puede
-    pasar por bueno es que no se colocara ninguna, que es lo que ocurre cuando
-    la lista entera dejó de ser alcanzable — el caso de la pestaña que se quedó
-    con el hogar viejo.
-  */
-  const colocadas = results.reduce((n, r) => n + (r.data?.length ?? 0), 0);
-  if (parsedIds.data.length > 0 && colocadas === 0) {
-    return { error: "Esa lista ya no está disponible. Recarga la página." };
-  }
-  return { ok: true };
-}
-
-export async function toggleItemAction(
-  itemId: string,
-  isChecked: boolean,
-): Promise<ActionState> {
-  const { userId } = await auth();
-  const household = await getCurrentHousehold();
-  if (!household) return { error: "No perteneces a ningún hogar." };
-  const supabase = createServerSupabaseClient();
-  const { data, error } = await supabase
-    .from("shopping_list_items")
-    .update({
-      is_checked: isChecked,
-      checked_by: isChecked ? userId : null,
-      checked_at: isChecked ? new Date().toISOString() : null,
-    })
-    .eq("id", itemId)
-    .eq("household_id", household.id)
-    .select("id");
-  if (error) return { error: "No se pudo actualizar." };
-  // Marcar es el gesto más repetido de la compra y el más silencioso: sin
-  // revalidatePath y sin contar filas, una casilla marcada sobre un artículo
-  // que ya no existe se quedaba marcada hasta que la cura la deshiciera sola.
-  if (!data || data.length === 0) {
-    return { error: "Ese artículo ya no está en la lista." };
-  }
-  // Sin revalidatePath: optimista en cliente, y al resto de dispositivos llega
-  // como cambio suelto de Realtime (marcar es el gesto más repetido de la
-  // compra; recargar la ruta por cada uno era la mitad del problema).
-  return { ok: true };
-}
-
 /** Instantánea de una fila borrada, suficiente para restaurarla tal cual. */
 export type DeletedListItem = {
   id: string;
@@ -730,61 +456,6 @@ export type DeletedListItem = {
   position: number;
   created_at: string;
 };
-
-/**
- * Borra un ítem de la lista. El borrado se confirma en el servidor de inmediato
- * (así sobrevive a una recarga de la página; no depende de un temporizador en el
- * cliente). Devuelve una instantánea de la fila para poder deshacerlo con
- * `restoreListItemAction`, conservando id, posición y `added_by`.
- *
- * El `revalidatePath("/lista")` NO es para la pantalla que llama (esa ya se
- * actualizó sola, y el cliente descarta esta instantánea si va por detrás): es
- * para invalidar el caché de router del cliente —que sirve la página hasta 30 s,
- * ver `staleTimes`— y para que las sugerencias vuelvan a contar con este producto.
- * Sin él, volver a `/lista` desde otra pestaña enseñaría el artículo borrado.
- */
-export async function deleteListItemAction(
-  itemId: string,
-): Promise<ActionState & { deleted?: DeletedListItem }> {
-  const household = await getCurrentHousehold();
-  if (!household) return { error: "No perteneces a ningún hogar." };
-  const supabase = createServerSupabaseClient();
-  const { data: row } = await supabase
-    .from("shopping_list_items")
-    .select(
-      "id, list_id, household_id, product_id, name, quantity, unit, is_checked, checked_by, checked_at, added_by, position, created_at",
-    )
-    .eq("id", itemId)
-    .eq("household_id", household.id)
-    .maybeSingle();
-
-  /*
-    El borrado es la ÚNICA de estas acciones que no trata «cero filas» como un
-    error, y es deliberado: aquí lo que el usuario quería —que el artículo no
-    esté en la lista— ya se cumple, así que un borrado repetido es idempotente
-    y no hay nada que reprochar. Devolver error tendría además un efecto peor
-    que el problema: la vista restaura la fila cuando la acción falla, así que
-    borrar algo que el otro móvil acababa de quitar lo haría REAPARECER un
-    instante antes de que la cura lo volviera a tirar.
-
-    Lo que sí cambia según haya fila o no es el «Deshacer»: sin instantánea no
-    se ofrece, porque no habría nada que restaurar.
-  */
-  const { error } = await supabase
-    .from("shopping_list_items")
-    .delete()
-    .eq("id", itemId)
-    .eq("household_id", household.id);
-  if (error) return { error: "No se pudo eliminar." };
-
-  revalidatePath("/lista");
-  return {
-    ok: true,
-    deleted: row
-      ? { ...row, quantity: row.quantity === null ? null : Number(row.quantity) }
-      : undefined,
-  };
-}
 
 /**
  * Deshace un borrado re-insertando la fila exactamente como estaba (mismo id,
@@ -860,7 +531,12 @@ export async function restoreListItemAction(
  * lista. Los items de texto libre crean/actualizan su producto en el catálogo.
  */
 export async function checkoutAction(): Promise<
-  ActionState & { added?: number; inventoryItemIds?: string[] }
+  ActionState & {
+    added?: number;
+    inventoryItemIds?: string[];
+    /** Filas que han salido de la lista. */
+    doneIds?: string[];
+  }
 > {
   const household = await getCurrentHousehold();
   if (!household) return { error: "No perteneces a ningún hogar." };
@@ -1196,5 +872,5 @@ export async function checkoutAction(): Promise<
         ];
   const warning = [...unitConflicts, ...failureNote].join(" ") || undefined;
 
-  return { ok: true, added, inventoryItemIds, warning };
+  return { ok: true, added, inventoryItemIds, doneIds, warning };
 }

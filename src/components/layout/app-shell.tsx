@@ -17,6 +17,7 @@ import {
   getCurrentHousehold,
   getUserHouseholds,
 } from "@/features/household/queries";
+import { ListSyncAgent } from "@/features/shopping-list/components/list-sync-agent";
 import { getActiveListBadge } from "@/features/shopping-list/queries";
 
 /**
@@ -58,6 +59,9 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
               a propósito: cambiar de hogar lo remonta, y la visita queda
               anotada en la casa que se está viendo. */}
           <VisitPing />
+          {/* Deja la lista lista para abrirse sin cobertura y envía lo que se
+              apunte sin ella, esté uno donde esté. */}
+          {household ? <ListSyncAgent householdId={household.id} /> : null}
           {/* Deja listo en reposo el sprite de iconos de producto, para los
               iconos que se monten ya en el navegador (ver `ProductIcon`). */}
           <ProductIconSpriteWarmup />

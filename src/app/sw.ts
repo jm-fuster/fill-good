@@ -1,13 +1,26 @@
-import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
+import type {
+  PrecacheEntry,
+  SerwistGlobalConfig,
+  StrategyHandler,
+} from "serwist";
 import {
   CacheableResponsePlugin,
   ExpirationPlugin,
   NetworkFirst,
   Serwist,
   StaleWhileRevalidate,
+  Strategy,
 } from "serwist";
 import { defaultCache } from "@serwist/next/worker";
 
+import {
+  isListPage,
+  SAVE_LIST_PAGES,
+  savedListAsset,
+  savedListPage,
+  saveListPages,
+  type SaveListPagesMessage,
+} from "@/features/shopping-list/saved-pages";
 import { SHARE_CACHE, SHARE_KEY } from "@/lib/share-target";
 
 declare global {
@@ -21,6 +34,94 @@ declare const self: ServiceWorkerGlobalScope;
 /** Scripts de entrada de Clerk enlazados por versión mayor (ver abajo). */
 const CLERK_ENTRY_SCRIPT =
   /^\/npm\/@clerk\/(clerk-js|ui)@\d+\/dist\/(clerk|ui)\.browser\.js$/;
+
+// --- Cobertura mala ---------------------------------------------------------
+// Dentro de un súper lo normal no es quedarse sin red, sino que haya rayas y no
+// conteste nadie. Serwist espera a la red SIN LÍMITE salvo que se le diga otra
+// cosa, así que la app se quedaba en blanco teniendo la página guardada en el
+// móvil.
+
+/** Cuánto se espera a la red antes de enseñar la página guardada. */
+const PATIENCE_MS = 8_000;
+/**
+ * Menos con la lista, que se pone al día sola en cuanto hay red, y con la raíz,
+ * que solo redirige: ninguna de las dos engaña a nadie por ser de hace un rato.
+ */
+const SHORT_PATIENCE_MS = 4_000;
+/**
+ * Y casi nada si acaba de no contestar: abrir la app y entrar en la lista son
+ * cuatro peticiones seguidas, y esperar lo mismo en cada una suma veinte segundos.
+ */
+const SILENT_PATIENCE_MS = 1_000;
+const SILENT_FOR_MS = 20_000;
+
+let silentAt = 0;
+
+/** Lo que conteste la red, o null si falla o no contesta a tiempo. */
+async function inTime(
+  network: Promise<Response>,
+  patience: number,
+): Promise<Response | null> {
+  const silent = Date.now() - silentAt < SILENT_FOR_MS;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(
+      () => {
+        silentAt = Date.now();
+        resolve(null);
+      },
+      silent ? SILENT_PATIENCE_MS : patience,
+    );
+  });
+  const answer = network.then((response) => {
+    silentAt = 0;
+    return response;
+  });
+  try {
+    return await Promise.race([answer, timeout]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Una página entera: la de la red y, si no llega a tiempo, la guardada. Sin
+ * ninguna guardada se sigue esperando a la red, y si falla sale `/offline` (lo
+ * pone `fallbacks`, más abajo).
+ */
+class PageStrategy extends Strategy {
+  protected async _handle(request: Request, handler: StrategyHandler) {
+    const { pathname } = new URL(request.url);
+    const list = isListPage(pathname);
+    // Las de la lista no se guardan al pasar por aquí, sino en `saveListPages`,
+    // que comprueba antes que sirvan.
+    const network = list
+      ? handler.fetch(request)
+      : handler.fetchAndCachePut(request);
+    const short = list || pathname === "/";
+    return (
+      (await inTime(network, short ? SHORT_PATIENCE_MS : PATIENCE_MS)) ??
+      (await this.saved(request, handler, pathname)) ??
+      network
+    );
+  }
+
+  private async saved(
+    request: Request,
+    handler: StrategyHandler,
+    pathname: string,
+  ) {
+    if (isListPage(pathname)) return savedListPage(pathname);
+    // Abrir la app sin cobertura lleva a la lista: es lo que funciona entero así,
+    // y en el súper es lo que se busca. El inventario guardado dura un día.
+    if (pathname === "/" && (await savedListPage("/lista"))) {
+      return Response.redirect(new URL("/lista", self.location.origin).href);
+    }
+    return handler.cacheMatch(request);
+  }
+}
 
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
@@ -95,6 +196,52 @@ const serwist = new Serwist({
         ],
       }),
     },
+    // Las páginas de la app. Mismo sitio y misma caducidad que les da la
+    // `defaultCache` (la regla que llama `others`), que es donde las deja
+    // `PageCacheOnVisit`; lo que cambia es que aquí la espera tiene un límite. El
+    // 0 es una redirección, la de `/` a `/inventario`: sin guardarla, y mientras no
+    // haya una lista que abrir, la app instalada no arrancaría sin red.
+    {
+      matcher: ({ request, url, sameOrigin }) =>
+        sameOrigin &&
+        request.destination === "document" &&
+        !url.pathname.startsWith("/api/"),
+      handler: new PageStrategy({
+        cacheName: "others",
+        plugins: [
+          new CacheableResponsePlugin({ statuses: [0, 200] }),
+          new ExpirationPlugin({
+            maxEntries: 32,
+            maxAgeSeconds: 24 * 60 * 60,
+          }),
+        ],
+      }),
+    },
+    // Entrar en la lista desde dentro de la app. Next no pide la página, sino sus
+    // datos, y eso no se guarda; pero si le fallan, carga la página entera, que sí
+    // lo está. Así que se le hace fallar a tiempo en vez de dejarlo esperando.
+    {
+      matcher: ({ request, url, sameOrigin }) =>
+        sameOrigin &&
+        isListPage(url.pathname) &&
+        request.headers.get("RSC") === "1" &&
+        !request.headers.has("Next-Router-Prefetch"),
+      handler: async ({ request, url }) => {
+        const network = fetch(request);
+        const response = await inTime(network, SHORT_PATIENCE_MS);
+        if (response) return response;
+        const saved = await savedListPage(url.pathname);
+        return saved ? Response.error() : network;
+      },
+    },
+    // Los archivos de la versión en marcha los sirve el precache, así que aquí solo
+    // llegan los de otra: los de la lista guardada antes de actualizarse la app.
+    {
+      matcher: ({ url, sameOrigin }) =>
+        sameOrigin && /^\/_next\/static\/.+\.(js|css)$/.test(url.pathname),
+      handler: async ({ request, url }) =>
+        (await savedListAsset(url.pathname)) ?? fetch(request),
+    },
     ...defaultCache,
   ],
   fallbacks: {
@@ -161,6 +308,14 @@ self.addEventListener("fetch", (event) => {
 });
 
 serwist.addEventListeners();
+
+// --- La lista sin cobertura -------------------------------------------------
+// La app avisa de cuándo es buen momento para guardar sus páginas.
+self.addEventListener("message", (event) => {
+  const message = event.data as Partial<SaveListPagesMessage> | null;
+  if (message?.type !== SAVE_LIST_PAGES || !message.householdId) return;
+  event.waitUntil(saveListPages(message.householdId));
+});
 
 // --- Web Push (M10c) -------------------------------------------------------
 // Muestra la notificación recibida. El payload es el JSON que envía el servidor

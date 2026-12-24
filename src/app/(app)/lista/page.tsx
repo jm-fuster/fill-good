@@ -16,9 +16,11 @@ import {
   getActiveList,
   getListItems,
   getProductCatalog,
+  getStockLabels,
   getSuggestions,
   getTripPendingTicket,
 } from "@/features/shopping-list/queries";
+import { nowMs } from "@/lib/dates";
 
 export const metadata: Metadata = { title: "Lista de la compra" };
 
@@ -27,17 +29,18 @@ export default async function ListaPage() {
   // getActiveList (antes el catálogo esperaba a tener la lista: waterfall
   // innecesario). Los pasillos y las tiendas viajan aquí porque el orden de
   // pasillos —el que se guarda por supermercado— se edita desde el modo
-  // reordenar de esta pantalla; son unas pocas filas.
+  // reordenar de esta pantalla; son unas pocas filas. Los artículos, que sí
+  // dependen de ella, salen en cuanto se sabe cuál es.
   //
-  // Lo que sí depende de la lista tampoco espera a la tanda entera: los
-  // artículos salen en cuanto se sabe cuál es, y las sugerencias (la lectura
-  // más pesada, todo el historial de compras) arrancan ya y solo esperan a la
-  // lista para excluir lo que está apuntado (ver `getSuggestions`).
+  // La hora se toma ANTES de leer: el móvil la compara con la de lo último que
+  // ha guardado para saber cuál de las dos listas es más nueva.
+  const loadedAt = nowMs();
   const listPromise = getActiveList();
   const [
     list,
     items,
     suggestions,
+    stock,
     catalog,
     pendingTicket,
     categories,
@@ -46,7 +49,8 @@ export default async function ListaPage() {
   ] = await Promise.all([
     listPromise,
     listPromise.then((l) => (l ? getListItems(l.id) : [])),
-    getSuggestions(listPromise.then((l) => l?.id ?? null)),
+    getSuggestions(),
+    getStockLabels(),
     getProductCatalog(),
     getTripPendingTicket(),
     getStoreCategories(),
@@ -76,9 +80,12 @@ export default async function ListaPage() {
     <PageContainer>
       <PageHeader title="Lista de la compra" />
       <ShoppingListView
+        key={list.id}
         listId={list.id}
         initialItems={items}
+        loadedAt={loadedAt}
         suggestions={suggestions}
+        stock={stock}
         catalog={catalog}
         pendingTicket={pendingTicket}
         categories={categories}

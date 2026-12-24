@@ -8,8 +8,12 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import type { ParsedItem } from "@/lib/parse-quantity";
 import type { CatalogProduct } from "../queries";
-import { addedLabel, findInCatalog, readListEntry } from "../quick-add";
-import type { AddInput, AddOutcome } from "./add-item";
+import {
+  addedLabel,
+  findInCatalog,
+  readListEntry,
+  type AddInput,
+} from "../quick-add";
 import { ProductAutocomplete } from "./product-autocomplete";
 
 /** Cuánto se queda a la vista el «Añadido: …». */
@@ -27,8 +31,7 @@ const ADDED_VISIBLE_MS = 5_000;
  *
  * Reglas del campo (L2, L8): un único campo, sin casillas para la cantidad —se
  * escribe con el nombre, «2 yogures»—; se vacía al instante y no suelta el foco,
- * para encadenar sin que se cierre el teclado; y si algo falla, lo escrito
- * vuelve.
+ * para encadenar sin que se cierre el teclado.
  */
 export function QuickAddForm({
   catalog,
@@ -39,7 +42,8 @@ export function QuickAddForm({
   catalog: CatalogProduct[];
   /** Productos que ya están en la lista, para decirlo en el desplegable. */
   onListProductIds: Set<string>;
-  onAdd: (input: AddInput) => Promise<AddOutcome>;
+  /** Apunta el alta. `false` = se ha sumado a lo que ya había. */
+  onAdd: (input: AddInput) => boolean;
   className?: string;
 }) {
   const inputId = useId();
@@ -61,38 +65,29 @@ export function QuickAddForm({
     return () => clearTimeout(timer);
   }, [added]);
 
-  async function add({ name, quantity, unit }: ParsedItem) {
+  function add({ name, quantity, unit }: ParsedItem) {
     inputRef.current?.focus();
     if (name.length === 0) return;
 
-    const typed = text;
     const input: AddInput = {
       kind: "free",
       name: findInCatalog(name, catalog)?.name ?? name,
       quantity,
       unit,
     };
-    const key = (addCount.current += 1);
+    const isNew = onAdd(input);
     setText("");
-    setAdded({ key, ...addedLabel(input, catalog) });
-
-    const outcome = await onAdd(input);
-    if (outcome === "added") return;
-    // Falló o se sumó a lo que había: lo cuenta el aviso, y dejar aquí
-    // «Añadido» sería contradecirlo. Solo si sigue siendo el último.
-    setAdded((current) => (current?.key === key ? null : current));
-    // El texto vuelve para reintentar, salvo que ya se esté escribiendo otra
-    // cosa: pisarla sería peor que volver a teclear esta (el aviso dice cuál).
-    if (outcome === "failed") {
-      setText((current) => (current === "" ? typed : current));
-    }
+    // Si se ha sumado a lo que había ya lo cuenta un aviso, y decir aquí
+    // «Añadido» sería contradecirlo.
+    const key = (addCount.current += 1);
+    setAdded(isNew ? { key, ...addedLabel(input, catalog) } : null);
   }
 
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        void add(entry);
+        add(entry);
       }}
       className={cn("flex min-w-0 flex-col gap-1.5", className)}
     >
@@ -128,7 +123,7 @@ export function QuickAddForm({
           onValueChange={setText}
           // Elegir del desplegable es terminar de escribir el nombre: va por el
           // mismo camino que Enter, y así también avisa de lo que ya hay en casa.
-          onSelect={(product) => void add(readListEntry(text, catalog, product))}
+          onSelect={(product) => add(readListEntry(text, catalog, product))}
           onListProductIds={onListProductIds}
           required={false}
           placeholder="p. ej. 2 yogures"

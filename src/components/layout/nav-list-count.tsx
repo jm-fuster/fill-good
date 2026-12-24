@@ -11,7 +11,7 @@ import {
 } from "react";
 
 import { fetchListBadgeAction } from "@/features/shopping-list/actions";
-import { useCoalescedHeal } from "@/features/shopping-list/list-sync";
+import { useCoalescedHeal } from "@/features/shopping-list/use-coalesced-heal";
 import { useRealtimeList } from "@/features/shopping-list/use-realtime-list";
 
 /** Metadatos de la lista activa para el badge de la navbar. */
