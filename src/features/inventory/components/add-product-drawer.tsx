@@ -41,9 +41,12 @@ const NO_CATEGORY = "__none__";
 export function AddProductDrawer({
   categories,
   productNames,
+  fabBottomClass,
 }: {
   categories: Category[];
   productNames: string[];
+  /** Altura del FAB, si la pantalla lleva además una `ActionBar`. */
+  fabBottomClass?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -91,7 +94,7 @@ export function AddProductDrawer({
         Añadir producto
       </Button>
       {/* Móvil: botón flotante (FAB). */}
-      <Fab className="md:hidden">
+      <Fab className="md:hidden" bottomClass={fabBottomClass}>
         <Button
           size="icon"
           aria-label="Añadir producto"

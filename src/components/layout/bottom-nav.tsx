@@ -46,9 +46,11 @@ export function BottomNav() {
                 >
                   <NavLinkIcon icon={tab.icon} className="size-6" />
                 </Link>
+                {/* En una línea aunque no quepa en su columna (móviles de 320 px):
+                    en dos, el botón tapaba la primera. */}
                 <span
                   aria-hidden
-                  className="max-w-full self-end px-0.5 pb-1.5 text-center text-[11px] leading-tight font-medium text-muted-foreground"
+                  className="self-end pb-1.5 text-[11px] leading-tight font-medium whitespace-nowrap text-muted-foreground"
                 >
                   {tab.label}
                 </span>

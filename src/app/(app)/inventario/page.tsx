@@ -24,6 +24,7 @@ import {
   starterDishes,
 } from "@/features/recipes/cookable-server";
 import { CookableCard } from "@/features/recipes/components/cookable-card";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Inventario" };
 
@@ -47,6 +48,7 @@ export default async function InventarioPage({
   // El selector "¿Qué tienes ya en casa?" solo tiene sentido con el inventario
   // vacío; solo entonces consultamos el catálogo sembrado que aún no está en él.
   const starterGroups = entries.length === 0 ? await getStarterCatalog() : [];
+  const showStarter = starterGroups.length > 0;
 
   return (
     <PageContainer>
@@ -68,14 +70,20 @@ export default async function InventarioPage({
             <AddProductDrawer
               categories={categories}
               productNames={cooking.catalog.map((p) => p.name)}
+              fabBottomClass={showStarter ? "bottom-fab-in-bar" : undefined}
             />
           </div>
         }
       />
 
       {entries.length === 0 ? (
-        <div className="flex flex-col gap-6">
-          {starterGroups.length > 0 ? (
+        <div
+          className={cn(
+            "flex flex-col gap-6 md:pb-0",
+            showStarter ? "pb-action-bar" : "pb-fab",
+          )}
+        >
+          {showStarter ? (
             <StarterPicker
               groups={starterGroups}
               dishes={starterDishes(cooking)}

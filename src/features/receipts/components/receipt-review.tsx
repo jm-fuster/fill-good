@@ -7,6 +7,7 @@ import { Check, Link2, PackageCheck, ScanLine } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { ActionBar } from "@/components/layout/action-bar";
 import { EmptyState } from "@/components/layout/empty-state";
 import { DeleteReceiptButton } from "./delete-receipt-button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -719,7 +720,7 @@ export function ReceiptReview({
   }
 
   return (
-    <div className="flex flex-col gap-4 pb-4">
+    <div className="flex flex-col gap-4 pb-action-bar md:pb-4">
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Datos del ticket</CardTitle>
@@ -839,12 +840,9 @@ export function ReceiptReview({
         />
       </div>
 
-      <div className="fixed inset-x-0 bottom-16 z-40 mx-auto max-w-lg px-4 pb-safe md:sticky md:inset-x-auto md:bottom-0 md:mx-0 md:max-w-none md:border-t md:bg-background/95 md:px-0 md:pt-3 md:pb-3 md:backdrop-blur-sm">
-        {/* La sombra es de cuando flota sobre la nav (móvil); en escritorio la
-            barra es sticky con su propio borde y la sombra sobraba. */}
+      <ActionBar>
         <Button
           size="lg"
-          className="w-full shadow-lg md:shadow-none"
           disabled={includedCount === 0}
           loading={pending}
           onClick={confirm}
@@ -856,7 +854,7 @@ export function ReceiptReview({
               ? "Confirmar y añadir al inventario"
               : "Confirmar y guardar precios"}
         </Button>
-      </div>
+      </ActionBar>
 
       {celebration ? (
         <SavingsCelebration

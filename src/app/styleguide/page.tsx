@@ -511,6 +511,18 @@ export default function StyleguidePage() {
               el mismo modal.
             </p>
           </div>
+
+          <div className="rounded-xl border p-4">
+            <p className="mb-1 font-medium">
+              <code>ActionBar</code>
+            </p>
+            <p className="text-muted-foreground">
+              La acción que se queda fija abajo («Finalizar compra», «Listo»):
+              fondo propio y, en móvil, un hueco para el botón de escanear, que
+              asoma por encima de la nav. La pantalla le reserva el final con{" "}
+              <code>pb-action-bar</code>.
+            </p>
+          </div>
         </div>
       </Section>
 

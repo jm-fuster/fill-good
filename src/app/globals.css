@@ -298,11 +298,14 @@
 @utility pb-safe-3 {
   padding-bottom: calc(env(safe-area-inset-bottom) + --spacing(3));
 }
-/* Barra de acción con fondo propio sobre la bottom nav: el botón de escanear asoma
-   1,25rem por encima de la nav (`-top-5`) y sin este hueco se monta sobre la
-   etiqueta de la barra. Los dos son verdes: se leían como uno solo. */
+/* Lo que `ActionBar` deja libre debajo de su botón: el de escanear asoma 1,25rem
+   por encima de la bottom nav (`-top-5`), y medio rem de aire. */
 @utility pb-safe-scan {
   padding-bottom: calc(env(safe-area-inset-bottom) + --spacing(7));
+}
+/* Reserva al final de una pantalla con `ActionBar`: se suma a la del AppShell. */
+@utility pb-action-bar {
+  padding-bottom: calc(env(safe-area-inset-bottom) + --spacing(16));
 }
 /* Bottom sheet apoyado en el borde inferior: aparta el contenido de la barra de
    gestos. Se resta `--fg-kb-inset` (lo que sube el sheet cuando hay teclado, ver
@@ -318,10 +321,14 @@
 @utility bottom-fab {
   bottom: calc(env(safe-area-inset-bottom) + 4rem + --spacing(4));
 }
-/* ...y sube por encima de la barra de acción que aparece SOBRE la bottom nav
-   («Finalizar compra» en /lista: bottom-16 + botón lg = 7rem). */
+/* ...sube por encima de `ActionBar` cuando la hay («Finalizar compra» en /lista:
+   pt-3 + botón lg + pb-safe-scan = 5,5rem)... */
 @utility bottom-fab-over-bar {
-  bottom: calc(env(safe-area-inset-bottom) + 7rem + --spacing(4));
+  bottom: calc(env(safe-area-inset-bottom) + 4rem + 5.5rem + --spacing(4));
+}
+/* ...o se mete dentro, al lado del botón (los primeros productos de una casa). */
+@utility bottom-fab-in-bar {
+  bottom: calc(env(safe-area-inset-bottom) + 4rem + --spacing(7));
 }
 /* Reserva al final de una lista con FAB: se suma a la del AppShell para que el
    botón flotante nunca tape la última tarjeta (p. ej. sus controles de stock) */
@@ -331,7 +338,7 @@
 /* La misma reserva cuando el FAB ha subido por encima de una barra de acción
    (`bottom-fab-over-bar`): lo que tapaba la última fila era el «+» de su stepper. */
 @utility pb-fab-over-bar {
-  padding-bottom: calc(env(safe-area-inset-bottom) + --spacing(22));
+  padding-bottom: calc(env(safe-area-inset-bottom) + --spacing(32));
 }
 /* FAB de una pantalla SIN bottom nav (el modo compra, que es un overlay a
    pantalla completa): se apoya en el borde inferior... */

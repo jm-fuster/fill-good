@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { ActionBar } from "@/components/layout/action-bar";
 import { ProductIcon } from "@/components/product-icon";
 import { safeAction } from "@/lib/action-error";
 import { formatQuantity, LOCATION_LABELS } from "@/lib/units";
@@ -87,7 +88,7 @@ export function ExpiryReview({ entries: loaded }: { entries: ReviewEntry[] }) {
   );
 
   return (
-    <div className="flex flex-col gap-4 pb-32 md:pb-0">
+    <div className="flex flex-col gap-4 pb-action-bar md:pb-0">
       {first.length > 0 ? (
         list(first)
       ) : (
@@ -119,18 +120,12 @@ export function ExpiryReview({ entries: loaded }: { entries: ReviewEntry[] }) {
         </section>
       ) : null}
 
-      <div className="fixed inset-x-0 bottom-16 z-40 mx-auto flex max-w-lg border-t bg-background/95 px-4 pt-3 pb-safe-scan backdrop-blur-sm md:sticky md:inset-x-auto md:bottom-0 md:mx-0 md:max-w-none md:px-0 md:pb-3">
-        <Button
-          type="button"
-          size="lg"
-          className="flex-1"
-          onClick={done}
-          loading={pending}
-        >
+      <ActionBar>
+        <Button type="button" size="lg" onClick={done} loading={pending}>
           <Check aria-hidden />
           {pending ? "Guardando…" : "Listo"}
         </Button>
-      </div>
+      </ActionBar>
     </div>
   );
 }

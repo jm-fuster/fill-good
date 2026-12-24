@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { safeAction } from "@/lib/action-error";
 
 import { Button } from "@/components/ui/button";
+import { ActionBar } from "@/components/layout/action-bar";
 import { ProductIcon } from "@/components/product-icon";
 import { cn } from "@/lib/utils";
 import {
@@ -85,7 +86,7 @@ export function StarterPicker({
   }
 
   return (
-    <div className="flex flex-col gap-6 pb-24 md:pb-0">
+    <div className="flex flex-col gap-6">
       <div>
         <h2 className="text-base font-semibold">¿Qué tienes ya en casa?</h2>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -131,49 +132,40 @@ export function StarterPicker({
         </section>
       ))}
 
-      {/*
-        Barra de confirmación. Móvil: fija sobre la bottom nav, alineada con el
-        FAB de alta manual (el hueco size-14 de la derecha reserva su sitio para
-        que no se solapen). Escritorio (≥ md): en el flujo, sticky al fondo del
-        contenido a todo el ancho, como el resto de barras de acción; el FAB no
-        existe (es md:hidden), así que su hueco se oculta.
-      */}
-      <div className="fixed inset-x-0 bottom-fab z-40 mx-auto flex max-w-lg items-center gap-3 px-4 md:sticky md:inset-x-auto md:bottom-0 md:mx-0 md:max-w-none md:border-t md:bg-background/95 md:px-0 md:pt-3 md:pb-3 md:backdrop-blur-sm">
-        {/* El fondo es del hueco y no del botón: apagado es translúcido, y los
-            chips de detrás se leían a través de él. */}
-        <div className="flex flex-1 rounded-lg bg-background">
-          <Button
-            size="lg"
-            className="h-14 flex-1 shadow-lg md:h-12"
-            disabled={count === 0}
-            loading={pending}
-            onClick={confirm}
-          >
-            <span className="flex flex-col items-center leading-tight">
-              {pending
-                ? "Añadiendo…"
-                : count === 0
-                  ? "Añadir productos"
-                  : `Añadir ${count} producto${count === 1 ? "" : "s"}`}
-              {dishesLine ? (
-                /* La clave la vuelve a animar cuando cambia la cuenta. Se lee
-                   aparte, en la región de abajo. */
-                <span
-                  key={dishesLine}
-                  className="text-xs font-normal animate-in fade-in duration-200"
-                  aria-hidden
-                >
-                  {dishesLine}
-                </span>
-              ) : null}
-            </span>
-          </Button>
-        </div>
+      <ActionBar>
+        <Button
+          size="lg"
+          className="h-14 md:h-12"
+          disabled={count === 0}
+          loading={pending}
+          onClick={confirm}
+        >
+          <span className="flex flex-col items-center leading-tight">
+            {pending
+              ? "Añadiendo…"
+              : count === 0
+                ? "Añadir productos"
+                : `Añadir ${count} producto${count === 1 ? "" : "s"}`}
+            {dishesLine ? (
+              /* La clave la vuelve a animar cuando cambia la cuenta. Se lee
+                 aparte, en la región de abajo. */
+              <span
+                key={dishesLine}
+                className="text-xs font-normal animate-in fade-in duration-200"
+                aria-hidden
+              >
+                {dishesLine}
+              </span>
+            ) : null}
+          </span>
+        </Button>
         <p role="status" className="sr-only">
           {dishesLine}
         </p>
+        {/* El sitio del FAB de alta manual, que aquí va dentro de la barra
+            (`bottom-fab-in-bar`). En escritorio no hay FAB. */}
         <div className="size-14 shrink-0 md:hidden" aria-hidden />
-      </div>
+      </ActionBar>
     </div>
   );
 }
