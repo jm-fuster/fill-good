@@ -410,12 +410,24 @@ const WEAK_KEYWORDS = new Set([
   "zumo",
 ]);
 
-type Rule = { re: RegExp; slug: string; len: number; weak: boolean };
+type Rule = {
+  /**
+   * Lo que el nombre tiene que contener para que `re` pueda encajar: el comienzo
+   * de la clave. Mirarlo antes ahorra casi todas las expresiones, que son más de
+   * 600 por nombre y se probaban con cada producto que se pinta.
+   */
+  hint: string;
+  re: RegExp;
+  slug: string;
+  len: number;
+  weak: boolean;
+};
 
 const RULES: Rule[] = Object.entries(KEYWORD_TO_SLUG)
   .filter(([, slug]) => isKnownIcon(slug))
   .map(([kw, slug]): [string, string] => [forMatching(normalizeName(kw)), slug])
   .map(([kw, slug]) => ({
+    hint: kw.split(" ")[0].replace(/s$/, ""),
     re: keywordPattern(kw),
     slug,
     len: kw.length,
@@ -449,6 +461,7 @@ export function guessProductIcon(name: string | null | undefined): string | null
   let best: { slug: string; start: number; len: number; weak: boolean } | null =
     null;
   for (const r of RULES) {
+    if (!n.includes(r.hint)) continue;
     const m = r.re.exec(n);
     if (!m) continue;
     // El patrón empieza por `(^|[^a-z])`: el carácter previo no cuenta.
