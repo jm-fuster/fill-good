@@ -14,6 +14,8 @@ const UNIT_ALIASES: Record<string, UnitType> = {
   ud: "ud",
   uds: "ud",
   u: "ud",
+  unidad: "ud",
+  unidades: "ud",
   g: "g",
   gr: "g",
   grs: "g",
@@ -30,61 +32,84 @@ const UNIT_ALIASES: Record<string, UnitType> = {
   litros: "l",
 };
 
+/** Principios de nombre que se comen el número de delante: «7 up», «3 en uno». */
+const NUMBER_IN_NAME = /^(?:up|en)(?:\s|$)/i;
+
 /**
- * Nombres que NO deben partirse aunque tengan la forma "número + palabra"
- * (falsos positivos de marcas/productos). Comparados en minúsculas.
+ * Tope de una cantidad SIN unidad. Por encima, el número es parte del nombre
+ * («1906 reserva especial», «500 servilletas»): nadie apunta cien de algo de uno
+ * en uno. Con unidad no hay tope, que 500 g sí es una cantidad.
  */
-const FALSE_POSITIVES = new Set(["up"]);
+const MAX_COUNT = 99;
+
+/** El «de» que une cantidad y producto: «1 kg de tomates», «500 g d'arròs». */
+const LINKING_DE = /^(?:de(?:\s+|$)|d['’]\s*)/i;
 
 function toNumber(raw: string): number | null {
   const n = Number(raw.replace(",", "."));
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-/** Resuelve un token de unidad; devuelve undefined si no es una unidad válida. */
-function resolveUnit(token: string | undefined): UnitType | null | undefined {
-  if (token === undefined || token === "") return null; // sin unidad explícita
-  const canonical = UNIT_ALIASES[token.toLowerCase()];
-  return canonical ?? undefined; // undefined = letras que no son unidad
+/** La unidad que nombra una palabra (con o sin punto: «kg.»), si es alguna. */
+function unitOf(word: string): UnitType | undefined {
+  return UNIT_ALIASES[word.toLowerCase().replace(/\.$/, "")];
 }
 
-function clean(name: string): string {
-  return name.trim().replace(/\s+/g, " ");
+/** Junta las piezas, o null si lo que queda no se lee como cantidad + nombre. */
+function buildItem(
+  rawName: string,
+  rawNumber: string,
+  unit: UnitType | null,
+): ParsedItem | null {
+  const name = rawName.trim().replace(LINKING_DE, "");
+  const quantity = toNumber(rawNumber);
+  if (name.length === 0 || quantity === null) return null;
+  if (NUMBER_IN_NAME.test(name)) return null;
+  if (unit === null && quantity > MAX_COUNT) return null;
+  return { name, quantity, unit };
+}
+
+/** Número al inicio: "2 yogures griegos", "300g arroz", "1 kg de tomates". */
+function parseLeading(text: string): ParsedItem | null {
+  const match = /^(\d+(?:[.,]\d+)?)(\s*)(\S+)(?:\s(.+))?$/.exec(text);
+  if (!match) return null;
+  const [, number, gap, word, rest = ""] = match;
+  const unit = unitOf(word);
+  if (unit) return buildItem(rest, number, unit);
+  if (/^[x×]$/i.test(word)) return buildItem(rest, number, null);
+  // Pegado al número y sin ser unidad («7up», «2x250g»), es parte del nombre.
+  return gap ? buildItem(`${word} ${rest}`, number, null) : null;
+}
+
+/** Número al final: "aceite 1,5 l", "arroz 300 g", "leche 2", "pan x2". */
+function parseTrailing(text: string): ParsedItem | null {
+  const match =
+    /^(.+?)\s(?:[x×]\s?)?(\d+(?:[.,]\d+)?)\s?([a-z]+\.?)?$/i.exec(text);
+  if (!match) return null;
+  const [, name, number, word] = match;
+  if (!word) return buildItem(name, number, null);
+  const unit = unitOf(word);
+  // Letras que no son unidad: «papel 12 rollos», «vino 75cl».
+  return unit ? buildItem(name, number, unit) : null;
 }
 
 /**
  * L8 — Extrae cantidad y unidad de un texto libre de forma determinista (sin
  * IA). Reconoce el número al inicio o al final, con unidad opcional pegada o
- * separada: "2 leche", "300g arroz", "aceite 1,5 l". Coma decimal soportada.
- * Si no hay un patrón claro (o el nombre es un falso positivo como "7 up"),
- * devuelve todo el texto como nombre sin cantidad.
+ * separada, y quita el «de» que los une: "2 leche", "300g arroz", "1 kg de
+ * tomates", "aceite 1,5 l", "pan x2". Coma decimal soportada. Si no hay un
+ * patrón claro (o el número es del nombre, como en "7 up"), devuelve todo el
+ * texto como nombre sin cantidad.
+ *
+ * Lo que devuelve en `name` no es un rótulo: es con lo que se busca el producto
+ * en el catálogo. Hasta dic-2026 «1 kg de tomates» daba el nombre «de tomates» y
+ * «2 yogures griegos» no se partía, así que ninguno de los dos se enlazaba con el
+ * producto que ya tenías. Lo fija `check:lista`.
  */
 export function parseQuantityFromText(input: string): ParsedItem {
-  const text = clean(input);
-  const fallback: ParsedItem = { name: text, quantity: null, unit: null };
-  if (text.length === 0) return fallback;
-
-  // Número al inicio: "2 leche", "300g arroz", "1,5 l aceite".
-  const leading = /^(\d+(?:[.,]\d+)?)\s*([a-zA-Z]+)?\s+(.+)$/.exec(text);
-  if (leading) {
-    const qty = toNumber(leading[1]);
-    const unit = resolveUnit(leading[2]);
-    const name = clean(leading[3]);
-    if (qty !== null && unit !== undefined && !FALSE_POSITIVES.has(name.toLowerCase())) {
-      return { name, quantity: qty, unit };
-    }
-  }
-
-  // Número al final: "aceite 1,5 l", "arroz 300 g", "leche 2".
-  const trailing = /^(.+?)\s+(\d+(?:[.,]\d+)?)\s*([a-zA-Z]+)?$/.exec(text);
-  if (trailing) {
-    const name = clean(trailing[1]);
-    const qty = toNumber(trailing[2]);
-    const unit = resolveUnit(trailing[3]);
-    if (qty !== null && unit !== undefined && !FALSE_POSITIVES.has(name.toLowerCase())) {
-      return { name, quantity: qty, unit };
-    }
-  }
-
-  return fallback;
+  const text = input.trim().replace(/\s+/g, " ");
+  return (
+    parseLeading(text) ??
+    parseTrailing(text) ?? { name: text, quantity: null, unit: null }
+  );
 }

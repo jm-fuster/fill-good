@@ -12,7 +12,6 @@ import { ProductIcon } from "@/components/product-icon";
 import { actionErrorMessage } from "@/lib/action-error";
 import { cn } from "@/lib/utils";
 import { normalizeName } from "@/lib/normalize";
-import { parseQuantityFromText } from "@/lib/parse-quantity";
 import {
   effectivePackSize,
   formatPurchaseQuantity,
@@ -21,6 +20,7 @@ import type { UnitType } from "@/lib/supabase/types";
 import type { CatalogProduct, Suggestion } from "../queries";
 import type { AddListItemsInput } from "../schemas";
 import { addListItemsAction, type BulkAddState } from "../actions";
+import { findInCatalog, readListEntry } from "../quick-add";
 import { suggestionReasonShort } from "../suggestion-reason";
 
 /** Producto nuevo escrito en el buscador, pendiente de crearse al confirmar. */
@@ -45,11 +45,10 @@ const RESULTS_GROUP = "__resultados__";
  * L17 — Selector de altas de la lista: el inventario entero a mano, se marca
  * todo lo que haga falta y entra de una vez.
  *
- * Sustituye al formulario de una-en-una que había arriba en `/lista` (y al que
- * abría el FAB del modo compra). Lo que aquel hacía bien —teclear y listo— sigue
- * aquí en el buscador: al pulsar Enter, si el nombre existe en el catálogo lo
- * marca, y si no, lo deja preparado para crearse. Lo que no hacía —montar la
- * compra de la semana sin teclear quince veces— es lo que añade la rejilla.
+ * Es el alta de la compra grande: montar la semana sin teclear quince veces. Para
+ * apuntar una cosa suelta está el campo de `/lista` (`QuickAddForm`). También se
+ * puede teclear aquí, en el buscador: al pulsar Enter, si el nombre existe en el
+ * catálogo lo marca, y si no, lo deja preparado para crearse.
  *
  * Nada se escribe hasta «Añadir»: hasta entonces todo es selección, y por eso el
  * alta es una sola Server Action (`addListItemsAction`) y no una por ficha.
@@ -92,9 +91,15 @@ export function AddItemsPicker({
   }, [suggestions]);
 
   // L8: «2 leche» filtra por «leche» y, si hay que crearlo, se crea con cantidad 2.
-  const parsed = useMemo(() => parseQuantityFromText(query), [query]);
+  const parsed = useMemo(() => readListEntry(query, catalog), [query, catalog]);
   const filter = normalizeName(parsed.name);
   const searching = filter.length > 0;
+  // Lo escrito, si ya es un producto. También en el otro número: con «Limón» en
+  // el catálogo, «limones» no encontraba nada y ofrecía crear otro.
+  const existing = useMemo(
+    () => findInCatalog(parsed.name, catalog),
+    [parsed, catalog],
+  );
 
   const groups = useMemo<PickerGroup[]>(() => {
     if (searching) {
@@ -107,7 +112,9 @@ export function AddItemsPicker({
           title: "Resultados",
           icon: null,
           sort: 0,
-          products: catalog.filter((p) => p.normalizedName.includes(filter)),
+          products: catalog.filter(
+            (p) => p === existing || p.normalizedName.includes(filter),
+          ),
         },
       ];
     }
@@ -153,17 +160,13 @@ export function AddItemsPicker({
           ...aisles,
         ]
       : aisles;
-  }, [catalog, searching, filter, suggestions, suggested]);
+  }, [catalog, searching, filter, existing, suggestions, suggested]);
 
   // Nombre escrito que no existe en el catálogo: se puede crear desde aquí.
-  const exactMatch = useMemo(
-    () => catalog.find((p) => p.normalizedName === filter),
-    [catalog, filter],
-  );
   const alreadyQueued = newItems.some(
     (item) => normalizeName(item.name) === filter,
   );
-  const canCreate = searching && !exactMatch && !alreadyQueued;
+  const canCreate = searching && !existing && !alreadyQueued;
 
   // Qué cantidad se ha entendido del texto. Se dice porque el número escrito
   // desaparece del nombre al crearlo («2 yogures» → «yogures» × 2), y sin verlo
@@ -206,8 +209,8 @@ export function AddItemsPicker({
   function handleSearchSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!searching) return;
-    if (exactMatch) {
-      setSelected((prev) => new Set(prev).add(exactMatch.id));
+    if (existing) {
+      setSelected((prev) => new Set(prev).add(existing.id));
       setQuery("");
       refocus();
       return;

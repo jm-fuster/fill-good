@@ -3,7 +3,7 @@ import {
   suggestCandidates,
   type HouseholdMatchData,
 } from "@/lib/matching";
-import { normalizeName } from "@/lib/normalize";
+import { normalizeName, numberVariants } from "@/lib/normalize";
 import type { LocationType, UnitType } from "@/lib/supabase/types";
 import {
   convertQuantity,
@@ -40,26 +40,6 @@ export type ProductResolution =
   | { kind: "match"; productId: string }
   | { kind: "ambiguous"; productIds: string[] }
   | { kind: "none" };
-
-/**
- * Variantes de número del término dicho. Alexa transcribe lo que uno dice
- * («yogures»), pero el catálogo guarda el nombre con el que se dio de alta
- * («yogur natural»), así que hay que probar singular y plural. Reglas mínimas
- * del castellano, sin stemmer: quitar «es»/«s» y añadirlos.
- */
-export function numberVariants(normalized: string): string[] {
-  const variants = new Set<string>([normalized]);
-  if (normalized.endsWith("es")) variants.add(normalized.slice(0, -2));
-  if (normalized.endsWith("s")) variants.add(normalized.slice(0, -1));
-  if (!normalized.endsWith("s")) {
-    variants.add(`${normalized}s`);
-    // El plural en «es» es el de las palabras que acaban en consonante
-    // («limón» → «limones»); en vocal basta la «s», y añadirlo daría engendros
-    // como «lechees» que solo ensucian la comparación.
-    if (!/[aeiou]$/.test(normalized)) variants.add(`${normalized}es`);
-  }
-  return [...variants].filter((v) => v.length > 0);
-}
 
 /** ¿Aparece `term` como palabra completa dentro de `name`? */
 function containsWord(name: string, term: string): boolean {
