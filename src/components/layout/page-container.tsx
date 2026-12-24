@@ -35,14 +35,14 @@ export function PageContainer({
   children: React.ReactNode;
 }) {
   return (
-    // La entrada animada (fade + 4px de subida) suaviza tanto la aparición del
-    // skeleton como el reemplazo skeleton→contenido en cada navegación. Solo
-    // corre al montar (CSS puro, transform/opacity); reduced-motion la anula.
+    // La entrada animada (un fundido) suaviza tanto la aparición del skeleton
+    // como el reemplazo skeleton→contenido en cada navegación. Solo corre al
+    // montar (CSS puro); reduced-motion la anula.
     <div
       className={cn(
         // Al imprimir manda el ancho del papel: los topes de escritorio dejarían
         // media hoja en blanco (el menú semanal sale en horizontal, D5).
-        "mx-auto w-full animate-in fade-in slide-in-from-bottom-1 duration-200 print:max-w-none",
+        "mx-auto w-full animate-page-in print:max-w-none",
         VARIANT_CLASSES[variant],
         className,
       )}

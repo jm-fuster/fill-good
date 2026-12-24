@@ -70,6 +70,17 @@
     }
   }
 
+  /* Entrada de cada página. Solo `opacity`: mientras se anima un `transform`, lo
+     `fixed` de dentro (el FAB, `ActionBar`) se coloca respecto a la página y no a
+     la pantalla, y al abrirla salía a media altura y saltaba a su sitio. */
+  --animate-page-in: page-in 200ms ease;
+
+  @keyframes page-in {
+    from {
+      opacity: 0;
+    }
+  }
+
   /* Hucha de /perfil (G1): la moneda cae por la ranura al entrar en la pantalla
      y la hucha acusa el golpe. Se anima UNA vez y solo transform/opacity, que el
      compositor resuelve sin recalcular layout: un bucle infinito aquí sería una
