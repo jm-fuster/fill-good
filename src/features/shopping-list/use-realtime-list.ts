@@ -120,9 +120,9 @@ export function useRealtimeList(listId: string, handlers: Handlers = {}) {
 
     /*
       Se puede llamar las veces que haga falta. Abrir la lista sin cobertura
-      dejaba esto a medias para siempre: el primer token fallaba, y al volver la
-      red nadie lo reintentaba, así que lo que hiciera el otro móvil no llegaba
-      hasta cerrar y abrir la app.
+      dejaba esto a medias: el primer token fallaba, y al volver la red nadie lo
+      reintentaba, así que lo que hiciera el otro móvil solo se veía al salir de
+      la app y volver.
     */
     const start = async () => {
       if (started || starting) return;
