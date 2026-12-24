@@ -33,6 +33,7 @@
 import {
   currentMonthInSpain,
   dayOfMonthInSpain,
+  earliestDate,
   expiryLabel,
   getCurrentSeason,
   getExpiryStatus,
@@ -201,6 +202,11 @@ check(
   getExpiryStatus(shiftDays(hoy, 30))?.status === "ok",
 );
 check("sin fecha no hay estado", getExpiryStatus(null) === null);
+check(
+  "de varias fechas manda la más próxima, sin contar las que faltan",
+  earliestDate([null, "2026-12-30", "2026-12-26", null]) === "2026-12-26" &&
+    earliestDate([null, null]) === null,
+);
 
 seccion("El resumen diario de caducidades");
 /*
@@ -209,9 +215,10 @@ seccion("El resumen diario de caducidades");
   productos caducan en los próximos 3 días». Se fija el texto porque es lo que
   lee la gente; quitar el corte no cambia ningún tipo.
 */
-const lote = (name: string, dias: number | null) => ({
+const lote = (name: string, dias: number | null, lastsDays: number | null = null) => ({
   name,
   expiryDate: dias === null ? null : shiftDays(hoy, dias),
+  lastsDays,
 });
 {
   const solo = expiryDigestBody([lote("Nata", -113)]);
@@ -259,6 +266,29 @@ check(
   "sin fechas no hay aviso",
   expiryDigestBody([]) === null && expiryDigestBody([lote("Arroz", null)]) === null,
 );
+{
+  const fresco = (name: string, aguanta: number) => lote(name, null, aguanta);
+  const mananas = [4, 3, 2, 1, 0, -1].map((d) => expiryDigestBody([fresco("Pollo", d)]));
+  check(
+    "lo fresco sin fecha avisa una sola mañana, la víspera",
+    mananas.filter((t) => t !== null).length === 1 &&
+      mananas[3] === "Pollo: mejor entre hoy y mañana",
+    { mananas },
+  );
+  const cinco = ["Pollo", "Fresas", "Pan", "Setas", "Pollo", "Merluza"];
+  const texto = expiryDigestBody(cinco.map((n) => fresco(n, 1)));
+  check(
+    "por su nombre, sin repetir y sin alargarse",
+    texto === "Pollo, Fresas, Pan y 2 más: mejor entre hoy y mañana",
+    { texto },
+  );
+  const junto = expiryDigestBody([lote("Yogur", 1), fresco("Pollo", 1)]);
+  check(
+    "y detrás de lo que sí tiene fecha",
+    junto === "Yogur caduca mañana. Pollo: mejor entre hoy y mañana",
+    { junto },
+  );
+}
 
 seccion("Temporada");
 check(

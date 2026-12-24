@@ -5,6 +5,7 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { todayLocalISO } from "@/lib/dates";
 
 /** Cap defensivo: ignorar toques que dejarían la fecha a más de +5 años. */
 const MAX_YEARS_AHEAD = 5;
@@ -27,13 +28,12 @@ function addTime(
   kind: "days" | "months",
   amount: number,
 ): string | null {
-  const base = current ? new Date(`${current}T00:00:00`) : new Date();
-  base.setHours(0, 0, 0, 0);
+  const today = todayLocalISO();
+  const base = new Date(`${current ?? today}T00:00:00`);
   if (kind === "days") base.setDate(base.getDate() + amount);
   else base.setMonth(base.getMonth() + amount);
 
-  const cap = new Date();
-  cap.setHours(0, 0, 0, 0);
+  const cap = new Date(`${today}T00:00:00`);
   cap.setFullYear(cap.getFullYear() + MAX_YEARS_AHEAD);
   if (base.getTime() > cap.getTime()) return current;
 
@@ -60,6 +60,7 @@ export function ExpiryQuickPicker({
   label = "Caducidad",
   ariaLabel,
   showHint = true,
+  estimated = false,
 }: {
   id: string;
   name?: string;
@@ -69,6 +70,8 @@ export function ExpiryQuickPicker({
   ariaLabel?: string;
   /** Consejo de la fecha más próxima. Solo se ve si ya hay fecha puesta. */
   showHint?: boolean;
+  /** Sin fecha, la app calcula lo que suele aguantar: se dice y se invita a ponerla. */
+  estimated?: boolean;
 }) {
   return (
     <div className="flex flex-col gap-2">
@@ -105,6 +108,11 @@ export function ExpiryQuickPicker({
       {showHint && value ? (
         <p className="text-sm text-muted-foreground">
           Si tienes varios, pon la fecha del que caduque antes.
+        </p>
+      ) : estimated && !value ? (
+        <p className="text-sm text-muted-foreground">
+          Lo que aguanta es una aproximación. Si el envase trae fecha, ponla y
+          mandará esa.
         </p>
       ) : null}
     </div>

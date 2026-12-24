@@ -210,6 +210,11 @@ export function shiftDays(dateISO: string, days: number): string {
   return toISODate(d);
 }
 
+/** La más próxima de unas fechas YYYY-MM-DD, sin contar las que faltan. */
+export function earliestDate(dates: readonly (string | null)[]): string | null {
+  return dates.filter((d) => d !== null).sort()[0] ?? null;
+}
+
 /**
  * Lunes de la semana de `d` (por defecto hoy), como YYYY-MM-DD.
  *

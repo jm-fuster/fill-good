@@ -251,6 +251,35 @@ const CON_CADUCADOS = fakeAdmin({
   },
 });
 
+/**
+ * Hogar con fresco sin fecha: el pollo entró ayer, los plátanos hace cinco días, que
+ * es lo que suelen aguantar, y las fresas hace otros cinco, que ya es de más. La
+ * merluza está en el congelador, y el yogur en dos sitios con dos fechas.
+ */
+const enNevera = (name: string, dias: number, columnas = {}) => ({
+  quantity: 1,
+  location: "fridge",
+  expiry_date: null,
+  stocked_at: shiftDays(HOY, -dias),
+  product: { name },
+  ...columnas,
+});
+const CON_FRESCO = fakeAdmin({
+  alexa_links: LINK, household_members: MIEMBRO,
+  shopping_lists: LISTA,
+  inventory_items: {
+    list: [
+      enNevera("Pollo", 1),
+      enNevera("Yogur natural", 1, { expiry_date: MANANA, location: "pantry" }),
+      enNevera("Yogur natural", 1, { expiry_date: HOY }),
+      enNevera("Plátanos", 5),
+      enNevera("Fresas", 5),
+      enNevera("Merluza", 1, { location: "freezer" }),
+      enNevera("Lentejas", 1),
+    ],
+  },
+});
+
 const CON_MENU = fakeAdmin({
   alexa_links: LINK, household_members: MIEMBRO,
   shopping_lists: LISTA,
@@ -784,6 +813,14 @@ async function main() {
     );
   }
   {
+    const r = await run(intentRequest("CaducidadesIntent"), undefined, CON_FRESCO);
+    check(
+      "lo fresco sin fecha se dice por lo que aguanta, y lo que ya se habrá pasado se calla",
+      text(r) === "Ojo con esto: Yogur natural caduca hoy, Plátanos aguanta hasta hoy y Pollo aguanta un día más.",
+      text(r),
+    );
+  }
+  {
     const r = await run(intentRequest("CaducidadesIntent"), undefined, YOGURES);
     check(
       "sin nada a punto de caducar se dice que está todo en orden",
@@ -816,6 +853,34 @@ async function main() {
     check("sin menú de la semana se dice", text(r) === SPEECH.menuNone, text(r));
   }
 
+  {
+    // Lo que se repone por voz cuenta desde hoy; y si la fila estaba a cero, la
+    // fecha que tenía era de lo que se acabó.
+    const suma = async (lote: Record<string, unknown>) => {
+      const admin = fakeAdmin({
+        alexa_links: LINK, household_members: MIEMBRO,
+        products: { list: [YOGUR_NATURAL] },
+        inventory_items: { list: [{ id: "i1", unit: "ud", location: "fridge", ...lote }] },
+        shopping_lists: LISTA,
+      });
+      const orden = { producto: slot("producto", "yogures"), cantidad: slot("cantidad", "2") };
+      await run(intentRequest("SumarStockIntent", orden), undefined, admin);
+      return escriturasEn(admin, "inventory_items").map((e) => e.datos);
+    };
+    const [acabado] = await suma({ quantity: 0, expiry_date: HACE_MESES });
+    check(
+      "al reponer por voz algo acabado entra hoy y sin la fecha de antes",
+      acabado?.quantity === 2 && acabado.stocked_at === HOY && acabado.expiry_date === null && acabado.use_soon === false,
+      acabado,
+    );
+    const [quedaba] = await suma({ quantity: 6, expiry_date: MANANA });
+    check(
+      "y si quedaba algo, la fecha que tenía no se toca",
+      quedaba?.quantity === 8 && quedaba.stocked_at === HOY && !("expiry_date" in quedaba),
+      quedaba,
+    );
+  }
+
   console.log("\n9. Bienvenida con contexto");
   {
     const r = await run(
@@ -831,14 +896,14 @@ async function main() {
     check(
       "al abrir, lo urgente por delante",
       text(r) ===
-        "Hola. Te caducan 2 cosas pronto. Tienes 2 cosas apuntadas en la lista. ¿Qué apunto?",
+        "Hola. Tienes 2 cosas para gastar pronto. Tienes 2 cosas apuntadas en la lista. ¿Qué apunto?",
       text(r),
     );
     check("y sigue encendiendo el modo", r.sessionAttributes?.conversacion === true);
   }
   {
-    // «Te caducan N cosas pronto» contaba lo caducado hacía meses, cada vez que
-    // abrías la skill. El resumen por push tenía el mismo fallo.
+    // El saludo contaba lo caducado hacía meses, cada vez que abrías la skill. El
+    // resumen por push tenía el mismo fallo.
     const r = await run(
       {
         type: "LaunchRequest",
@@ -851,7 +916,7 @@ async function main() {
     );
     check(
       "al saludar no cuenta lo ya caducado como si estuviera por caducar",
-      text(r) === "Hola. Te caduca una cosa pronto. ¿Qué apunto?",
+      text(r) === "Hola. Tienes una cosa para gastar pronto. ¿Qué apunto?",
       text(r),
     );
   }

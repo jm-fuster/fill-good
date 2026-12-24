@@ -144,7 +144,7 @@ export const starterItemsSchema = z.object({
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Revisión de caducidades tras la compra: cambios en lote (id → fecha/flag). */
+/** «Qué gastar primero», tras la compra: cambios en lote (id → fecha, marca y sitio). */
 export const expiryReviewSchema = z.object({
   updates: z
     .array(
@@ -159,6 +159,7 @@ export const expiryReviewSchema = z.object({
           })
           .transform((v) => (v && v.length > 0 ? v : null)),
         useSoon: z.boolean(),
+        location,
       }),
     )
     .min(1, "No hay nada que guardar.")

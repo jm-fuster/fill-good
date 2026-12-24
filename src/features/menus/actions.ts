@@ -39,6 +39,7 @@ import { getCurrentHousehold } from "@/features/household/queries";
 import { aiConsentError, getAiConsent } from "@/features/ai-consent/queries";
 import { recordStockEvent } from "@/features/inventory/events";
 import { getInventory } from "@/features/inventory/queries";
+import { freshnessLabel, readFreshness } from "@/features/inventory/status";
 import {
   getActiveList,
   getActiveListContents,
@@ -407,11 +408,19 @@ async function loadHouseholdMenuContext(
     .filter((i) => i.quantity > 0)
     .map((i) => {
       const exp = getExpiryStatus(i.expiryDate, 7);
+      const fresh = readFreshness(i.estimate);
       return {
         name: i.productName,
         quantity: i.quantity,
         unit: i.unit as string,
         expiresInDays: exp ? exp.days : null,
+        // Solo lo que hay que gastar en la semana que se planifica. Lo que ya
+        // se ha pasado no se nombra: puede que no quede, y no hay que empujar a
+        // cocinar con ello.
+        lasts:
+          fresh && fresh.state !== "past" && fresh.left <= 7
+            ? freshnessLabel(fresh).toLowerCase()
+            : null,
         useSoon: i.useSoon,
       };
     });

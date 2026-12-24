@@ -363,7 +363,7 @@ export function buildFixture(): Fixture {
       const p = product(name);
       stockProductIds.add(p.id);
       stockNames.add(p.normalizedName);
-      return { name: p.name, quantity, unit, expiresInDays, useSoon };
+      return { name: p.name, quantity, unit, expiresInDays, lasts: null, useSoon };
     },
   );
 

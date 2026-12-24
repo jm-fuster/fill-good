@@ -8,12 +8,12 @@ export default function RevisionLoading() {
     <PageContainer>
       <LoadingStatus />
       <PageHeader
-        title="Revisar caducidades"
-        description="Pon fecha a lo que acabas de comprar o márcalo para consumir pronto. Todo es opcional: puedes omitir."
+        title="Qué gastar primero"
+        description="Lo fresco de esta compra y lo que suele aguantar. Toca un producto si lo congelas o si su envase trae fecha."
       />
       <div className="flex flex-col gap-2" aria-hidden>
         {[0, 1, 2].map((row) => (
-          <Skeleton key={row} className="h-40 w-full rounded-xl" />
+          <Skeleton key={row} className="h-19 w-full rounded-xl" />
         ))}
       </div>
     </PageContainer>

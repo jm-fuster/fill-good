@@ -16,10 +16,14 @@
  * entra con un 1 que no ha contado nadie: comparándolo con la receta, a quien
  * acaba de marcar los huevos le faltarían huevos para la tortilla.
  */
-import { getExpiryStatus, type Season } from "@/lib/dates";
+import type { Season } from "@/lib/dates";
 import { normalizeName } from "@/lib/normalize";
 import type { UnitType } from "@/lib/supabase/types";
-import { getInventoryStatus } from "@/features/inventory/status";
+import {
+  dueOf,
+  type Due,
+  type FreshnessEstimate,
+} from "@/features/inventory/status";
 import { isAssumedBasic } from "@/features/menus/ingredient-match";
 import {
   classifyIngredients,
@@ -60,13 +64,6 @@ export type DishCandidate = {
   lastCookedAt: string | null;
 };
 
-/** Lo que corre prisa de un producto que está en casa. */
-export type Urgency = {
-  /** Días hasta la fecha; null si lo que corre prisa es la marca «consumir pronto». */
-  days: number | null;
-  expired: boolean;
-};
-
 /** Un ingrediente como se enseña: dónde está y qué hace de él. */
 export type DishIngredient = {
   key: string;
@@ -83,7 +80,7 @@ export type DishIngredient = {
    */
   madeWith: string | null;
   /** Si está en casa y corre prisa. */
-  urgency: Urgency | null;
+  urgency: Due | null;
 };
 
 export type Dish = {
@@ -117,29 +114,27 @@ export type UrgencyRow = {
   productId: string;
   quantity: number;
   expiryDate: string | null;
+  estimate: FreshnessEstimate | null;
   useSoon: boolean;
   minQuantity: number | null;
 };
 
 /**
  * Qué productos conviene gastar ya o se han pasado, con el mismo criterio que los
- * avisos del inventario (`getInventoryStatus`). De un producto repartido en dos
+ * avisos del inventario (`dueOf`). De un producto repartido en dos
  * sitios cuenta la fila que antes caduca.
  */
 export function urgentProducts(
   rows: readonly UrgencyRow[],
-): ReadonlyMap<string, Urgency> {
-  const urgent = new Map<string, Urgency>();
+): ReadonlyMap<string, Due> {
+  const urgent = new Map<string, Due>();
   for (const row of rows) {
-    const status = getInventoryStatus(row);
-    if (!status.soon && !status.expired) continue;
-    // Marcado «consumir pronto» con la fecha lejos: corre prisa por la marca.
-    const expiry = getExpiryStatus(row.expiryDate);
-    const days = expiry && expiry.status !== "ok" ? expiry.days : null;
+    const due = row.quantity > 0 ? dueOf(row) : null;
+    if (!due || due.state === "ok") continue;
     const known = urgent.get(row.productId);
-    const sooner =
-      !known || (days !== null && (known.days === null || days < known.days));
-    if (sooner) urgent.set(row.productId, { days, expired: status.expired });
+    if (!known || (due.days ?? Infinity) < (known.days ?? Infinity)) {
+      urgent.set(row.productId, due);
+    }
   }
   return urgent;
 }
@@ -166,9 +161,9 @@ function dishScore(
 ): number {
   let score = (candidate.avgRating ?? 3) * 4;
 
-  // Lo ya caducado no suma: el plato sale igual, con su aviso, pero la app no
-  // empuja a cocinar con ello.
-  if (ingredients.some((i) => i.urgency !== null && !i.urgency.expired)) {
+  // Lo que ya se ha pasado no suma, tenga fecha o sea lo que suele aguantar: el
+  // plato sale igual, con su aviso, pero la app no empuja a cocinar con ello.
+  if (ingredients.some((i) => i.urgency && (i.urgency.days ?? 0) >= 0)) {
     score += 35;
   }
 
@@ -194,7 +189,7 @@ function dishScore(
 
 function toDishIngredient(
   line: ClassifiedIngredient<CandidateIngredient>,
-  urgent: ReadonlyMap<string, Urgency>,
+  urgent: ReadonlyMap<string, Due>,
 ): DishIngredient {
   const { ingredient, status, match } = line;
   const inHand = status === "stock" || status === "list";
@@ -234,7 +229,7 @@ export function rankDishes({
   candidates: readonly DishCandidate[];
   index: CatalogIndex;
   pantry: PantryContext;
-  urgent: ReadonlyMap<string, Urgency>;
+  urgent: ReadonlyMap<string, Due>;
   moment: CookingMoment;
 }): Dish[] {
   const ranked = candidates.flatMap((candidate, order) => {

@@ -52,9 +52,10 @@ export default function PrivacidadPage() {
         </p>
         <p>
           <strong>Contenido de tu hogar.</strong> Lo que tú y los miembros de
-          tu hogar introducís al usar la app: inventario y ubicaciones,
-          fechas de caducidad, lista de la compra, recetas, menús semanales,
-          presupuesto mensual y orden de pasillos de tu tienda.
+          tu hogar introducís al usar la app: inventario y ubicaciones, el día
+          en que entra cada producto, fechas de caducidad, lista de la compra,
+          recetas, menús semanales, presupuesto mensual y orden de pasillos de
+          tu tienda.
         </p>
         <p>
           <strong>Tickets de compra.</strong> Cuando escaneas un ticket, el

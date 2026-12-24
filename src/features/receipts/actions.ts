@@ -11,7 +11,7 @@ import { serverFailureMessage } from "@/lib/server-failure";
 import { buildReceiptSchema } from "@/lib/ai/receipt-schema";
 import type { ReceiptItemExtraction } from "@/lib/ai/receipt-schema";
 import { buildReceiptPrompt } from "@/lib/ai/receipt-prompt";
-import { isCalendarDate, isoDateInSpain } from "@/lib/dates";
+import { isCalendarDate, isoDateInSpain, todayLocalISO } from "@/lib/dates";
 import { loadHouseholdMatchData, matchLineExact } from "@/lib/matching";
 import { normalizeName } from "@/lib/normalize";
 import { aliasKeyFor, cleanReceiptLabel } from "@/lib/receipt-label";
@@ -51,6 +51,7 @@ import {
   type TripComparison,
 } from "@/features/shopping-list/trip-comparison";
 import { aiConsentError, getAiConsent } from "@/features/ai-consent/queries";
+import { restocked } from "@/features/inventory/shelf-life";
 import { confirmPayloadSchema } from "./schemas";
 import type { ConfirmPayload } from "./schemas";
 
@@ -561,7 +562,7 @@ export async function confirmReceiptAction(
       .eq("household_id", household.id),
     supabase
       .from("inventory_items")
-      .select("id, product_id, location, quantity, unit")
+      .select("id, product_id, location, quantity, unit, stocked_at")
       .eq("household_id", household.id),
   ]);
 
@@ -994,11 +995,14 @@ export async function confirmReceiptAction(
     unit: UnitType;
     existing: boolean;
     dirty: boolean;
-    // Estaba a cero antes del ticket: su fecha y su «gastar pronto» eran del
-    // lote que se acabó, y se limpian al reponer (si no, el yogur recién
-    // comprado sale «Caducado»). La revisión de caducidades pone la nueva.
+    // Estaba a cero antes del ticket: su fecha era de lo que se acabó.
     wasEmpty: boolean;
+    // El día en que entró lo último, que cuenta desde la compra y no desde que
+    // se escanea el ticket.
+    stockedAt: string;
   };
+  const today = todayLocalISO();
+  const boughtAt = purchasedAt < today ? purchasedAt : today;
   const invSim = new Map<string, InvSim>();
   for (const [k, r] of invByKey) {
     invSim.set(k, {
@@ -1010,6 +1014,12 @@ export async function confirmReceiptAction(
       existing: true,
       dirty: false,
       wasEmpty: Number(r.quantity) === 0,
+      // Con existencias manda lo último que entró: un ticket atrasado no hace
+      // viejo lo que se compró después.
+      stockedAt:
+        Number(r.quantity) > 0 && r.stocked_at !== null && r.stocked_at > boughtAt
+          ? r.stocked_at
+          : boughtAt,
     });
   }
 
@@ -1043,9 +1053,9 @@ export async function confirmReceiptAction(
     // llegó a crearla y saltarse la suma perdería stock en silencio, así que
     // cae al camino normal.
     if (r.priceOnly && inv) {
-      // Se apunta igualmente su fila para que la revisión de caducidades siga
-      // ofreciéndola: es lo recién comprado, y quien omitió las fechas al
-      // finalizar la compra merece una segunda oportunidad de ponerlas.
+      // Se apunta igualmente su fila para que salga en «Qué gastar primero»: es
+      // de esta compra, y quien no puso las fechas al finalizarla merece una
+      // segunda oportunidad.
       lineKeys.push(key);
       affectedProductIds.add(r.productId);
       alreadyStocked += 1;
@@ -1092,6 +1102,7 @@ export async function confirmReceiptAction(
         existing: false,
         dirty: true,
         wasEmpty: false,
+        stockedAt: boughtAt,
       });
       addedToInventory = true;
     }
@@ -1123,7 +1134,7 @@ export async function confirmReceiptAction(
       .update({
         quantity: s.quantity,
         updated_by: userId,
-        ...(s.wasEmpty ? { expiry_date: null, use_soon: false } : {}),
+        ...restocked(s.wasEmpty, s.stockedAt),
       })
       .eq("id", s.id as string),
   );
@@ -1151,6 +1162,7 @@ export async function confirmReceiptAction(
           location: s.location,
           quantity: s.quantity,
           unit: s.unit,
+          stocked_at: s.stockedAt,
           updated_by: userId,
         })),
       )

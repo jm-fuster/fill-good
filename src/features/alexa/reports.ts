@@ -4,7 +4,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { computeCookedDeductions } from "@/features/menus/cooked";
 import { slotLabel, type MealSlotKey } from "@/features/menus/slots";
-import { getExpiryStatus, getWeekStart, shiftDays, todayLocalISO } from "@/lib/dates";
+import { estimateFreshness } from "@/features/inventory/shelf-life";
+import { readFreshness } from "@/features/inventory/status";
+import { getExpiryStatus, getWeekStart, todayLocalISO } from "@/lib/dates";
 import type { Database, UnitType } from "@/lib/supabase/types";
 
 /**
@@ -69,10 +71,17 @@ export async function readShoppingList(
     .filter((name): name is string => name !== null);
 }
 
-export type ExpiringItem = { name: string; days: number };
+export type ExpiringItem = {
+  name: string;
+  days: number;
+  /** No tiene fecha: `days` es lo que suele aguantar (`shelf-life.ts`). */
+  approx: boolean;
+};
 
 /**
- * Lo que caduca dentro de la ventana de aviso, de lo más urgente a lo menos.
+ * Lo que caduca dentro de la ventana de aviso, de lo más urgente a lo menos, y lo
+ * fresco sin fecha que ya toca gastar: es lo mismo que la app enseña en «Gastar
+ * pronto».
  * La ventana es la del resumen diario por push, pero aquí entra también lo ya
  * caducado (`days` negativo): quien pregunta «¿qué caduca?» quiere saber que algo
  * se le ha pasado. Lo que se dice sin que nadie pregunte —el resumen y el saludo—
@@ -90,24 +99,30 @@ export async function readExpiring(
 ): Promise<ExpiringItem[]> {
   const { data } = await admin
     .from("inventory_items")
-    .select("expiry_date, product:products(name)")
+    .select("location, quantity, expiry_date, stocked_at, product:products(name)")
     .eq("household_id", householdId)
-    .not("expiry_date", "is", null)
-    .gt("quantity", 0)
-    .lte("expiry_date", shiftDays(todayLocalISO(), warnDays))
-    .order("expiry_date", { ascending: true });
+    .gt("quantity", 0);
 
   const porNombre = new Map<string, ExpiringItem>();
   for (const row of data ?? []) {
-    const status = getExpiryStatus(row.expiry_date, warnDays);
-    if (!status || status.status === "ok") continue;
-    // Antes de agrupar: si no, un lote caducado taparía al que caduca mañana.
-    if (upcomingOnly && status.status === "expired") continue;
     const name = displayName(row.product, null);
-    if (name === null || porNombre.has(name)) continue;
-    porNombre.set(name, { name, days: status.days });
+    if (name === null) continue;
+    const status = getExpiryStatus(row.expiry_date, warnDays);
+    const fresh = readFreshness(estimateFreshness(name, row));
+    let item: ExpiringItem;
+    if (status && status.status !== "ok") {
+      // Antes de agrupar: si no, un lote caducado taparía al que caduca mañana.
+      if (upcomingOnly && status.status === "expired") continue;
+      item = { name, days: status.days, approx: false };
+    } else if (fresh?.state === "soon") {
+      item = { name, days: fresh.left, approx: true };
+    } else {
+      continue;
+    }
+    const known = porNombre.get(name);
+    if (!known || item.days < known.days) porNombre.set(name, item);
   }
-  return [...porNombre.values()];
+  return [...porNombre.values()].sort((a, b) => a.days - b.days);
 }
 
 export type MealToday = { slot: MealSlotKey; label: string; names: string[] };

@@ -15,6 +15,7 @@ import {
 } from "@/lib/units";
 import { getCurrentHousehold } from "@/features/household/queries";
 import { recordStockEvent } from "@/features/inventory/events";
+import { restocked } from "@/features/inventory/shelf-life";
 import { findUnclaimedRecentReceipt } from "./trips";
 import type { UnitType } from "@/lib/supabase/types";
 import { getActiveList, getActiveListBadge } from "./queries";
@@ -739,11 +740,7 @@ export async function checkoutAction(): Promise<
           .update({
             quantity: merged,
             updated_by: userId,
-            // Reponer una fila a cero: la fecha y el «gastar pronto» eran del
-            // lote que se acabó (mismo criterio que el ticket).
-            ...(Number(inv.quantity) === 0
-              ? { expiry_date: null, use_soon: false }
-              : {}),
+            ...restocked(Number(inv.quantity) === 0),
           })
           .eq("id", inv.id);
         if (invErr) {

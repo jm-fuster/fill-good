@@ -17,6 +17,8 @@ import {
 } from "@/features/household/queries";
 import type { ChainSavingsTip } from "@/features/prices/chain-savings";
 import { pickPantryReview, type PantryReviewItem } from "./pantry-review";
+import { estimateFreshness } from "./shelf-life";
+import type { FreshnessEstimate } from "./status";
 
 export type Category = {
   id: string;
@@ -44,6 +46,8 @@ export type InventoryEntry = {
   updatedAt: string;
   unit: UnitType;
   expiryDate: string | null;
+  /** Lo que suele aguantar, si es fresco y no tiene fecha (`shelf-life.ts`). */
+  estimate: FreshnessEstimate | null;
   useSoon: boolean;
   minQuantity: number | null;
   /** Unidades que entran por compra (F4); null = sin pack. */
@@ -67,7 +71,7 @@ export type InventoryEntry = {
   savings: ChainSavingsTip | null;
 };
 
-/** Item de inventario para la revisión de caducidades tras la compra. */
+/** Item de inventario para «Qué gastar primero», tras la compra. */
 export type ReviewEntry = {
   id: string;
   productName: string;
@@ -78,6 +82,7 @@ export type ReviewEntry = {
   quantity: number;
   unit: UnitType;
   expiryDate: string | null;
+  estimate: FreshnessEstimate | null;
   useSoon: boolean;
 };
 
@@ -365,6 +370,7 @@ type InventoryRow = {
   unit: UnitType;
   expiry_date: string | null;
   use_soon: boolean;
+  stocked_at: string | null;
   updated_at: string;
   product: {
     name: string;
@@ -392,7 +398,7 @@ export async function getInventory(): Promise<InventoryEntry[]> {
   const { data, error } = await supabase
     .from("inventory_items")
     .select(
-      "id, product_id, location, quantity, unit, expiry_date, use_soon, updated_at, product:products(name, min_quantity, pack_size, content_size, content_unit, content_is_estimate, preferred_chain, inferred_chain, savings_tip, icon, category:categories(id, name, icon))",
+      "id, product_id, location, quantity, unit, expiry_date, use_soon, stocked_at, updated_at, product:products(name, min_quantity, pack_size, content_size, content_unit, content_is_estimate, preferred_chain, inferred_chain, savings_tip, icon, category:categories(id, name, icon))",
     )
     .eq("household_id", householdId)
     .order("updated_at", { ascending: false });
@@ -414,6 +420,7 @@ export async function getInventory(): Promise<InventoryEntry[]> {
       updatedAt: r.updated_at,
       unit: r.unit,
       expiryDate: r.expiry_date,
+      estimate: estimateFreshness(r.product!.name, r),
       useSoon: r.use_soon,
       minQuantity:
         r.product!.min_quantity === null ? null : Number(r.product!.min_quantity),
@@ -438,6 +445,7 @@ type ReviewRow = {
   unit: UnitType;
   expiry_date: string | null;
   use_soon: boolean;
+  stocked_at: string | null;
   product: {
     name: string;
     icon: string | null;
@@ -446,7 +454,7 @@ type ReviewRow = {
 };
 
 /**
- * Items de inventario por id, para la revisión de caducidades tras la compra.
+ * Items de inventario por id, para «Qué gastar primero», tras la compra.
  * Acotado al hogar activo; se conserva el orden de los ids recibidos (el mismo
  * en que se compraron/tocaron).
  */
@@ -460,7 +468,7 @@ export async function getInventoryItemsByIds(
   const { data, error } = await supabase
     .from("inventory_items")
     .select(
-      "id, location, quantity, unit, expiry_date, use_soon, product:products(name, icon, category:categories(icon))",
+      "id, location, quantity, unit, expiry_date, use_soon, stocked_at, product:products(name, icon, category:categories(icon))",
     )
     .eq("household_id", householdId)
     .in("id", ids);
@@ -481,6 +489,7 @@ export async function getInventoryItemsByIds(
           quantity: Number(r.quantity),
           unit: r.unit,
           expiryDate: r.expiry_date,
+          estimate: estimateFreshness(r.product!.name, r),
           useSoon: r.use_soon,
         } satisfies ReviewEntry,
       ]),

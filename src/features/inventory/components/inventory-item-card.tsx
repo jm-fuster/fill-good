@@ -11,7 +11,6 @@ import { Button } from "@/components/ui/button";
 import { ProductIcon } from "@/components/product-icon";
 import { cn } from "@/lib/utils";
 import { useSwipeAction } from "@/hooks/use-swipe-action";
-import { expiryLabel, getExpiryStatus } from "@/lib/dates";
 import {
   contentTotalLabel,
   formatQuantity,
@@ -26,7 +25,7 @@ import {
   restoreListItemAction,
 } from "@/features/shopping-list/actions";
 import type { Category, InventoryEntry } from "../queries";
-import { getInventoryStatus } from "../status";
+import { dueOf, getInventoryStatus } from "../status";
 import { changeInventoryQuantityAction } from "../actions";
 import { latestQuantity, rememberQuantity } from "../quantity-store";
 import { EditItemDrawer } from "./edit-item-drawer";
@@ -192,24 +191,31 @@ export function InventoryItemCard({
     });
   }
 
-  // Estado desde el helper compartido (misma clasificación que chips/página),
-  // con la cantidad EN VIVO del stepper.
-  const status = getInventoryStatus({
+  // La fila con la cantidad EN VIVO del stepper. Si al cargar la página estaba a
+  // cero, su fecha y su «consumir pronto» eran de lo que se acabó, y lo que se
+  // sume ahora nace sin ellos: es lo que escribe `changeInventoryQuantityAction`.
+  const live: InventoryEntry = {
+    ...entry,
     quantity: qty,
-    expiryDate: entry.expiryDate,
-    useSoon: entry.useSoon,
-    minQuantity: entry.minQuantity,
-  });
+    ...(entry.quantity > 0 ? {} : { expiryDate: null, useSoon: false }),
+  };
+  // Estado desde el helper compartido (misma clasificación que chips/página).
+  const status = getInventoryStatus(live);
   const emptied = status.out;
   // Al vaciarse la fila, la caducidad y el "consumir pronto" se callan: los dos
   // hablan de comida que está en casa y aquí ya no hay nada que se eche a perder
   // ni que haya que gastar antes (el porqué largo, en `getInventoryStatus`, que
   // hace lo mismo para los chips y el orden). Se calla la fecha ENTERA, no solo
   // las dos urgentes: "Caduca en 5 días" al lado de "Agotado" es la misma
-  // contradicción con otro color. La fecha no se borra —sigue en la ficha, y
+  // contradicción con otro color. La fecha no se borra —si ha sido un «−» de más,
   // vuelve a verse en cuanto el stepper suba de cero—, solo deja de gritar.
-  const expiry = emptied ? null : getExpiryStatus(entry.expiryDate);
-  const useSoon = !emptied && entry.useSoon;
+  const useSoon = !emptied && live.useSoon;
+  const due = emptied ? null : dueOf({ ...live, useSoon: false });
+  // Lo que suele aguantar lo que no tiene fecha se dice solo cuando ya toca
+  // gastarlo: «Aguanta unos 18 días» en cada tarjeta sería ruido, y está en la
+  // ficha. Una fecha puesta a mano se ve siempre.
+  const dueShown =
+    due && (live.expiryDate !== null || due.state !== "ok") ? due : null;
   // El stepper existe para TODA unidad: a granel el paso es el de compra
   // (¼ kg, ½ l, 100 g/ml) en vez de 1, que en gramos no significaba nada.
   const step = quantityStep(entry.unit);
@@ -238,7 +244,7 @@ export function InventoryItemCard({
   // apagados de arriba, así que esta línea no puede desmentir a los badges.
   const stateLabel = [
     emptied ? "agotado" : null,
-    expiry ? expiryLabel(expiry.days).toLowerCase() : null,
+    dueShown?.label.toLowerCase(),
     status.low ? "quedan pocas" : null,
     useSoon ? "consumir pronto" : null,
     inList && !emptied ? "en la lista de la compra" : null,
@@ -310,7 +316,10 @@ export function InventoryItemCard({
             comparta fila con una de dos. Además devuelve las tarjetas a la misma
             altura por fila, que es como se veían antes del gesto. */}
         <div className="h-full rounded-xl border bg-card" {...swipeProps}>
-          <div className="flex items-center gap-3 p-3">
+          {/* El stepper arriba y no centrado: los badges que no caben junto a la
+              cantidad bajan de línea y son más anchos que su columna en móviles
+              pequeños y con tres columnas. Centrado, le pisaban el botón. */}
+          <div className="flex items-start gap-3 p-3">
             <button
               type="button"
               onClick={() => setEditing(true)}
@@ -398,17 +407,18 @@ export function InventoryItemCard({
                       {contentTotal ? ` · ${contentTotal}` : null}
                     </span>
                   )}
-                  {expiry ? (
+                  {dueShown ? (
                     <Badge
                       className={cn(
                         "border-transparent",
-                        expiry.status === "expired" &&
+                        dueShown.state === "expired" &&
                           "bg-destructive/15 text-destructive",
-                        expiry.status === "soon" && "bg-warning/15 text-warning",
-                        expiry.status === "ok" && "bg-success/15 text-success",
+                        dueShown.state === "soon" &&
+                          "bg-warning/15 text-warning",
+                        dueShown.state === "ok" && "bg-success/15 text-success",
                       )}
                     >
-                      {expiryLabel(expiry.days)}
+                      {dueShown.label}
                     </Badge>
                   ) : null}
                   {status.low ? (
@@ -485,7 +495,7 @@ export function InventoryItemCard({
       </div>
 
       <EditItemDrawer
-        entry={{ ...entry, quantity: qty }}
+        entry={live}
         categories={categories}
         householdChains={householdChains}
         open={editing}

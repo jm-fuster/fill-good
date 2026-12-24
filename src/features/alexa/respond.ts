@@ -236,11 +236,21 @@ export function speakWhen(days: number): string {
 
 /**
  * La urgencia de una caducidad ya con su verbo: «ya está caducado», «caduca
- * mañana». Se dice dentro de una enumeración, así que va sin nombre delante ni
- * puntuación detrás.
+ * mañana». Sin fecha es lo que suele aguantar, y eso nunca «caduca». Se dice
+ * dentro de una enumeración, así que va sin nombre delante ni puntuación detrás.
  */
-export function speakDue(days: number): string {
-  return days < 0 ? "ya está caducado" : `caduca ${speakWhen(days)}`;
+export function speakDue({
+  days,
+  approx,
+}: {
+  days: number;
+  approx: boolean;
+}): string {
+  if (!approx) {
+    return days < 0 ? "ya está caducado" : `caduca ${speakWhen(days)}`;
+  }
+  if (days === 0) return "aguanta hasta hoy";
+  return days === 1 ? "aguanta un día más" : `aguanta unos ${days} días`;
 }
 
 /** Enumeración natural en español: «A, B y C». */
@@ -467,7 +477,9 @@ export const SPEECH = {
   // gastas» desaprovecha el único momento en que el usuario está escuchando.
   welcomeWithContext: (avisos: string) => `Hola. ${avisos} ¿Qué apunto?`,
   expiryHeadline: (count: number) =>
-    count === 1 ? "Te caduca una cosa pronto." : `Te caducan ${count} cosas pronto.`,
+    count === 1
+      ? "Tienes una cosa para gastar pronto."
+      : `Tienes ${count} cosas para gastar pronto.`,
   listHeadline: (count: number) =>
     count === 1
       ? "Tienes una cosa apuntada en la lista."

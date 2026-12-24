@@ -62,7 +62,9 @@ export function AddProductDrawer({
         setError(result.error);
         return;
       }
-      toast.success("Producto añadido al inventario");
+      toast.success("Producto añadido al inventario", {
+        description: result.due,
+      });
       setOpen(false);
       setFieldsKey((k) => k + 1);
       router.refresh();

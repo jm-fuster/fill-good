@@ -30,10 +30,11 @@ lateral y las hojas que suben desde abajo, diálogos centrados.
   Gemini lo convierte en productos con cantidad y precio. Lo revisas, lo
   confirmas y entra en la despensa y en el historial de precios. Los nombres que
   corriges se recuerdan para el siguiente ticket.
-- La despensa marca con un semáforo lo que caduca y, si activas las
-  notificaciones, avisa cada mañana. Una vez por semana pregunta por un máximo de
-  ocho productos que llevan tiempo sin tocarse, porque fuera de los tickets y del
-  modo cocinado nadie apunta el yogur que se come.
+- La despensa marca con un semáforo lo que caduca y, de lo fresco sin fecha,
+  calcula lo que suele aguantar desde el día de la compra. Si activas las
+  notificaciones, avisa por la mañana de lo que toca gastar. Una vez por semana
+  pregunta por un máximo de ocho productos que llevan tiempo sin tocarse, porque
+  fuera de los tickets y del modo cocinado nadie apunta el yogur que se come.
 - Con lo que hay en la despensa dice qué platos salen ya y a cuáles les falta una
   cosa, sin IA. En una casa recién creada, la cuenta sube mientras marcas lo que
   tienes en la cocina.
@@ -161,8 +162,9 @@ defiende una regla que ni el compilador ni el lint pueden ver:
 | --- | --- |
 | `check:fechas` | El calendario español, ejecutado en tres zonas horarias |
 | `check:lista` | La lista compartida frente a respuestas tardías, cambios cruzados y cobertura que va y viene |
-| `check:guardas` | Server Actions reales: no pisan lo ya cocinado ni dan por hecha una escritura que no tocó nada; y guardar dos veces lo mismo en la lista no lo duplica |
+| `check:guardas` | Server Actions reales: no pisan lo ya cocinado ni dan por hecha una escritura que no tocó nada; guardar dos veces lo mismo en la lista no lo duplica, lo comprado hoy no hereda la fecha de lo que se acabó y cada cosa vuelve a entrar donde se guarda |
 | `check:menu` | Lo que sabe la IA antes de planificar y las reglas que reescriben la semana |
+| `check:aguanta` | Cuánto se dice que aguanta lo fresco sin fecha, y que nunca se dé por caducado |
 | `check:platos` | Qué platos salen con la despensa y qué producto vale por otro, y que el botón prometa lo que luego enseña la pantalla |
 | `check:cocinado` | Cuánto se descuenta de la despensa al cocinar, y en qué unidad |
 | `check:cocina` | El modo cocinado: por dónde se retoma, qué ofrece al terminar y qué tiempos detecta |

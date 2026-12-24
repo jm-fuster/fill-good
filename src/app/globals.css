@@ -298,6 +298,12 @@
 @utility pb-safe-3 {
   padding-bottom: calc(env(safe-area-inset-bottom) + --spacing(3));
 }
+/* Barra de acción con fondo propio sobre la bottom nav: el botón de escanear asoma
+   1,25rem por encima de la nav (`-top-5`) y sin este hueco se monta sobre la
+   etiqueta de la barra. Los dos son verdes: se leían como uno solo. */
+@utility pb-safe-scan {
+  padding-bottom: calc(env(safe-area-inset-bottom) + --spacing(7));
+}
 /* Bottom sheet apoyado en el borde inferior: aparta el contenido de la barra de
    gestos. Se resta `--fg-kb-inset` (lo que sube el sheet cuando hay teclado, ver
    src/hooks/use-keyboard-inset.ts) porque ahí ya no hay barra que esquivar y el

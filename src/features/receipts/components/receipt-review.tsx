@@ -379,7 +379,7 @@ export function ReceiptReview({
       for (const w of result.warnings ?? []) {
         toast.warning(w, { duration: 8000 });
       }
-      // Revisión opcional de caducidades de lo recién añadido.
+      // Lo recién añadido, con lo que conviene gastar primero.
       const ids = result.inventoryItemIds ?? [];
       const href =
         ids.length > 0

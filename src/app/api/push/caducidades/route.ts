@@ -3,13 +3,14 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/supabase/types";
-import { shiftDays, todayLocalISO } from "@/lib/dates";
-import { EXPIRY_DIGEST_DAYS, expiryDigestBody } from "@/lib/push/expiry-digest";
+import { estimateFreshness } from "@/features/inventory/shelf-life";
+import { readFreshness } from "@/features/inventory/status";
+import { expiryDigestBody } from "@/lib/push/expiry-digest";
 import { isPushConfigured, sendPush, type PushTarget } from "@/lib/push/send";
 
 /**
- * Resumen diario de caducidades (push). Emite un único aviso por hogar con lo
- * que caduca de hoy a dentro de 3 días, a los suscriptores con `pref_expiry = true`.
+ * Resumen diario de caducidades (push). Emite un único aviso por hogar con lo que
+ * hay que gastar (`expiryDigestBody`), a los suscriptores con `pref_expiry = true`.
  *
  * Programación: `vercel.json` lo llama a diario (Vercel Cron añade la cabecera
  * `Authorization: Bearer $CRON_SECRET` automáticamente cuando la env `CRON_SECRET`
@@ -84,26 +85,17 @@ export async function GET(request: Request) {
     targetsByHousehold.set(s.household_id, list);
   }
 
-  // La ventana, con suelo además de techo: sin el suelo, lo ya caducado volvía
-  // a avisar cada mañana (ver `expiryDigestBody`).
-  const today = todayLocalISO();
-  const limit = shiftDays(today, EXPIRY_DIGEST_DAYS);
-
   const goneAll: string[] = [];
   let householdsProcessed = 0;
   let pushesSent = 0;
 
-  // 3b + 4. Por hogar con suscriptores: lo que está por caducar → un push.
+  // 3b + 4. Por hogar con suscriptores: lo que hay que gastar → un push.
   for (const [householdId, targets] of targetsByHousehold) {
     const { data: items, error: itemsErr } = await admin
       .from("inventory_items")
-      .select("expiry_date, product:products(name)")
+      .select("location, quantity, expiry_date, stocked_at, product:products(name)")
       .eq("household_id", householdId)
-      .not("expiry_date", "is", null)
-      .gt("quantity", 0)
-      .gte("expiry_date", today)
-      .lte("expiry_date", limit)
-      .order("expiry_date", { ascending: true });
+      .gt("quantity", 0);
     if (itemsErr) {
       console.error(
         `Resumen de caducidades: error leyendo inventario de ${householdId}:`,
@@ -112,18 +104,23 @@ export async function GET(request: Request) {
       continue;
     }
     const body = expiryDigestBody(
-      (items ?? []).map((item) => ({
-        name: (item.product as { name: string } | null)?.name ?? "Un producto",
-        expiryDate: item.expiry_date,
-      })),
+      (items ?? []).map((item) => {
+        const name =
+          (item.product as { name: string } | null)?.name ?? "Un producto";
+        return {
+          name,
+          expiryDate: item.expiry_date,
+          lastsDays: readFreshness(estimateFreshness(name, item))?.left ?? null,
+        };
+      }),
     );
     if (body === null) continue;
     householdsProcessed += 1;
 
     const { sent, gone } = await sendPush(targets, {
-      title: "Caducidades",
+      title: "Para gastar pronto",
       body,
-      url: "/inventario",
+      url: "/inventario?estado=soon",
       tag: "expiry-digest",
     });
     pushesSent += sent;

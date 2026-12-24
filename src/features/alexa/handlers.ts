@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { recordStockEvent } from "@/features/inventory/events";
+import { restocked } from "@/features/inventory/shelf-life";
 import type { MealSlotKey } from "@/features/menus/slots";
 import {
   mergeIntoExisting,
@@ -774,8 +775,8 @@ async function runSumar(
         },
       });
     case "add": {
-      // La caducidad no se toca a propósito: por voz no se puede dictar, así que
-      // ni se inventa en las filas nuevas ni se pisa la de las existentes.
+      // La caducidad no se dicta por voz: ni se inventa en las filas nuevas ni
+      // se pisa la de las existentes, salvo que fuera de algo ya acabado.
       //
       // `previa` es lo que hay que restaurar al deshacer: la cantidad anterior
       // del lote, o null cuando la fila la crea esta misma orden (y entonces
@@ -786,7 +787,11 @@ async function runSumar(
         previa = lots.find((lot) => lot.id === plan.lotId)?.quantity ?? null;
         const { error } = await admin
           .from("inventory_items")
-          .update({ quantity: plan.newQuantity, updated_by: link.userId })
+          .update({
+            quantity: plan.newQuantity,
+            updated_by: link.userId,
+            ...restocked(previa === 0),
+          })
           .eq("household_id", link.householdId)
           .eq("id", plan.lotId);
         if (error) return speak(SPEECH.error);
@@ -2069,7 +2074,7 @@ async function handleCaducidades(
   if (items.length === 0) return speak(SPEECH.expiryNone);
   return speak(
     speakSome(
-      items.map((item) => `${item.name} ${speakDue(item.days)}`),
+      items.map((item) => `${item.name} ${speakDue(item)}`),
       SPOKEN_EXPIRY_MAX,
       SPEECH.expiryReport,
     ),
@@ -2118,7 +2123,7 @@ async function handleLaunch(
   const { householdId } = linked.link;
 
   const [caducan, lista] = await Promise.all([
-    // «Te caducan N cosas pronto» solo puede contar lo que aún no ha caducado.
+    // «Para gastar pronto» solo puede contar lo que aún no ha caducado.
     readExpiring(admin, householdId, EXPIRY_WARN_DAYS, { upcomingOnly: true }),
     readShoppingList(admin, householdId),
   ]);

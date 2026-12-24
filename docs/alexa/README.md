@@ -190,12 +190,12 @@ Alexa, dile a mi despensa que hemos cenado la lasaña
 Alexa, pregunta a mi despensa qué hay en la lista
    → «En la lista tienes Pan, Leche entera y Papel de cocina.»
 Alexa, pregunta a mi despensa qué caduca
-   → «Ojo con esto: Pollo caduca hoy y Yogur natural caduca mañana.»
+   → «Ojo con esto: Yogur natural caduca hoy y Pollo aguanta un día más.»
 Alexa, pregunta a mi despensa qué hay de cena
    → «Hoy toca de cena, Tortilla de patatas.»
 Alexa, abre mi despensa            → bienvenida, y encadena órdenes
-   → «Hola. Te caducan 2 cosas pronto. Tienes 5 cosas apuntadas en la lista.
-      ¿Qué apunto?»
+   → «Hola. Tienes 2 cosas para gastar pronto. Tienes 5 cosas apuntadas en la
+      lista. ¿Qué apunto?»
 ```
 
 Cuando algo no está claro, la skill **pregunta y se queda con la orden a medias**,
@@ -320,10 +320,12 @@ instante.
    prefiere un lote **sin caducidad**, luego el de la ubicación del catálogo, y
    por último el que caduca más tarde. Si el producto no tiene ninguna fila, se
    crea en su `default_location` sin caducidad.
-3. **La caducidad no se toca nunca.** Por voz no se puede dictar, así que ni se
-   inventa ni se pisa la que ya hubiera. Por eso se prefiere el lote sin fecha:
-   engordar uno que caduca mañana haría que la app avisara de unidades que en
-   realidad acaban de entrar.
+3. **La caducidad no se inventa ni se pisa**: por voz no se puede dictar. Solo se
+   quita la de un lote que estaba a cero, que era de lo que se acabó. Por eso se
+   prefiere el lote sin fecha: engordar uno que caduca mañana haría que la app
+   avisara de unidades que en realidad acaban de entrar. Lo que sí se anota es el
+   día en que entran, de donde sale cuánto suele aguantar lo fresco
+   (`inventory/shelf-life.ts`).
 4. **`pack_size` no se aplica**: ese multiplicador es de la compra (ticket,
    checkout), no del alta manual. «Añade una leche» es una, no un pack.
 5. **No crea productos.** Si lo que dices no está en el catálogo, lo dice y no
@@ -490,7 +492,9 @@ datos. Tres reglas comunes:
 
 Las caducidades usan la **misma ventana de 3 días** que el resumen diario por
 push, para que las dos vías no se contradigan, y agrupan por producto: dos lotes
-del mismo yogur son una sola cosa de la que preocuparse. A «¿qué caduca?» se
+del mismo yogur son una sola cosa de la que preocuparse. Con ellas va lo fresco
+sin fecha que ya toca gastar, y de eso nunca se dice que «caduca» sino lo que suele
+aguantar. A «¿qué caduca?» se
 contesta también con lo ya caducado; la bienvenida y el resumen, que hablan sin
 que nadie pregunte, solo cuentan lo que está por venir, o repetirían cada día el
 mismo yogur olvidado.
@@ -498,8 +502,8 @@ mismo yogur olvidado.
 El menú lee lo planificado para hoy saltándose lo que ya marcaste como saltado, y
 «qué hay de cena» acota a ese hueco mientras que «qué toca hoy» los cuenta todos.
 
-**La bienvenida los aprovecha**: al abrir la skill se dice lo urgente («Te
-caducan 2 cosas pronto. Tienes 5 cosas apuntadas en la lista.») antes de
+**La bienvenida los aprovecha**: al abrir la skill se dice lo urgente («Tienes 2
+cosas para gastar pronto. Tienes 5 cosas apuntadas en la lista.») antes de
 preguntar qué apuntas, porque es el único momento en que el usuario está
 escuchando de verdad. Si no hay nada que avisar, el saludo corto de siempre; y si
 el altavoz **no está vinculado**, se explica cómo vincularlo con la tarjeta en el

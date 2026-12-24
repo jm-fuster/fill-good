@@ -72,6 +72,7 @@ import {
   getProductAliasesAction,
   type ProductAlias,
 } from "@/features/receipts/actions";
+import { dueOf } from "../status";
 import { ExpiryQuickPicker } from "./expiry-quick-picker";
 import { PackagingFields } from "./packaging-fields";
 
@@ -492,6 +493,9 @@ export function EditItemDrawer({
     setExpiryDate(entry.expiryDate);
   }
 
+  // La fecha vive en los ajustes plegados: cuándo toca gastarlo se dice arriba.
+  const due = entry.quantity > 0 ? dueOf({ ...entry, useSoon: false }) : null;
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
@@ -539,7 +543,12 @@ export function EditItemDrawer({
           <ResponsiveModalDescription>
             {view === "icon"
               ? "Busca por nombre o elige de la lista. El automático se ajusta al nombre del producto."
-              : `${formatQuantity(entry.quantity, entry.unit)} en existencias`}
+              : [
+                  `${formatQuantity(entry.quantity, entry.unit)} en existencias`,
+                  due?.label,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
           </ResponsiveModalDescription>
         </ResponsiveModalHeader>
 
@@ -769,6 +778,7 @@ export function EditItemDrawer({
               name="expiryDate"
               value={expiryDate}
               onChange={setExpiryDate}
+              estimated={entry.estimate !== null}
             />
 
             <div className="flex flex-col gap-2">

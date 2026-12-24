@@ -3,6 +3,8 @@ export type MenuInventoryLine = {
   quantity: number;
   unit: string;
   expiresInDays: number | null;
+  /** Lo que suele aguantar lo fresco sin fecha («aguanta unos 4 días»), o null. */
+  lasts: string | null;
   useSoon: boolean;
 };
 
@@ -307,6 +309,24 @@ ${cappedLines(lines, MAX_RECENT_DISHES)}
 `;
 }
 
+function inventorySection(inventory: MenuInventoryLine[]): string {
+  if (inventory.length === 0) return "(el inventario está vacío)";
+  return inventory
+    .map((i) => {
+      const flags: string[] = [];
+      if (i.expiresInDays !== null) {
+        flags.push(`caduca en ${i.expiresInDays} días`);
+      }
+      if (i.lasts !== null) flags.push(i.lasts);
+      // "Consumir pronto" tiene la misma prioridad que una caducidad inminente
+      // aunque no haya fecha.
+      if (i.useSoon) flags.push("consumir pronto");
+      const suffix = flags.length > 0 ? ` (${flags.join(", ")})` : "";
+      return `- ${i.name}: ${i.quantity} ${i.unit}${suffix}`;
+    })
+    .join("\n");
+}
+
 function ruleLine(rule: MenuRuleLine): string {
   if (rule.kind === "free_text") return `- ${rule.text}`;
   const times = `${rule.value} ${timesLabel(rule.value)}`;
@@ -344,23 +364,6 @@ export function buildMenuPrompt(context: MenuPromptContext): string {
     : 'las dos comidas (slot "lunch" y "dinner")';
   const rations = servingsLabel(prefs.servings);
 
-  const inventoryText =
-    inventory.length > 0
-      ? inventory
-          .map((i) => {
-            const flags: string[] = [];
-            if (i.expiresInDays !== null) {
-              flags.push(`caduca en ${i.expiresInDays} días`);
-            }
-            // "Consumir pronto" tiene la misma prioridad que una caducidad
-            // inminente aunque no haya fecha.
-            if (i.useSoon) flags.push("consumir pronto");
-            const suffix = flags.length > 0 ? ` (${flags.join(", ")})` : "";
-            return `- ${i.name}: ${i.quantity} ${i.unit}${suffix}`;
-          })
-          .join("\n")
-      : "(el inventario está vacío)";
-
   const recipesText =
     recipes.length > 0
       ? recipes.map(recipeLine).join("\n")
@@ -387,14 +390,14 @@ Genera un menú para 7 días (de lunes a domingo), con ${mealsText}.
 Objetivos, POR ORDEN DE PRIORIDAD:
 1. Cumplir SIEMPRE las reglas obligatorias del hogar (más abajo).
 2. Respetar el OBJETIVO DEL HOGAR (más abajo): es la guía principal del estilo del menú.
-3. Aprovechar lo que ya hay en casa, especialmente lo que caduca pronto o está marcado como "consumir pronto". Lo que ya está apuntado en la lista de la compra también cuenta como disponible.
+3. Aprovechar lo que ya hay en casa, especialmente lo que caduca pronto, aguanta pocos días o está marcado como "consumir pronto". Lo que ya está apuntado en la lista de la compra también cuenta como disponible.
 4. Hacer que la semana salga barata: a igualdad de lo demás, elige el plato que obligue a comprar MENOS cosas nuevas y, si eso empata, el más barato por ración. De cada receta se te dice cuántos ingredientes tienes y cuáles habría que comprar.
 5. Preferir recetas del recetario del hogar cuando encajen, sobre todo las mejor valoradas que hace tiempo que no se cocinan. Respeta el tipo de comida de cada receta: una receta "solo cena" no puede ir en la comida, ni una "solo comida" en la cena. No repitas la misma receta durante la semana salvo que una regla lo exija, y evita también los platos de las dos semanas anteriores (más abajo).
 6. Ajustar el esfuerzo al día: de lunes a viernes, platos rápidos (30 minutos o menos); deja los más elaborados para el sábado y el domingo.
 7. Completar con platos nuevos (de temporada, propios de ${SEASON_LABEL[season]}) cuando el recetario no baste para los 7 días.
 
 Inventario actual del hogar:
-${inventoryText}
+${inventorySection(inventory)}
 ${shoppingListSection(context.shoppingList ?? [])}
 Recetario del hogar (solo recetas de la temporada actual, de más a menos recomendable):
 ${recipesText}
@@ -465,21 +468,6 @@ export function buildRerollPrompt(context: RerollPromptContext): string {
     .join(" ");
   const rations = servingsLabel(prefs.servings);
 
-  const inventoryText =
-    inventory.length > 0
-      ? inventory
-          .map((i) => {
-            const flags: string[] = [];
-            if (i.expiresInDays !== null) {
-              flags.push(`caduca en ${i.expiresInDays} días`);
-            }
-            if (i.useSoon) flags.push("consumir pronto");
-            const suffix = flags.length > 0 ? ` (${flags.join(", ")})` : "";
-            return `- ${i.name}: ${i.quantity} ${i.unit}${suffix}`;
-          })
-          .join("\n")
-      : "(el inventario está vacío)";
-
   const recipesText =
     recipes.length > 0
       ? recipes.map(recipeLine).join("\n")
@@ -509,13 +497,13 @@ ${askLine}
 Objetivos, POR ORDEN DE PRIORIDAD:
 1. Respetar las reglas del hogar (más abajo).
 2. Respetar el OBJETIVO DEL HOGAR (más abajo).
-3. Aprovechar lo que hay en casa, sobre todo lo que caduca pronto o hay que consumir pronto. Lo apuntado en la lista de la compra también cuenta como disponible.
+3. Aprovechar lo que hay en casa, sobre todo lo que caduca pronto, aguanta pocos días o hay que consumir pronto. Lo apuntado en la lista de la compra también cuenta como disponible.
 4. Que salga barato: entre dos platos parecidos, el que obligue a comprar menos cosas nuevas y, si empatan, el más barato por ración.
 5. Preferir una receta del recetario si encaja con la ${slotLabel}; si no, inventa un plato de temporada.
 6. NO repetir ninguno de los otros platos ya planificados esta semana ni los de las dos semanas anteriores.
 
 Inventario actual del hogar:
-${inventoryText}
+${inventorySection(inventory)}
 ${shoppingListSection(context.shoppingList ?? [])}
 Recetario del hogar (solo recetas de la temporada actual, de más a menos recomendable):
 ${recipesText}

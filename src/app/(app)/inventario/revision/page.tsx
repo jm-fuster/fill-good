@@ -8,7 +8,7 @@ import { getInventoryItemsByIds } from "@/features/inventory/queries";
 import { ScanTicketNudge } from "@/features/receipts/components/scan-ticket-nudge";
 import { getTripPendingTicket } from "@/features/shopping-list/queries";
 
-export const metadata: Metadata = { title: "Revisar caducidades" };
+export const metadata: Metadata = { title: "Qué gastar primero" };
 
 export default async function RevisionPage({
   searchParams,
@@ -33,14 +33,14 @@ export default async function RevisionPage({
   return (
     <PageContainer>
       <PageHeader
-        title="Revisar caducidades"
-        description="Pon fecha a lo que acabas de comprar o márcalo para consumir pronto. Todo es opcional: puedes omitir."
+        title="Qué gastar primero"
+        description="Lo fresco de esta compra y lo que suele aguantar. Toca un producto si lo congelas o si su envase trae fecha."
       />
-      {/* Compacto aquí: la tarea de esta pantalla es poner fechas, y el bloque
-          grande del aviso competía con ella. No puede ir debajo del formulario
+      {/* Compacto aquí: esta pantalla va de lo que acabas de comprar, y el bloque
+          grande del aviso competía con ella. No puede ir debajo de la lista
           porque su barra de acciones es `fixed` en móvil y lo taparía.
           Irse a escanear ya no pierde trabajo: al confirmar el ticket, sus
-          líneas vuelven a ofrecer esta misma revisión de caducidades.
+          líneas vuelven a traer aquí.
           El espaciado lo pone la página: `PageContainer` no lleva gap. */}
       {pendingTicket ? (
         <div className="mb-4">

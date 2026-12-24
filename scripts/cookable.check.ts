@@ -197,22 +197,28 @@ function plato(
   };
 }
 
-/** Una fila de la despensa: producto, cantidad y, si acaso, días a la caducidad. */
-type Fila = [id: string, cantidad: number, caducaEn?: number];
+/**
+ * Una fila de la despensa: producto, cantidad y, si acaso, días a la caducidad o,
+ * sin fecha, lo que le queda de lo que suele aguantar (de una semana).
+ */
+type Fila = [id: string, cantidad: number, caducaEn?: number, aguanta?: number];
 
 function salen(
   platos: DishCandidate[],
   despensa: Fila[],
   { lista = [], momento = CENA_DE_INVIERNO }: { lista?: string[]; momento?: CookingMoment } = {},
 ): Dish[] {
-  const filas: (UrgencyRow & { productName: string })[] = despensa.map(([id, quantity, caduca]) => ({
-    productId: id,
-    productName: CATALOGO.find((p) => p.id === id)!.name,
-    quantity,
-    expiryDate: caduca === undefined ? null : dentroDe(caduca),
-    useSoon: false,
-    minQuantity: null,
-  }));
+  const filas: (UrgencyRow & { productName: string })[] = despensa.map(
+    ([id, quantity, caduca, aguanta]) => ({
+      productId: id,
+      productName: CATALOGO.find((p) => p.id === id)!.name,
+      quantity,
+      expiryDate: caduca === undefined ? null : dentroDe(caduca),
+      estimate: aguanta === undefined ? null : { until: dentroDe(aguanta), days: 7 },
+      useSoon: false,
+      minQuantity: null,
+    }),
+  );
   return rankDishes({
     candidates: platos,
     index: INDICE,
@@ -300,8 +306,25 @@ const B = plato("B", ["Huevos"]);
   check("pero lo ya caducado no empuja a cocinarlo", ds[0]?.name === "A", nombres(ds));
   check(
     "aunque el plato sale, con su aviso",
-    ds[1]?.ingredients[0]?.urgency?.expired === true,
+    ds[1]?.ingredients[0]?.urgency?.state === "expired",
     ds[1]?.ingredients,
+  );
+}
+{
+  const ds = salen([A, B], [["patatas", 1], ["huevos", 1, undefined, 1]]);
+  check(
+    "lo fresco sin fecha empuja igual, y no dice que caduque",
+    ds[0]?.name === "B" &&
+      ds[0].ingredients[0]?.urgency?.label === "Aguanta un día más",
+    ds[0]?.ingredients,
+  );
+}
+{
+  const ds = salen([A, B], [["patatas", 1], ["huevos", 1, undefined, -2]]);
+  check(
+    "y pasado lo que suele aguantar deja de empujar, sin darlo por caducado",
+    ds[0]?.name === "A" && ds[1]?.ingredients[0]?.urgency?.state === "soon",
+    ds.map((d) => d.ingredients),
   );
 }
 {
@@ -321,13 +344,21 @@ const B = plato("B", ["Huevos"]);
 check("a igualdad se respeta el orden en que llegan", nombres(salen([B, A], DESPENSA)) === "B, A");
 
 {
+  const fila = (productId: string, quantity: number, dias: number, useSoon = false) => ({
+    productId,
+    quantity,
+    expiryDate: dentroDe(dias),
+    estimate: null,
+    useSoon,
+    minQuantity: null,
+  });
   const urgente = urgentProducts([
-    { productId: "huevos", quantity: 1, expiryDate: dentroDe(2), useSoon: false, minQuantity: null },
-    { productId: "huevos", quantity: 1, expiryDate: dentroDe(1), useSoon: false, minQuantity: null },
-    { productId: "huevos", quantity: 1, expiryDate: dentroDe(3), useSoon: false, minQuantity: null },
-    { productId: "patatas", quantity: 0, expiryDate: dentroDe(-1), useSoon: false, minQuantity: null },
-    { productId: "arroz", quantity: 1, expiryDate: dentroDe(200), useSoon: false, minQuantity: null },
-    { productId: "leche", quantity: 1, expiryDate: dentroDe(40), useSoon: true, minQuantity: null },
+    fila("huevos", 1, 2),
+    fila("huevos", 1, 1),
+    fila("huevos", 1, 3),
+    fila("patatas", 0, -1),
+    fila("arroz", 1, 200),
+    fila("leche", 1, 40, true),
   ]);
   check("de varias filas del mismo producto manda la que antes caduca", urgente.get("huevos")?.days === 1);
   check("lo agotado no corre prisa", !urgente.has("patatas"));

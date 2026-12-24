@@ -26,8 +26,9 @@
  * y la action devolvía «ok» sobre un ticket que seguía existiendo.
  *
  * Lo de la lista de la compra va en su propio archivo, `list-server.check.ts`; lo
- * de la invitación a un hogar, en `invite.check.ts`, y lo de los botones de «Qué
- * puedes cocinar», en `cookable-actions.check.ts`.
+ * de la invitación a un hogar, en `invite.check.ts`; lo de los botones de «Qué
+ * puedes cocinar», en `cookable-actions.check.ts`, y el día en que entra cada cosa
+ * en casa, en `stock-day.check.ts`.
  *
  * Lo que NO cubre: el cliente falso entiende `.eq()`/`.is()`/`.gte()` sobre
  * listas y da una fila única por tabla para `maybeSingle()` (que puede
@@ -66,6 +67,7 @@ import type { Database } from "@/lib/supabase/types";
 import { checkCookableActions } from "./cookable-actions.check";
 import { checkInvite } from "./invite.check";
 import { checkListServer } from "./list-server.check";
+import { checkStockDay } from "./stock-day.check";
 
 let fallos = 0;
 function check(nombre: string, condicion: boolean, extra?: unknown) {
@@ -1156,6 +1158,12 @@ await checkInvite(check);
 // ---------------------------------------------------------------------------
 
 await checkCookableActions(check);
+
+// ---------------------------------------------------------------------------
+// 15. El día en que entra cada cosa en casa
+// ---------------------------------------------------------------------------
+
+await checkStockDay(check);
 
 console.log(
   fallos === 0

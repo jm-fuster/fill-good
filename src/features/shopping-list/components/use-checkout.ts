@@ -11,11 +11,11 @@ import type { SyncedItem } from "../list-sync";
 
 /**
  * Lógica de "Finalizar compra" compartida por la CheckoutBar de `/lista` y el
- * footer del modo compra (L7). Vuelca lo marcado al inventario y redirige a la
- * revisión de caducidades; si no hay ids, `exitTo` decide a dónde se va (modo
+ * footer del modo compra (L7). Vuelca lo marcado al inventario y lleva a «Qué
+ * gastar primero»; si no hay ids, `exitTo` decide a dónde se va (modo
  * compra → `/lista`). Sin él se queda donde está.
  *
- * `origen=lista` distingue esta entrada a la revisión de la que llega tras
+ * `origen=lista` distingue esta entrada a esa pantalla de la que llega tras
  * confirmar un ticket: solo aquí tiene sentido ofrecer escanearlo (quien viene
  * de un ticket ya lo ha hecho).
  */

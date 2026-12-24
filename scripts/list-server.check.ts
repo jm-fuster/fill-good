@@ -43,9 +43,15 @@ type Escritura = { tabla: string; op: string; filtros: string[] };
 
 /**
  * Lo justo de PostgREST para las consultas de la lista. La usan también los
- * botones de «Qué puedes cocinar» (`cookable-actions.check.ts`).
+ * botones de «Qué puedes cocinar» (`cookable-actions.check.ts`) y quien escribe el
+ * día en que entra cada cosa (`stock-day.check.ts`).
+ *
+ * @param rpc Lo que contesta cada función de la base; sin decirlo, nada.
  */
-export function enMemoria(tablas: Tablas) {
+export function enMemoria(
+  tablas: Tablas,
+  rpc: Record<string, (args: Fila) => unknown> = {},
+) {
   const escrituras: Escritura[] = [];
   /** Tabla cuyas consultas fallan, para ver qué se contesta entonces. */
   const averia: { tabla: string | null } = { tabla: null };
@@ -107,6 +113,7 @@ export function enMemoria(tablas: Tablas) {
       maybeSingle: async () => contesta((filas) => filas[0] ?? null),
       single: async () => contesta((filas) => filas[0] ?? null),
       eq: (c: string, v: unknown) => (filtros.push([c, (x) => x === v]), cadena),
+      neq: (c: string, v: unknown) => (filtros.push([c, (x) => x !== v]), cadena),
       is: (c: string, v: unknown) => (filtros.push([c, (x) => (x ?? null) === v]), cadena),
       in: (c: string, vs: unknown[]) => (filtros.push([c, (x) => vs.includes(x)]), cadena),
       // Solo por `position`, que es la única que decide algo aquí (la siguiente).
@@ -127,6 +134,10 @@ export function enMemoria(tablas: Tablas) {
   };
   (globalThis as { __fakeSupabase?: unknown }).__fakeSupabase = {
     from,
+    rpc: async (nombre: string, args: Fila) => ({
+      data: rpc[nombre]?.(args) ?? null,
+      error: null,
+    }),
   } as unknown as SupabaseClient<Database>;
   return { tablas, escrituras, averia };
 }

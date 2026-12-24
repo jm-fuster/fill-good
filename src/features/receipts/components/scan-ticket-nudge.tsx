@@ -9,7 +9,7 @@ import type { PendingTicketTrip } from "@/features/shopping-list/queries";
 
 /**
  * Oferta de escanear el ticket de una compra cerrada desde la lista que aún no
- * lo tiene. Aparece justo después del checkout (la revisión de caducidades) y
+ * lo tiene. Aparece justo después del checkout («Qué gastar primero») y
  * sigue en `/lista` mientras el ticket se pueda emparejar, para quien llega a
  * casa con el papel en la mano un rato después.
  *

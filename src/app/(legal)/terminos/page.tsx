@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default function TerminosPage() {
   return (
-    <LegalPage title="Términos de uso" updated="27 de septiembre de 2026">
+    <LegalPage title="Términos de uso" updated="24 de diciembre de 2026">
       <p>
         Estos términos regulan el uso de <strong>Fill Good</strong>, la
         aplicación para gestionar la despensa del hogar, la lista de la
@@ -118,10 +118,13 @@ export default function TerminosPage() {
 
       <LegalSection title="7. Caducidades, avisos y precios">
         <p>
-          Las fechas de caducidad son las que tú registras, y los avisos
-          (incluidas las notificaciones push) son recordatorios que pueden
-          fallar o retrasarse. Nada de esto sustituye a comprobar el estado
-          real de un alimento antes de consumirlo.{" "}
+          Las fechas de caducidad son las que tú registras. Si un producto
+          fresco no tiene fecha, la app calcula lo que suele aguantar a partir
+          de su nombre y del día en que entró en casa. Es una orientación
+          general: no sabe cómo se ha conservado ni qué dice su envase, que
+          manda siempre. Los avisos (incluidas las notificaciones push) son
+          recordatorios que pueden fallar o retrasarse. Nada de esto sustituye
+          a comprobar el estado real de un alimento antes de consumirlo.{" "}
           <strong>
             No uses Fill Good como única referencia de seguridad alimentaria.
           </strong>

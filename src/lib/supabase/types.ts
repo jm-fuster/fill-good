@@ -388,6 +388,8 @@ export type Database = {
           updated_at: string;
           // desde 20260813120000: última respuesta del repaso de despensa.
           reviewed_at: string | null;
+          // desde 20261224120000: día en que entró lo último que se compró.
+          stocked_at: string | null;
         };
         Insert: {
           id?: string;
@@ -403,6 +405,7 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
           reviewed_at?: string | null;
+          stocked_at?: string | null;
         };
         Update: {
           id?: string;
@@ -418,6 +421,7 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
           reviewed_at?: string | null;
+          stocked_at?: string | null;
         };
         Relationships: [
           {

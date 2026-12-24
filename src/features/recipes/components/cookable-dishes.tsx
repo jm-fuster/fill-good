@@ -24,10 +24,9 @@ import {
   ResponsiveModalTitle,
 } from "@/components/ui/responsive-modal";
 import { safeAction } from "@/lib/action-error";
-import { expiryLabel } from "@/lib/dates";
 import { vibrateTick } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
-import type { Dish, DishGroup, DishIngredient, Urgency } from "../cookable";
+import type { Dish, DishGroup, DishIngredient } from "../cookable";
 import {
   addDishMissingToListAction,
   planDishTodayAction,
@@ -67,10 +66,6 @@ function dishLine(dish: Dish): string {
   ]
     .filter(Boolean)
     .join(" · ");
-}
-
-function urgencyLabel({ days }: Urgency): string {
-  return days === null ? "Consumir pronto" : expiryLabel(days);
 }
 
 /** El ingrediente que antes se pasa; sin fecha va detrás de los que la tienen. */
@@ -201,12 +196,12 @@ function DishRow({ dish, onPick }: { dish: Dish; onPick: () => void }) {
               <Badge
                 className={cn(
                   "h-auto shrink whitespace-normal border-transparent",
-                  urgent.urgency.expired
+                  urgent.urgency.state === "expired"
                     ? "bg-destructive/15 text-destructive"
                     : "bg-warning/15 text-warning",
                 )}
               >
-                {urgent.name}: {urgencyLabel(urgent.urgency).toLowerCase()}
+                {urgent.name}: {urgent.urgency.label.toLowerCase()}
               </Badge>
             ) : null}
           </span>
@@ -391,10 +386,10 @@ function IngredientRow({ ingredient }: { ingredient: DishIngredient }) {
           <span
             className={cn(
               "block text-xs",
-              urgency.expired ? "text-destructive" : "text-warning",
+              urgency.state === "expired" ? "text-destructive" : "text-warning",
             )}
           >
-            {urgencyLabel(urgency)}
+            {urgency.label}
           </span>
         ) : null}
       </span>

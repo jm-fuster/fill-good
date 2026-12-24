@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { normalizeName } from "@/lib/normalize";
 import { isKnownIcon } from "@/lib/product-icons/catalog";
+import { earliestDate, shiftDays, todayLocalISO } from "@/lib/dates";
 import { trackUsage } from "@/lib/usage";
 import { getCurrentHousehold } from "@/features/household/queries";
 import { refreshPriceInsights } from "@/features/prices/materialize";
@@ -26,15 +27,18 @@ import {
   expiryReviewSchema,
   starterItemsSchema,
 } from "./schemas";
-import { recordStockEvent } from "./events";
+import { EVENT_FOLD_WINDOW_MS, recordStockEvent } from "./events";
 import { answerToQuantity, type PantryAnswer } from "./pantry-review";
+import { estimateFreshness, restocked } from "./shelf-life";
+import { freshnessLabel, readFreshness } from "./status";
 
 export type ActionState = { error?: string; ok?: boolean };
 
+/** `due`: lo que suele aguantar lo recién añadido, si no lleva fecha y se sabe. */
 export async function addInventoryAction(
   _prev: ActionState,
   formData: FormData,
-): Promise<ActionState> {
+): Promise<ActionState & { due?: string }> {
   const household = await getCurrentHousehold();
   if (!household) return { error: "No perteneces a ningún hogar." };
   const { userId } = await auth();
@@ -148,6 +152,7 @@ export async function addInventoryAction(
     .eq("location", d.location)
     .maybeSingle();
 
+  let expiry = d.expiryDate;
   if (invExisting) {
     // La política de reposición (addStockQuantity): sumar solo lo que se puede
     // convertir honestamente, y siempre en la unidad que YA tiene la fila —
@@ -176,23 +181,16 @@ export async function addInventoryAction(
     }
     // De las caducidades, la MÁS PRÓXIMA: el aviso de «caduca pronto» no se
     // pierde porque el lote nuevo dure más (mismo criterio que la fusión).
-    // Salvo que la fila estuviera a cero: esa fecha era del lote que se acabó,
-    // y heredarla hacía nacer «Caducado» lo recién comprado.
+    // Salvo que la fila estuviera a cero: esa fecha era del lote que se acabó.
     const wasEmpty = Number(invExisting.quantity) === 0;
-    const expiry = wasEmpty
-      ? (d.expiryDate ?? null)
-      : d.expiryDate && invExisting.expiry_date
-        ? d.expiryDate < invExisting.expiry_date
-          ? d.expiryDate
-          : invExisting.expiry_date
-        : (d.expiryDate ?? invExisting.expiry_date);
+    if (!wasEmpty) expiry = earliestDate([expiry, invExisting.expiry_date]);
     const { error: updErr } = await supabase
       .from("inventory_items")
       .update({
         quantity: merged,
         updated_by: userId,
+        ...restocked(wasEmpty),
         expiry_date: expiry,
-        ...(wasEmpty ? { use_soon: false } : {}),
       })
       .eq("id", invExisting.id);
     if (updErr) return { error: "No se pudo añadir al inventario." };
@@ -210,7 +208,15 @@ export async function addInventoryAction(
   }
 
   revalidatePath("/inventario");
-  return { ok: true };
+  const freshness = readFreshness(
+    estimateFreshness(d.name, {
+      location: d.location,
+      quantity: d.quantity,
+      expiry_date: expiry,
+      stocked_at: todayLocalISO(),
+    }),
+  );
+  return { ok: true, due: freshness ? freshnessLabel(freshness) : undefined };
 }
 
 /**
@@ -258,6 +264,8 @@ export async function addStarterItemsAction(
     location: p.default_location,
     quantity: 1,
     unit: p.default_unit,
+    // Ya estaba en casa cuando se marcó, así que lleva por lo menos un día.
+    stocked_at: shiftDays(todayLocalISO(), -1),
     updated_by: userId,
   }));
 
@@ -281,6 +289,21 @@ export type QuantityState = ActionState & {
   /** `updated_at` de la fila tras escribir: fecha el número para la tarjeta. */
   updatedAt?: string;
 };
+
+/**
+ * Subir de cero es haber comprado más, salvo que la fila se quedara a cero hace un
+ * momento: entonces es corregir un «−» de más y todo sigue como estaba.
+ */
+function isNewStock(
+  before: { quantity: number; updated_at: string },
+  next: number,
+): boolean {
+  return (
+    Number(before.quantity) === 0 &&
+    next > 0 &&
+    Date.now() - Date.parse(before.updated_at) > EVENT_FOLD_WINDOW_MS
+  );
+}
 
 /** Cuántas veces se reintenta si la fila cambia entre la lectura y la escritura. */
 const QUANTITY_ATTEMPTS = 3;
@@ -319,7 +342,7 @@ export async function changeInventoryQuantityAction(
   for (let attempt = 0; attempt < QUANTITY_ATTEMPTS; attempt += 1) {
     const { data: prev, error: readErr } = await supabase
       .from("inventory_items")
-      .select("household_id, product_id, quantity, unit")
+      .select("household_id, product_id, quantity, unit, updated_at")
       .eq("household_id", household.id)
       .eq("id", id)
       .maybeSingle();
@@ -333,7 +356,11 @@ export async function changeInventoryQuantityAction(
 
     const { data: written, error } = await supabase
       .from("inventory_items")
-      .update({ quantity: next, updated_by: userId })
+      .update({
+        quantity: next,
+        updated_by: userId,
+        ...(isNewStock(prev, next) ? restocked(true) : {}),
+      })
       .eq("household_id", household.id)
       .eq("id", id)
       .eq("quantity", prev.quantity)
@@ -473,17 +500,84 @@ export async function updateInventoryAction(
   // (best-effort; el aviso reaparece igualmente al confirmar el próximo ticket).
   await refreshPriceInsights(supabase, household.id, [d.productId]);
 
-  // Ubicación de destino: si ya existe una fila del mismo producto en esa
-  // ubicación (unique household_id, product_id, location), fusionamos sumando
-  // cantidades y borramos la fila movida; si no, movemos la fila.
-  const { data: occupant } = await supabase
+  const saved = await saveRow(supabase, household.id, userId, {
+    id: d.inventoryId,
+    location: d.location,
+    quantity: d.quantity,
+    unit: d.unit,
+    expiryDate: d.expiryDate,
+    useSoon: d.useSoon,
+  });
+  if (saved.error) return { error: saved.error };
+  /*
+    Aquí el «ok» sobre cero filas era peor que en el stepper, porque este
+    formulario ya ha escrito ANTES en `products` (nombre, unidad, mínimo,
+    envase). Si la fila de inventario desapareció entre tanto, el producto
+    quedaba renombrado y la fila sin actualizar —un guardado a medias— y la
+    pantalla decía «Cambios guardados» sobre las dos cosas.
+
+    No se puede deshacer lo de `products` (no hay transacción), así que lo que
+    toca es decir exactamente qué pasó en vez de fingir que todo fue bien.
+  */
+  if (saved.gone) {
+    return {
+      error:
+        "Ese producto ya no está en tu inventario: se guardaron sus datos, pero no la cantidad ni la caducidad.",
+    };
+  }
+
+  revalidatePath("/inventario");
+  return { ok: true };
+}
+
+/**
+ * Guarda una fila del inventario y, si cambia de sitio, la junta con la que ya
+ * hubiera allí: hay una por producto y sitio (unique household_id, product_id,
+ * location). Lo comparten la ficha y «Qué gastar primero», que no toca ni la
+ * cantidad ni la unidad.
+ *
+ * `gone` es que la fila ya no estaba; qué se dice entonces lo sabe quien llama.
+ */
+async function saveRow(
+  supabase: ReturnType<typeof createServerSupabaseClient>,
+  householdId: string,
+  userId: string | null,
+  next: {
+    id: string;
+    location: LocationType;
+    expiryDate: string | null;
+    useSoon: boolean;
+    quantity?: number;
+    unit?: UnitType;
+  },
+): Promise<{ error?: string; gone?: boolean }> {
+  const { data: before, error: readErr } = await supabase
     .from("inventory_items")
-    .select("id, quantity, unit, expiry_date, use_soon")
-    .eq("household_id", household.id)
-    .eq("product_id", d.productId)
-    .eq("location", d.location)
-    .neq("id", d.inventoryId)
+    .select("product_id, location, quantity, unit, stocked_at, updated_at")
+    .eq("household_id", householdId)
+    .eq("id", next.id)
     .maybeSingle();
+  if (readErr) return { error: "No se pudo guardar." };
+  if (!before) return { gone: true };
+
+  const quantity = next.quantity ?? Number(before.quantity);
+  const unit = next.unit ?? before.unit;
+  const moves = before.location !== next.location;
+  const leavesFreezer = moves && before.location === "freezer";
+  // Cuenta desde hoy lo recién comprado y lo que sale del congelador, donde el
+  // tiempo no corría. Lo demás sigue con el día que tenía.
+  const startsToday = isNewStock(before, quantity) || leavesFreezer;
+  const stockedAt = startsToday ? todayLocalISO() : before.stocked_at;
+
+  const { data: occupant } = moves
+    ? await supabase
+        .from("inventory_items")
+        .select("id, quantity, unit, expiry_date, use_soon, stocked_at")
+        .eq("household_id", householdId)
+        .eq("product_id", before.product_id)
+        .eq("location", next.location)
+        .maybeSingle()
+    : { data: null };
 
   // Sumar magnitudes de unidades distintas (2 ud + 0,7 kg) daría un número sin
   // significado, así que se rechaza en vez de fusionar a ciegas. Pero solo hay
@@ -492,28 +586,26 @@ export async function updateInventoryAction(
   // inventory_events, no se pierde). Sin esto, la fila agotada que dejaba una
   // fusión de duplicados bloqueaba el movimiento sin nada visible que unificar.
   let target = occupant;
-  if (target && d.unit && target.unit !== d.unit) {
+  if (target && target.unit !== unit) {
     if (Number(target.quantity) === 0) {
       const { error: delErr } = await supabase
         .from("inventory_items")
         .delete()
-        .eq("household_id", household.id)
+        .eq("household_id", householdId)
         .eq("id", target.id);
       if (delErr) return { error: "No se pudo mover el producto." };
       target = null;
-    } else if (d.quantity === 0) {
+    } else if (quantity === 0) {
       // La fila movida es la vacía: quitarla y dejar intacta la del destino.
       const { error: delErr } = await supabase
         .from("inventory_items")
         .delete()
-        .eq("household_id", household.id)
-        .eq("id", d.inventoryId);
-      if (delErr) return { error: "No se pudo mover el producto." };
-      revalidatePath("/inventario");
-      return { ok: true };
+        .eq("household_id", householdId)
+        .eq("id", next.id);
+      return delErr ? { error: "No se pudo mover el producto." } : {};
     } else {
       return {
-        error: `En ${LOCATION_LABELS[d.location].toLowerCase()} ya tienes ${formatQuantity(Number(target.quantity), target.unit)} de este producto, y esta fila va en ${UNIT_LABELS[d.unit]}. Unifica las unidades antes de moverlo.`,
+        error: `En ${LOCATION_LABELS[next.location].toLowerCase()} ya tienes ${formatQuantity(Number(target.quantity), target.unit)} de este producto, y esta fila va en ${UNIT_LABELS[unit]}. Unifica las unidades antes de moverlo.`,
       };
     }
   }
@@ -527,64 +619,78 @@ export async function updateInventoryAction(
     // Un destino a cero no aporta lote: su fecha y su aviso eran de lo que se
     // acabó, así que mandan los de la fila movida.
     const targetEmpty = Number(target.quantity) === 0;
-    const expiry = targetEmpty
-      ? d.expiryDate
-      : d.expiryDate && target.expiry_date
-        ? d.expiryDate < target.expiry_date
-          ? d.expiryDate
-          : target.expiry_date
-        : (d.expiryDate ?? target.expiry_date);
     const { error: mergeErr } = await supabase
       .from("inventory_items")
       .update({
-        quantity: Number(target.quantity) + d.quantity,
-        expiry_date: expiry,
-        use_soon: d.useSoon || (!targetEmpty && target.use_soon),
+        quantity: Number(target.quantity) + quantity,
+        expiry_date: targetEmpty
+          ? next.expiryDate
+          : earliestDate([next.expiryDate, target.expiry_date]),
+        use_soon: next.useSoon || (!targetEmpty && target.use_soon),
+        stocked_at: earliestDate([
+          quantity > 0 ? stockedAt : null,
+          targetEmpty ? null : target.stocked_at,
+        ]),
         updated_by: userId,
       })
-      .eq("household_id", household.id)
+      .eq("household_id", householdId)
       .eq("id", target.id);
     if (mergeErr) return { error: "No se pudo mover el producto." };
     await supabase
       .from("inventory_items")
       .delete()
-      .eq("household_id", household.id)
-      .eq("id", d.inventoryId);
+      .eq("household_id", householdId)
+      .eq("id", next.id);
   } else {
-    const { data: tocadas, error: invErr } = await supabase
+    const { data: written, error: invErr } = await supabase
       .from("inventory_items")
       .update({
-        location: d.location,
-        quantity: d.quantity,
-        ...(d.unit ? { unit: d.unit } : {}),
-        expiry_date: d.expiryDate,
-        use_soon: d.useSoon,
+        location: next.location,
+        ...(next.quantity === undefined ? {} : { quantity }),
+        ...(next.unit ? { unit } : {}),
+        expiry_date: next.expiryDate,
+        use_soon: next.useSoon,
+        ...(startsToday ? { stocked_at: stockedAt } : {}),
         updated_by: userId,
       })
-      .eq("household_id", household.id)
-      .eq("id", d.inventoryId)
+      .eq("household_id", householdId)
+      .eq("id", next.id)
       .select("id");
     if (invErr) return { error: "No se pudo guardar." };
-    /*
-      Aquí el «ok» sobre cero filas era peor que en el stepper, porque este
-      formulario ya ha escrito ANTES en `products` (nombre, unidad, mínimo,
-      envase). Si la fila de inventario desapareció entre tanto, el producto
-      quedaba renombrado y la fila sin actualizar —un guardado a medias— y la
-      pantalla decía «Cambios guardados» sobre las dos cosas.
-
-      No se puede deshacer lo de `products` (no hay transacción), así que lo que
-      toca es decir exactamente qué pasó en vez de fingir que todo fue bien.
-    */
-    if (!tocadas || tocadas.length === 0) {
-      return {
-        error:
-          "Ese producto ya no está en tu inventario: se guardaron sus datos, pero no la cantidad ni la caducidad.",
-      };
-    }
+    if (!written || written.length === 0) return { gone: true };
   }
 
-  revalidatePath("/inventario");
-  return { ok: true };
+  // Lo que sale del congelador para gastarlo no cambia de sitio habitual: la
+  // próxima vez se congelará igual. Salvo que entrara hoy, que es corregir.
+  if (moves && (!leavesFreezer || before.stocked_at === todayLocalISO())) {
+    await rememberLocation(
+      supabase,
+      householdId,
+      before.product_id,
+      next.location,
+    );
+  }
+  return {};
+}
+
+/**
+ * Apunta dónde se guarda un producto, que es donde entrará la próxima compra. Sin
+ * esto todo volvía a su sitio de nacimiento, casi siempre la despensa: lo movido
+ * salía duplicado y el pollo que se congela cada semana avisaba cada semana.
+ *
+ * No se mira si falla: lo que se ha pedido, mover la fila, ya está hecho.
+ */
+async function rememberLocation(
+  supabase: ReturnType<typeof createServerSupabaseClient>,
+  householdId: string,
+  productId: string,
+  location: LocationType,
+): Promise<void> {
+  await supabase
+    .from("products")
+    .update({ default_location: location })
+    .eq("household_id", householdId)
+    .eq("id", productId);
 }
 
 /**
@@ -725,7 +831,9 @@ export async function mergeInventoryRowsAction(
 
   const { data: target } = await supabase
     .from("inventory_items")
-    .select("id, product_id, location, quantity, unit, expiry_date, use_soon")
+    .select(
+      "id, product_id, location, quantity, unit, expiry_date, use_soon, stocked_at",
+    )
     .eq("household_id", household.id)
     .eq("id", targetInventoryId)
     .maybeSingle();
@@ -733,7 +841,7 @@ export async function mergeInventoryRowsAction(
 
   const { data: othersData, error: othersErr } = await supabase
     .from("inventory_items")
-    .select("id, location, quantity, unit, expiry_date, use_soon")
+    .select("id, location, quantity, unit, expiry_date, use_soon, stocked_at")
     .eq("household_id", household.id)
     .eq("product_id", target.product_id)
     .neq("id", target.id);
@@ -773,10 +881,7 @@ export async function mergeInventoryRowsAction(
   const mergedQuantity = stocked.reduce((sum, r) => sum + Number(r.quantity), 0);
   // De las fechas, la MÁS PRÓXIMA: quedarse la del destino escondería el lote
   // que caduca esta semana, que es el aviso por el que existe la pantalla.
-  const mergedExpiry = contributing
-    .map((r) => r.expiry_date)
-    .filter((d): d is string => d !== null)
-    .sort()[0];
+  const mergedExpiry = earliestDate(contributing.map((r) => r.expiry_date));
   const mergedUseSoon = contributing.some((r) => r.use_soon);
 
   const { error: updErr } = await supabase
@@ -784,8 +889,9 @@ export async function mergeInventoryRowsAction(
     .update({
       quantity: mergedQuantity,
       unit: mergedUnit,
-      expiry_date: mergedExpiry ?? null,
+      expiry_date: mergedExpiry,
       use_soon: mergedUseSoon,
+      stocked_at: earliestDate(contributing.map((r) => r.stocked_at)),
       updated_by: userId,
     })
     .eq("household_id", household.id)
@@ -801,6 +907,12 @@ export async function mergeInventoryRowsAction(
       others.map((r) => r.id),
     );
   if (delErr) return { error: "No se pudo juntar el producto." };
+  await rememberLocation(
+    supabase,
+    household.id,
+    target.product_id,
+    target.location,
+  );
 
   revalidatePath("/inventario");
   return { ok: true };
@@ -899,13 +1011,13 @@ export type ExpiryReviewUpdate = {
   id: string;
   expiryDate: string | null;
   useSoon: boolean;
+  location: LocationType;
 };
 
 /**
- * Revisión de caducidades tras la compra: fija `expiry_date` / `use_soon` en
- * lote para los items recién comprados. Solo escribe filas que cambian de
- * verdad, y solo del hogar activo. Es idempotente y opcional (omitir no llama a
- * esta acción).
+ * Lo que se ha corregido en «Qué gastar primero», tras la compra: la fecha del
+ * envase, el «consumir pronto» y si va al congelador, solo de las filas que se han
+ * tocado y si son del hogar activo. Sin nada tocado, la pantalla no llama aquí.
  */
 export async function saveExpiryReviewAction(
   updates: ExpiryReviewUpdate[],
@@ -921,40 +1033,28 @@ export async function saveExpiryReviewAction(
 
   const supabase = createServerSupabaseClient();
   let guardadas = 0;
-  for (const u of parsed.data.updates) {
-    const { data, error } = await supabase
-      .from("inventory_items")
-      .update({
-        expiry_date: u.expiryDate,
-        use_soon: u.useSoon,
-        updated_by: userId,
-      })
-      .eq("household_id", household.id)
-      .eq("id", u.id)
-      .select("id");
-    if (error) return { error: "No se pudieron guardar los cambios." };
-    if (data && data.length > 0) guardadas += 1;
+  let fallo: string | undefined;
+  for (const update of parsed.data.updates) {
+    const saved = await saveRow(supabase, household.id, userId, update);
+    if (saved.error) fallo ??= saved.error;
+    else if (!saved.gone) guardadas += 1;
   }
+  if (guardadas > 0) revalidatePath("/inventario");
+  if (fallo) return { error: fallo };
 
   /*
-    Esta pantalla llega desde la confirmación de un ticket con una lista de ids
-    en la URL, así que entre que se abre y se pulsa «Guardar» cabe de todo: que
-    el otro móvil borre esos productos, o que la URL se haya compartido y lleve
-    ids de otro hogar. Con el bucle sin contar nada, el usuario repasaba veinte
-    caducidades, veía «Caducidades guardadas» y volvía al inventario con las
-    fechas sin poner.
+    A esta pantalla se llega con una lista de ids en la URL, así que entre que se
+    abre y se pulsa «Listo» cabe de todo: que el otro móvil borre esos productos,
+    o que la URL se haya compartido y lleve ids de otro hogar. Con el bucle sin
+    contar nada, la app decía que las fechas estaban guardadas y no lo estaban.
 
-    No se exige que se guarden TODAS —que una fila de las veinte haya
-    desaparecido no invalida las otras diecinueve— pero cero de veinte no es un
-    éxito, es no haber hecho nada.
+    No se exige que se guarden TODAS —que una fila de tres haya desaparecido no
+    invalida las otras dos— pero ninguna de tres no es un éxito, es no haber
+    hecho nada.
   */
-  if (parsed.data.updates.length > 0 && guardadas === 0) {
-    return {
-      error: "Esos productos ya no están en tu inventario. Vuelve a abrir la revisión.",
-    };
+  if (guardadas === 0) {
+    return { error: "Esos productos ya no están en tu inventario." };
   }
-
-  revalidatePath("/inventario");
   return { ok: true };
 }
 

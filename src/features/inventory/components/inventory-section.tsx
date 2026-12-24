@@ -46,7 +46,7 @@ const STAGGER = [
  * Tres decisiones que no son de estilo:
  *
  * 1. **Plegado no es silenciado.** La cabecera lleva siempre el recuento de lo
- *    caducado y lo que caduca pronto que hay dentro, así que cerrar la despensa
+ *    caducado y lo que hay que gastar pronto, así que cerrar la despensa
  *    nunca esconde el aviso que justifica la app. Sin esto, plegar sería una
  *    forma de que se te pudra la comida sin enterarte.
  * 2. **Buscando o filtrando no se pliega** (`locked`): la sección se fuerza
@@ -177,7 +177,7 @@ export function InventorySection({
           <Clock aria-hidden />
           {urgency.soon}
           <span className="sr-only">
-            {urgency.soon === 1 ? "caduca pronto" : "caducan pronto"}
+            para gastar pronto
           </span>
         </Badge>
       ) : null}

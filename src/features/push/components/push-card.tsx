@@ -34,7 +34,7 @@ const DEFAULT_PREFS: PushPrefs = {
 // preferencia se conserva en BD y en DEFAULT_PREFS para no tocar el contrato de
 // las actions, pero prometer un toggle sin aviso detrás sería deshonesto.
 const PREF_LABELS: { key: keyof PushPrefs; label: string; hint: string }[] = [
-  { key: "expiry", label: "Caducidades", hint: "Resumen diario de lo que caduca" },
+  { key: "expiry", label: "Caducidades", hint: "Resumen diario de lo que toca gastar" },
   { key: "price", label: "Avisos de precio", hint: "Cuando sube algo habitual" },
   { key: "wins", label: "Resumen del mes", hint: "Una vez al mes, el día 1" },
 ];
