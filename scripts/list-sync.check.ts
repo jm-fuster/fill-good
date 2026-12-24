@@ -659,6 +659,19 @@ function servidorFalso(filas: Item[]) {
   return { rows, peticiones, estado, post };
 }
 
+/**
+ * Espera a que no quede ninguna petición en marcha. Si la relectura que pidió el
+ * caso anterior contesta en mitad del siguiente, la fila se va de la pantalla
+ * antes de tocarla; con el ordenador cargado llegó a pasar.
+ */
+async function enCalma(servidor: ReturnType<typeof servidorFalso>) {
+  // Dos veces seguidas: de una respuesta a la relectura que provoca hay un hueco.
+  for (let quieto = 0; quieto < 2; ) {
+    await espera(10);
+    quieto = servidor.estado.aLaVez === 0 ? quieto + 1 : 0;
+  }
+}
+
 /** El almacén del móvil: sobrevive a cerrar la app y lo comparten las pestañas. */
 function almacen(): DeviceStorage & { textos: Map<string, string> } {
   const textos = new Map<string, string>();
@@ -914,6 +927,7 @@ seccion("Cambiar de idea mientras viaja");
   );
 
   // La otra persona ya la había quitado, y aquí también se quita.
+  await enCalma(servidor);
   servidor.rows.delete("leche");
   p.store.change("leche", { checked: true });
   await espera(5);
@@ -926,6 +940,7 @@ seccion("Cambiar de idea mientras viaja");
   );
 
   // La misma situación, pero aquí se pulsa «Deshacer»: se quiere de vuelta.
+  await enCalma(servidor);
   servidor.rows.delete("sal");
   p.store.change("sal", { checked: true });
   await espera(5);
