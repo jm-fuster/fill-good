@@ -17,8 +17,15 @@ const buttonVariants = cva(
           "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:
           "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
+        /* Los tintes no son los de shadcn: medido, su 20 % en oscuro deja el texto
+           a 4,34:1 sobre card, y al pasar el ratón bajaba a 3,62 en oscuro y a
+           4,19 en claro (AA pide 4,5). En oscuro va al 15 %, como los badges
+           (4,7), y al pasar el ratón el fondo sube 10 puntos y el texto se
+           refuerza con un 20 % de foreground, que no baja de 4,99 en ningún
+           tema. En oklab y no en oklch, que girando el tono hacia el verde
+           sacaba un marrón. */
         destructive:
-          "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
+          "bg-destructive/10 text-destructive hover:bg-destructive/20 hover:text-[color-mix(in_oklab,var(--destructive),var(--foreground)_20%)] focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/15 dark:hover:bg-destructive/25 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
