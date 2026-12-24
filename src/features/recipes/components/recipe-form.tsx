@@ -954,14 +954,7 @@ export function RecipeForm({
 
       {isEdit ? (
         <ResponsiveModal open={deleteOpen} onOpenChange={setDeleteOpen}>
-          <ResponsiveModalContent
-            // En escritorio el foco inicial debe caer en la acción segura,
-            // no en la destructiva (que es el primer focusable del DOM).
-            onOpenAutoFocus={(event) => {
-              event.preventDefault();
-              document.getElementById("recipe-delete-cancel")?.focus();
-            }}
-          >
+          <ResponsiveModalContent>
             <ResponsiveModalHeader>
               <ResponsiveModalTitle>¿Eliminar esta receta?</ResponsiveModalTitle>
               <ResponsiveModalDescription>
@@ -980,7 +973,7 @@ export function RecipeForm({
                 {deleting ? "Eliminando…" : "Sí, eliminar"}
               </Button>
               <ResponsiveModalClose asChild>
-                <Button id="recipe-delete-cancel" type="button" variant="ghost">
+                <Button type="button" variant="ghost">
                   Cancelar
                 </Button>
               </ResponsiveModalClose>

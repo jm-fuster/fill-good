@@ -53,7 +53,7 @@ const NON_TEXT_INPUT_TYPES = new Set([
   "submit",
 ]);
 
-function isTextField(element: Element | null): element is HTMLElement {
+export function isTextField(element: Element | null): element is HTMLElement {
   if (element instanceof HTMLTextAreaElement) return true;
   if (element instanceof HTMLInputElement)
     return !NON_TEXT_INPUT_TYPES.has(element.type);

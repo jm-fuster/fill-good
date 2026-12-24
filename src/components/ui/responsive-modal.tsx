@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
+import { tabbableIn, useFocusReturn } from "@/hooks/use-focus-return";
 import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import {
@@ -217,8 +218,6 @@ function ResponsiveModalContent({
   className,
   overlayClassName,
   children,
-  onOpenAutoFocus,
-  onCloseAutoFocus,
   noDrag,
 }: {
   className?: string;
@@ -229,14 +228,6 @@ function ResponsiveModalContent({
    */
   overlayClassName?: string;
   children?: React.ReactNode;
-  /** Útil en confirmaciones destructivas para enfocar la acción segura. */
-  onOpenAutoFocus?: (event: Event) => void;
-  /**
-   * Para devolver el foco a lo que abrió el modal. Hace falta decirlo porque
-   * Radix solo sabe devolvérselo a su propio trigger, y los modales de la app se
-   * abren con `open`: sin esto, al cerrar, el foco cae al principio de la página.
-   */
-  onCloseAutoFocus?: (event: Event) => void;
   /**
    * Desactiva el arrastre del bottom sheet DENTRO del contenido. Necesario
    * cuando el contenido tiene su propio arrastre vertical (reordenar filas): sin
@@ -247,6 +238,27 @@ function ResponsiveModalContent({
   noDrag?: boolean;
 }) {
   const isDesktop = useIsDesktopModal();
+  // Al cerrar, el foco vuelve a lo que abrió el panel.
+  const { onOpenAutoFocus, onCloseAutoFocus } = useFocusReturn();
+
+  function handleOpenAutoFocus(event: Event) {
+    onOpenAutoFocus();
+    const panel = event.target as HTMLElement;
+    if (!isDesktop) {
+      // vaul deja el foco fuera para que el primer campo no abra el teclado, y
+      // así el tabulador —y el lector de pantalla— seguían por la página de
+      // detrás. En el propio panel no abre nada, y se lee su título.
+      event.preventDefault();
+      panel.focus({ preventScroll: true });
+      return;
+    }
+    // Radix enfoca el primer control, y en una confirmación ese es el botón
+    // rojo: dejar pulsado Intro la abría y la aceptaba. Se pasa al siguiente.
+    const [first, ...rest] = tabbableIn(panel);
+    if (first?.dataset.variant !== "destructive") return;
+    event.preventDefault();
+    rest.find((control) => control.dataset.variant !== "destructive")?.focus();
+  }
 
   if (isDesktop) {
     // El ancho lo da DialogContent; p-0 para que header/form/footer controlen
@@ -258,7 +270,7 @@ function ResponsiveModalContent({
           className,
         )}
         overlayClassName={overlayClassName}
-        onOpenAutoFocus={onOpenAutoFocus}
+        onOpenAutoFocus={handleOpenAutoFocus}
         onCloseAutoFocus={onCloseAutoFocus}
       >
         {children}
@@ -268,9 +280,9 @@ function ResponsiveModalContent({
 
   return (
     <DrawerContent
-      className={className}
+      className={cn("outline-none", className)}
       overlayClassName={overlayClassName}
-      onOpenAutoFocus={onOpenAutoFocus}
+      onOpenAutoFocus={handleOpenAutoFocus}
       onCloseAutoFocus={onCloseAutoFocus}
     >
       <KeyboardInsetTracker />

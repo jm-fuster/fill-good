@@ -4,6 +4,7 @@ import * as React from "react"
 import { Command as CommandPrimitive } from "cmdk"
 
 import { cn } from "@/lib/utils"
+import { useFocusReturn } from "@/hooks/use-focus-return"
 import {
   Dialog,
   DialogContent,
@@ -46,6 +47,8 @@ function CommandDialog({
   className?: string
   showCloseButton?: boolean
 }) {
+  const focusReturn = useFocusReturn()
+
   return (
     <Dialog {...props}>
       <DialogHeader className="sr-only">
@@ -58,6 +61,7 @@ function CommandDialog({
           className
         )}
         showCloseButton={showCloseButton}
+        {...focusReturn}
       >
         {children}
       </DialogContent>

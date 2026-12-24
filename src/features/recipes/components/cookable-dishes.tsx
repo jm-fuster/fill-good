@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -99,7 +99,6 @@ export function CookableDishes({
 }) {
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<Dish | null>(null);
-  const pickedRow = useRef<HTMLButtonElement | null>(null);
   // Si el plato ha dejado de salir (lo que lo sostenía se ha gastado en el otro
   // móvil), la ficha sigue enseñando lo último que se supo de él.
   const dish =
@@ -114,8 +113,7 @@ export function CookableDishes({
           <DishGroupSection
             key={group.away}
             group={group}
-            onPick={(d, row) => {
-              pickedRow.current = row;
+            onPick={(d) => {
               setPicked(d);
               setOpen(true);
             }}
@@ -123,20 +121,7 @@ export function CookableDishes({
         ))}
       </div>
       <ResponsiveModal open={open} onOpenChange={setOpen}>
-        {/* La lista se recorre abriendo un plato tras otro, así que el foco entra
-            en la ficha —en móvil el panel no lo coge solo y el teclado seguía en
-            la lista de detrás— y al cerrarla vuelve al plato, no al principio. */}
-        <ResponsiveModalContent
-          className="outline-none"
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            (event.target as HTMLElement).focus();
-          }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            pickedRow.current?.focus();
-          }}
-        >
+        <ResponsiveModalContent>
           {dish ? (
             <DishDetails
               dish={dish}
@@ -155,7 +140,7 @@ function DishGroupSection({
   onPick,
 }: {
   group: DishGroup;
-  onPick: (dish: Dish, row: HTMLButtonElement) => void;
+  onPick: (dish: Dish) => void;
 }) {
   const [showAll, setShowAll] = useState(false);
   const { away, dishes } = group;
@@ -173,7 +158,7 @@ function DishGroupSection({
       <ul className="flex flex-col gap-2 lg:grid lg:grid-cols-2 lg:gap-3 xl:grid-cols-3">
         {visible.map((dish) => (
           <li key={dish.key}>
-            <DishRow dish={dish} onPick={(row) => onPick(dish, row)} />
+            <DishRow dish={dish} onPick={() => onPick(dish)} />
           </li>
         ))}
       </ul>
@@ -192,18 +177,12 @@ function DishGroupSection({
   );
 }
 
-function DishRow({
-  dish,
-  onPick,
-}: {
-  dish: Dish;
-  onPick: (row: HTMLButtonElement) => void;
-}) {
+function DishRow({ dish, onPick }: { dish: Dish; onPick: () => void }) {
   const urgent = mostUrgent(dish);
   return (
     <button
       type="button"
-      onClick={(event) => onPick(event.currentTarget)}
+      onClick={onPick}
       className="flex h-full w-full items-center gap-3 rounded-xl border bg-card p-3 text-left transition-colors hover:bg-muted"
     >
       {/* Arriba y no centrado: en escritorio las tarjetas de una fila igualan la

@@ -850,14 +850,7 @@ export function MenuView({
         open={confirmReplace}
         onOpenChange={(o) => !o && setConfirmReplace(false)}
       >
-        <ResponsiveModalContent
-          // Como en «¿Eliminar esta receta?»: el foco inicial cae en la acción
-          // segura y no en la destructiva, que es la primera del DOM.
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            document.getElementById("menu-replace-cancel")?.focus();
-          }}
-        >
+        <ResponsiveModalContent>
           <ResponsiveModalHeader>
             <ResponsiveModalTitle>Rehacer todo el menú</ResponsiveModalTitle>
             <ResponsiveModalDescription>
@@ -879,7 +872,7 @@ export function MenuView({
               {generating ? "Rehaciendo…" : "Rehacer todo"}
             </Button>
             <ResponsiveModalClose asChild>
-              <Button id="menu-replace-cancel" type="button" variant="ghost">
+              <Button type="button" variant="ghost">
                 Cancelar
               </Button>
             </ResponsiveModalClose>
