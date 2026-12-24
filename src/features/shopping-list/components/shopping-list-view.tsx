@@ -34,7 +34,6 @@ import { useNavListBadge } from "@/components/layout/nav-list-count";
 import { ProductIcon } from "@/components/product-icon";
 import { ChainChip } from "@/components/chain-chip";
 import { actionErrorMessage, safeAction } from "@/lib/action-error";
-import { normalizeName } from "@/lib/normalize";
 import { cn } from "@/lib/utils";
 import { vibrateTick } from "@/lib/haptics";
 import { useSwipeAction } from "@/hooks/use-swipe-action";
@@ -44,11 +43,7 @@ import type { StoreCategory } from "@/features/categories/queries";
 import { chainLabel } from "@/features/prices/chains";
 import type { ChainSavingsTip } from "@/features/prices/chain-savings";
 import { ScanTicketNudge } from "@/features/receipts/components/scan-ticket-nudge";
-import {
-  defaultListQuantity,
-  formatPurchaseQuantity,
-  listTotalLabel,
-} from "@/lib/units";
+import { formatPurchaseQuantity, listTotalLabel } from "@/lib/units";
 import {
   usePersistedChoice,
   usePersistedFlag,
@@ -77,10 +72,22 @@ import {
 } from "../actions";
 import { suggestionReasonLabel } from "../suggestion-reason";
 import { groupByCategory } from "../grouping";
+import {
+  catalogFields,
+  joinsExistingRow,
+  optimisticItem,
+  sameArticle,
+} from "../quick-add";
 import { AddItemsPicker } from "./add-items-picker";
-import { runAddAction, showAddResultToast, type AddInput } from "./add-item";
+import {
+  runAddAction,
+  showAddResultToast,
+  type AddInput,
+  type AddOutcome,
+} from "./add-item";
 import { ItemReorderList } from "./item-reorder-list";
 import { QuantityStepper } from "./quantity-stepper";
+import { QuickAddForm } from "./quick-add-form";
 import { useCheckout } from "./use-checkout";
 import { CheckoutLabel } from "./checkout-label";
 import { EditListItemDrawer } from "./edit-list-item-drawer";
@@ -104,12 +111,6 @@ type PendingAdd = {
    */
   before: Set<string>;
 };
-
-/** ¿La fila `row` es el mismo artículo que la optimista `item`? */
-function sameArticle(row: ListItem, item: ListItem): boolean {
-  if (item.productId && row.productId) return row.productId === item.productId;
-  return normalizeName(row.name) === normalizeName(item.name);
-}
 
 export function ShoppingListView({
   listId,
@@ -137,23 +138,31 @@ export function ShoppingListView({
   const { user } = useUser();
   const myUserId = user?.id ?? null;
 
-  // Fila con la que se pinta un alta que llega de otro móvil. El evento de
-  // Realtime trae la fila pero no lo que cuelga del producto (categoría, envase,
-  // ahorro), así que hasta que la cura lo complete cae en "Otros": aparecer al
-  // instante importa más en el pasillo que aparecer con su pasillo puesto.
+  // Fila con la que se pinta un alta que llega por Realtime. El evento trae la
+  // fila pero no lo que cuelga del producto; el nombre, el pasillo y el envase
+  // los pone el catálogo que ya está aquí, y el resto (contenido, ahorro), la
+  // cura. Importa también en las altas PROPIAS: su eco suele llegar antes que la
+  // respuesta de la acción, y sin el catálogo la fila recién escrita saltaba de
+  // su pasillo a "Otros" y volvía.
   const provisionalItem = useCallback(
-    (row: ListItemRealtimeRow): ListItem => ({
-      id: row.id,
-      name: row.name,
-      quantity: row.quantity === null ? null : Number(row.quantity),
-      unit: row.unit,
-      isChecked: row.is_checked,
-      position: row.position,
-      createdAt: row.created_at,
-      productId: row.product_id,
-      addedByMe: row.added_by !== null && row.added_by === myUserId,
-    }),
-    [myUserId],
+    (row: ListItemRealtimeRow): ListItem => {
+      const product = row.product_id
+        ? catalog.find((p) => p.id === row.product_id)
+        : undefined;
+      return {
+        id: row.id,
+        name: product?.name ?? row.name,
+        quantity: row.quantity === null ? null : Number(row.quantity),
+        unit: row.unit,
+        isChecked: row.is_checked,
+        position: row.position,
+        createdAt: row.created_at,
+        productId: row.product_id,
+        addedByMe: row.added_by !== null && row.added_by === myUserId,
+        ...catalogFields(product),
+      };
+    },
+    [myUserId, catalog],
   );
 
   const fetchItems = useCallback(async (id: string) => {
@@ -319,44 +328,26 @@ export function ShoppingListView({
   }
 
   // Alta optimista: el ítem aparece al instante y se reconcilia al confirmar.
-  async function addItem(input: AddInput): Promise<boolean> {
+  async function addItem(input: AddInput): Promise<AddOutcome> {
     const tempId =
       typeof crypto !== "undefined" && "randomUUID" in crypto
         ? crypto.randomUUID()
         : `temp-${Date.now()}-${Math.round(Math.random() * 1e6)}`;
-    // Lo que ya sabemos del catálogo viaja en la fila optimista en vez de
-    // esperar al servidor: el envase es el dato que justifica la línea («= 10
-    // ud») y la categoría es el pasillo en el que se pinta. Verlos aparecer medio
-    // segundo después se lee como que la app ha cambiado de opinión.
-    const product =
-      input.kind === "product"
-        ? catalog.find((p) => p.id === input.productId)
-        : undefined;
-    const optimistic: ListItem = {
+    const optimistic = optimisticItem(input, catalog, {
       id: tempId,
-      name: input.name,
-      // Mismo defecto que aplica el servidor, para que la fila no parpadee de
-      // «+» a «− 1 +» al confirmarse.
-      quantity: input.quantity ?? defaultListQuantity(input.unit),
-      unit: input.unit,
-      isChecked: false,
       // Al final de la lista, que es donde la va a poner el servidor.
       position:
         list.items.reduce((max, i) => Math.max(max, i.position), 0) + 1,
       createdAt: new Date().toISOString(),
-      productId: input.kind === "product" ? input.productId : null,
-      addedByMe: true,
-      packSize: product?.packSize ?? null,
-      productIcon: product?.icon ?? null,
-      categoryName: product?.categoryName ?? undefined,
-      categoryIcon: product?.categoryIcon ?? null,
-      categorySort: product?.categorySort,
-      // En un alta de texto libre no hay nada de esto: el producto lo resuelve el
-      // servidor por nombre normalizado, así que llega con la cura (igual que el
-      // contenido y el aviso de ahorro, que no están en el catálogo ligero).
-    };
-    const before = new Set(list.items.map((i) => i.id));
-    setPendingAdds((prev) => [...prev, { tempId, item: optimistic, before }]);
+    });
+    // L3: si se va a sumar a una fila que ya está, no se pinta otra. Cuentan
+    // también las que aún no ha confirmado el servidor (escribir «leche» dos
+    // veces seguidas).
+    const onScreen = [...list.items, ...pendingAdds.map((p) => p.item)];
+    if (!joinsExistingRow(onScreen, optimistic)) {
+      const before = new Set(list.items.map((i) => i.id));
+      setPendingAdds((prev) => [...prev, { tempId, item: optimistic, before }]);
+    }
 
     let result: Awaited<ReturnType<typeof runAddAction>>;
     try {
@@ -365,16 +356,20 @@ export function ShoppingListView({
       // Si la acción lanza, el ítem optimista quedaría huérfano en la lista: se
       // revierte y se avisa para que el usuario reintente.
       setPendingAdds((prev) => prev.filter((p) => p.tempId !== tempId));
-      toast.error(actionErrorMessage("No se pudo añadir.", err));
-      return false;
+      // Con el nombre: apuntando varias cosas seguidas, cuando llega el aviso ya
+      // se está escribiendo la siguiente.
+      toast.error(
+        actionErrorMessage(`No se pudo añadir «${optimistic.name}».`, err),
+      );
+      return "failed";
     }
 
     if (result.error) {
       setPendingAdds((prev) => prev.filter((p) => p.tempId !== tempId));
       toast.error(result.error);
-      return false;
+      return "failed";
     }
-    showAddResultToast(result);
+    showAddResultToast(result, optimistic.packSize ?? null);
     if (result.itemId) {
       const realId = result.itemId;
       // Fila nueva confirmada: entra ya con su id de verdad (si fue una fusión
@@ -385,9 +380,9 @@ export function ShoppingListView({
     // Siempre, con id o sin él: una optimista que no se retira no se va nunca.
     setPendingAdds((prev) => prev.filter((p) => p.tempId !== tempId));
     // Y la cura completa lo que el catálogo ligero no trae (contenido, aviso de
-    // ahorro, el pasillo de un alta de texto libre).
+    // ahorro).
     list.heal();
-    return true;
+    return result.merged ? "merged" : "added";
   }
 
   // Descartar una sugerencia: la silencia un mes en todo el hogar. Con
@@ -580,13 +575,24 @@ export function ShoppingListView({
         done.length > 0 ? "pb-fab-over-bar" : "pb-fab",
       )}
     >
-      {/* El alta entera vive en el «+» (L17): FAB al alcance del pulgar en móvil
-          y este botón en escritorio, donde no hay FAB. Antes esto era un
-          formulario de uno-en-uno ocupando el sitio de la propia lista. */}
-      <div className="hidden md:flex md:justify-end">
-        <Button onClick={() => setAdding(true)}>
+      {/* Dos altas, cada una para lo suyo: el campo, para apuntar una cosa sin
+          abrir nada, y el selector (L17), para montar la compra marcando. En
+          móvil el selector es el FAB; en escritorio, donde no hay FAB, este
+          botón. */}
+      <div className="flex items-end gap-2 print:hidden">
+        <QuickAddForm
+          className="flex-1"
+          catalog={catalog}
+          onListProductIds={onListProductIds}
+          onAdd={addItem}
+        />
+        <Button
+          variant="outline"
+          className="hidden md:inline-flex"
+          onClick={() => setAdding(true)}
+        >
           <Plus aria-hidden />
-          Añadir a la lista
+          Añadir varios
         </Button>
       </div>
 
@@ -596,11 +602,15 @@ export function ShoppingListView({
         <EmptyState
           icon={ShoppingCart}
           title="La lista está vacía"
-          description="Marca de una vez todo lo que necesites. Al terminar la compra, lo que marques pasará a tu inventario."
+          description="Escribe arriba lo que necesites o elige varios productos de una vez. Al terminar la compra, lo que marques pasará a tu inventario."
           action={
-            <Button size="lg" onClick={() => setAdding(true)}>
+            <Button
+              size="lg"
+              variant="outline"
+              onClick={() => setAdding(true)}
+            >
               <Plus aria-hidden />
-              Añadir productos
+              Añadir varios
             </Button>
           }
         />
@@ -766,7 +776,7 @@ export function ShoppingListView({
       >
         <Button
           size="icon"
-          aria-label="Añadir a la lista"
+          aria-label="Añadir varios productos"
           className={fabButtonClass}
           onClick={() => setAdding(true)}
         >
@@ -1000,7 +1010,7 @@ function Suggestions({
   onDismiss,
 }: {
   suggestions: Suggestion[];
-  onAdd: (input: AddInput) => Promise<boolean>;
+  onAdd: (input: AddInput) => Promise<AddOutcome>;
   onDismiss: (s: Suggestion) => void;
 }) {
   const [showAll, setShowAll] = useState(false);

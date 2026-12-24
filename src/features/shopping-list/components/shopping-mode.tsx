@@ -434,7 +434,10 @@ export function ShoppingMode({
   // L12 — Añadir desde el modo compra. La fila aparece por el cambio suelto de
   // Realtime (sin optimismo local aquí, aceptable en v1) y la cura le pone
   // pasillo y precio, que es lo que el evento no trae.
-  async function addItem(input: AddInput): Promise<boolean> {
+  async function addItem(
+    input: AddInput,
+    packSize: number | null,
+  ): Promise<boolean> {
     const result = await safeAction(
       runAddAction(input),
       "No se pudo añadir a la lista.",
@@ -443,7 +446,7 @@ export function ShoppingMode({
       toast.error(result.error);
       return false;
     }
-    showAddResultToast(result);
+    showAddResultToast(result, packSize);
     list.heal();
     return true;
   }
@@ -470,13 +473,16 @@ export function ShoppingMode({
   // Añadir una recomendación con su cantidad sugerida, de un toque.
   async function addSuggestion(s: Suggestion) {
     setDismissed((prev) => new Set(prev).add(s.productId));
-    const ok = await addItem({
-      kind: "product",
-      productId: s.productId,
-      name: s.name,
-      quantity: s.suggestedQuantity,
-      unit: s.unit,
-    });
+    const ok = await addItem(
+      {
+        kind: "product",
+        productId: s.productId,
+        name: s.name,
+        quantity: s.suggestedQuantity,
+        unit: s.unit,
+      },
+      s.packSize,
+    );
     if (!ok) {
       // Al fallar, vuelve a mostrarse para poder reintentar.
       setDismissed((prev) => {

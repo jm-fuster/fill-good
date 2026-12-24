@@ -37,6 +37,8 @@ export const addListItemsSchema = z
         kind: z.literal("product"),
         productId: z.string().uuid(),
         quantity: z.number().positive().finite().nullish(),
+        /** Solo si se escribió («300 g arroz»); sin ella, la del producto. */
+        unit: unit.nullish(),
         ifMissing: z.boolean().optional(),
       }),
       z.object({

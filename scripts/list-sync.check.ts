@@ -10,9 +10,16 @@
  * salió antes de crearla. Son carreras de tiempos: el compilador no las ve y a
  * mano solo se reproducen con suerte, así que se fijan aquí.
  *
+ * Desde dic-2026 prueba también cómo se lee lo que se escribe para apuntar
+ * (`lib/parse-quantity.ts` y `quick-add.ts`), en el campo de `/lista` y en el
+ * buscador del selector. Ahí un fallo no da error: crea un producto que se llama
+ * «de tomates», sin pasillo, al lado del que ya tenías.
+ *
  * Lo que NO se prueba: el pintado (eso se mira en pantalla) ni el transporte de
  * Realtime (eso depende de Supabase y de la identidad de réplica de la tabla,
- * ver la migración `..._lista_realtime_borrados.sql`).
+ * ver la migración `..._lista_realtime_borrados.sql`). Que la fila que pinta el
+ * campo sea la que guarda el servidor lo fija `check:guardas`, que tiene la
+ * acción delante.
  */
 import {
   ADD_GRACE_MS,
@@ -24,6 +31,14 @@ import {
   type ListItemRealtimeRow,
   type SyncGuards,
 } from "@/features/shopping-list/list-sync";
+import type { CatalogProduct } from "@/features/shopping-list/queries";
+import {
+  addedLabel,
+  findInCatalog,
+  readListEntry,
+} from "@/features/shopping-list/quick-add";
+import { normalizeName } from "@/lib/normalize";
+import { parseQuantityFromText } from "@/lib/parse-quantity";
 
 let fallos = 0;
 function check(nombre: string, condicion: boolean, extra?: unknown) {
@@ -291,6 +306,132 @@ seccion("Orden de la lista");
     "a igual posición, desempata la antigüedad",
     ids(empate) === "antiguo,nuevo",
     { ids: ids(empate) },
+  );
+}
+
+// ── Lo que se escribe para apuntar ─────────────────────────────────────────
+seccion("Cantidad dentro del texto");
+{
+  // [escrito, nombre, cantidad, unidad]
+  const casos: [string, string, number | null, string | null][] = [
+    ["leche", "leche", null, null],
+    ["2 leche", "leche", 2, null],
+    ["leche 2", "leche", 2, null],
+    ["6 huevos", "huevos", 6, null],
+    ["300g arroz", "arroz", 300, "g"],
+    ["aceite 1,5 l", "aceite", 1.5, "l"],
+    // Los dos fallos que lo trajeron aquí. El «de» es del castellano, no del
+    // producto, y el nombre puede tener más de una palabra.
+    ["1 kg de tomates", "tomates", 1, "kg"],
+    ["300g de arroz", "arroz", 300, "g"],
+    ["2 litros de leche", "leche", 2, "l"],
+    ["500 g d'arròs", "arròs", 500, "g"],
+    ["2 yogures griegos", "yogures griegos", 2, null],
+    ["2 latas de atún", "latas de atún", 2, null],
+    ["1 kg. de patatas", "patatas", 1, "kg"],
+    ["6 unidades de yogur", "yogur", 6, "ud"],
+    // La equis de multiplicar no es parte del nombre.
+    ["pan x2", "pan", 2, null],
+    ["leche x 2", "leche", 2, null],
+    ["2x pan", "pan", 2, null],
+    // Números que SON del nombre. Partirlos crea otro producto.
+    ["7 up", "7 up", null, null],
+    ["7 up zero", "7 up zero", null, null],
+    ["3 en uno", "3 en uno", null, null],
+    ["1906 reserva especial", "1906 reserva especial", null, null],
+    ["papel 12 rollos", "papel 12 rollos", null, null],
+    ["vino 75cl", "vino 75cl", null, null],
+    ["queso 2x250g", "queso 2x250g", null, null],
+    // Sin nombre no hay nada que apuntar: a medio teclear no sale un «kg».
+    ["2 kg", "2 kg", null, null],
+    ["2 kg de", "2 kg de", null, null],
+  ];
+  for (const [escrito, name, quantity, unit] of casos) {
+    const r = parseQuantityFromText(escrito);
+    check(
+      `«${escrito}» → «${name}»${quantity === null ? "" : ` · ${quantity} ${unit ?? "(sin unidad)"}`}`,
+      r.name === name && r.quantity === quantity && r.unit === unit,
+      r,
+    );
+  }
+}
+
+seccion("Lo escrito, con el catálogo delante");
+{
+  const producto = (name: string, packSize: number | null = null): CatalogProduct => ({
+    id: `p-${normalizeName(name)}`,
+    name,
+    normalizedName: normalizeName(name),
+    defaultUnit: "ud",
+    defaultLocation: "pantry",
+    purchaseCount: 0,
+    packSize,
+    icon: null,
+    categoryName: null,
+    categoryIcon: null,
+    categorySort: 0,
+  });
+  const catalogo = [
+    producto("Leche"),
+    producto("Tomates"),
+    producto("Tomate frito"),
+    producto("Limones"),
+    producto("Huevos", 12),
+    producto("Fresón 500g"),
+    producto("Licor 43"),
+  ];
+  const elegido = (name: string) => catalogo.find((p) => p.name === name)!;
+
+  const entero = readListEntry("fresón 500G", catalogo);
+  check(
+    "un nombre del catálogo escrito entero no se parte, aunque lleve cifras",
+    normalizeName(entero.name) === "freson 500g" && entero.quantity === null,
+    entero,
+  );
+  const suelto = readListEntry("fresas 500 g", catalogo);
+  check(
+    "y si no está en el catálogo, la cifra sí es la cantidad",
+    suelto.name === "fresas" && suelto.quantity === 500 && suelto.unit === "g",
+    suelto,
+  );
+
+  const conCantidad = readListEntry("2 lec", catalogo, elegido("Leche"));
+  check(
+    "elegir del desplegable conserva la cantidad escrita",
+    conCantidad.name === "Leche" && conCantidad.quantity === 2,
+    conCantidad,
+  );
+  const sinCantidad = readListEntry("licor 4", catalogo, elegido("Licor 43"));
+  check(
+    "pero «licor 4» + Licor 43 no son cuatro licores",
+    sinCantidad.name === "Licor 43" && sinCantidad.quantity === null,
+    sinCantidad,
+  );
+
+  check(
+    "en singular va al producto en plural, y al revés",
+    findInCatalog("tomate", catalogo)?.name === "Tomates" &&
+      findInCatalog("limón", catalogo)?.name === "Limones" &&
+      findInCatalog("leches", catalogo)?.name === "Leche",
+    ["tomate", "limón", "leches"].map((n) => findInCatalog(n, catalogo)?.name),
+  );
+  check(
+    "pero no a uno que solo se le parece",
+    findInCatalog("Tomate rosa", catalogo) === undefined,
+    findInCatalog("Tomate rosa", catalogo),
+  );
+
+  const dicho = (name: string, quantity: number | null) => {
+    const r = addedLabel({ kind: "free", name, quantity, unit: null }, catalogo);
+    return r.amount ? `${r.name} · ${r.amount}` : r.name;
+  };
+  check("sin cantidad escrita no se dice «1 ud»", dicho("leche", null) === "Leche");
+  check("con cantidad, sí", dicho("leche", 2) === "Leche · 2 ud", dicho("leche", 2));
+  check(
+    "y un pack se dice siempre, que es la sorpresa",
+    dicho("huevos", null) === "Huevos · 1 pack = 12 ud" &&
+      dicho("huevos", 10) === "Huevos · 10 packs = 120 ud",
+    [dicho("huevos", null), dicho("huevos", 10)],
   );
 }
 

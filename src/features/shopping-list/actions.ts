@@ -123,14 +123,15 @@ export async function addListItemAction(
   const normalized = normalizeName(d.name);
   const { data: product } = await supabase
     .from("products")
-    .select("id, default_unit")
+    .select("id, name, default_unit")
     .eq("household_id", household.id)
     .eq("normalized_name", normalized)
     .maybeSingle();
 
   // Aviso si ya tienes existencias de ese producto. Un total POR UNIDAD: los
   // lotes pueden estar en unidades distintas, y sumarlos a lo bruto decía
-  // «501 g» con 500 g en la despensa y 1 kg en la nevera.
+  // «501 g» con 500 g en la despensa y 1 kg en la nevera. Con el nombre, porque
+  // apuntando varias cosas seguidas llega cuando ya se escribe la siguiente.
   let warning: string | undefined;
   if (product) {
     const { data: inv } = await supabase
@@ -147,7 +148,7 @@ export async function addListItemAction(
       .filter(([, t]) => t > 0)
       .map(([u, t]) => formatQuantity(t, u));
     if (parts.length > 0) {
-      warning = `Ya tienes ${parts.join(" y ")} en el inventario`;
+      warning = `Ya tienes ${parts.join(" y ")} de ${product.name} en el inventario`;
     }
   }
 
@@ -430,12 +431,13 @@ export async function addListItemsAction(
       const product = byId.get(entry.productId);
       // Id desconocido (o de otro hogar): se ignora en silencio, el resto entra.
       if (!product) continue;
+      const unit = entry.unit ?? product.default_unit;
       items.push({
         productId: product.id,
         name: product.name,
         normalized: normalizeName(product.name),
-        quantity: entry.quantity ?? defaultListQuantity(product.default_unit),
-        unit: product.default_unit,
+        quantity: entry.quantity ?? defaultListQuantity(unit),
+        unit,
         ifMissing: entry.ifMissing,
       });
       continue;

@@ -38,6 +38,7 @@ export function ProductAutocomplete({
   filterValue,
   onValueChange,
   onSelect,
+  onListProductIds,
   disabled,
   inputName = "name",
   required = true,
@@ -57,6 +58,12 @@ export function ProductAutocomplete({
   filterValue?: string;
   onValueChange: (v: string) => void;
   onSelect: (product: CatalogProduct) => void;
+  /**
+   * Productos que ya están en la lista de la compra. Con ella, la opción dice
+   * «En la lista» en vez de dónde se guarda en casa: al apuntar, lo que evita
+   * repetir es lo primero, y en el móvil lo segundo se comía medio nombre.
+   */
+  onListProductIds?: Set<string>;
   disabled?: boolean;
   inputName?: string;
   required?: boolean;
@@ -214,10 +221,14 @@ export function ProductAutocomplete({
                   >
                     <span className="truncate font-medium">{product.name}</span>
                     <span className="flex shrink-0 items-center gap-1.5">
-                      <Badge variant="secondary">
-                        {LOCATION_ICONS[product.defaultLocation]}{" "}
-                        {LOCATION_LABELS[product.defaultLocation]}
-                      </Badge>
+                      {!onListProductIds ? (
+                        <Badge variant="secondary">
+                          {LOCATION_ICONS[product.defaultLocation]}{" "}
+                          {LOCATION_LABELS[product.defaultLocation]}
+                        </Badge>
+                      ) : onListProductIds.has(product.id) ? (
+                        <Badge variant="secondary">En la lista</Badge>
+                      ) : null}
                       {/* El pack sustituye a la unidad porque ES la unidad de
                           compra: elegir este producto apunta packs, no piezas, y
                           verlo aquí evita pedir diez veces más. */}
