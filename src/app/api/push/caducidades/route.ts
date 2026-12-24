@@ -3,12 +3,13 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/supabase/types";
-import { getExpiryStatus } from "@/lib/dates";
+import { shiftDays, todayLocalISO } from "@/lib/dates";
+import { EXPIRY_DIGEST_DAYS, expiryDigestBody } from "@/lib/push/expiry-digest";
 import { isPushConfigured, sendPush, type PushTarget } from "@/lib/push/send";
 
 /**
  * Resumen diario de caducidades (push). Emite un único aviso por hogar con lo
- * que caduca en los próximos 3 días, a los suscriptores con `pref_expiry = true`.
+ * que caduca de hoy a dentro de 3 días, a los suscriptores con `pref_expiry = true`.
  *
  * Programación: `vercel.json` lo llama a diario (Vercel Cron añade la cabecera
  * `Authorization: Bearer $CRON_SECRET` automáticamente cuando la env `CRON_SECRET`
@@ -28,24 +29,12 @@ import { isPushConfigured, sendPush, type PushTarget } from "@/lib/push/send";
 // No cachear: depende de la cabecera de autorización y de datos en vivo.
 export const dynamic = "force-dynamic";
 
-const WARN_DAYS = 3;
-
 /** Comparación en tiempo constante (hash a 32 bytes → sin fuga de longitud ni
  *  early-exit por carácter). Evita el timing attack de comparar con `!==`. */
 function safeEqual(a: string, b: string): boolean {
   const ha = createHash("sha256").update(a).digest();
   const hb = createHash("sha256").update(b).digest();
   return timingSafeEqual(ha, hb);
-}
-
-/** Texto de una única línea próxima a caducar, en minúscula para el body. */
-function dueLabel(expiry: string): string {
-  const status = getExpiryStatus(expiry, WARN_DAYS);
-  const days = status?.days ?? 0;
-  if (days < 0) return "ya está caducado";
-  if (days === 0) return "caduca hoy";
-  if (days === 1) return "caduca mañana";
-  return `caduca en ${days} días`;
 }
 
 export async function GET(request: Request) {
@@ -95,16 +84,16 @@ export async function GET(request: Request) {
     targetsByHousehold.set(s.household_id, list);
   }
 
-  // Límite de la ventana: hoy + 3 días (YYYY-MM-DD).
-  const limitDate = new Date();
-  limitDate.setDate(limitDate.getDate() + WARN_DAYS);
-  const limitIso = limitDate.toISOString().slice(0, 10);
+  // La ventana, con suelo además de techo: sin el suelo, lo ya caducado volvía
+  // a avisar cada mañana (ver `expiryDigestBody`).
+  const today = todayLocalISO();
+  const limit = shiftDays(today, EXPIRY_DIGEST_DAYS);
 
   const goneAll: string[] = [];
   let householdsProcessed = 0;
   let pushesSent = 0;
 
-  // 3b + 4. Por hogar con suscriptores: lo que caduca en ≤3 días → un push.
+  // 3b + 4. Por hogar con suscriptores: lo que está por caducar → un push.
   for (const [householdId, targets] of targetsByHousehold) {
     const { data: items, error: itemsErr } = await admin
       .from("inventory_items")
@@ -112,7 +101,8 @@ export async function GET(request: Request) {
       .eq("household_id", householdId)
       .not("expiry_date", "is", null)
       .gt("quantity", 0)
-      .lte("expiry_date", limitIso)
+      .gte("expiry_date", today)
+      .lte("expiry_date", limit)
       .order("expiry_date", { ascending: true });
     if (itemsErr) {
       console.error(
@@ -121,16 +111,14 @@ export async function GET(request: Request) {
       );
       continue;
     }
-    if (!items || items.length === 0) continue;
+    const body = expiryDigestBody(
+      (items ?? []).map((item) => ({
+        name: (item.product as { name: string } | null)?.name ?? "Un producto",
+        expiryDate: item.expiry_date,
+      })),
+    );
+    if (body === null) continue;
     householdsProcessed += 1;
-
-    const first = items[0];
-    const firstName =
-      (first.product as { name: string } | null)?.name ?? "Un producto";
-    const body =
-      items.length === 1
-        ? `${firstName} ${dueLabel(first.expiry_date as string)}`
-        : `${items.length} productos caducan en los próximos ${WARN_DAYS} días`;
 
     const { sent, gone } = await sendPush(targets, {
       title: "Caducidades",

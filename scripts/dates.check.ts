@@ -22,6 +22,10 @@
  * El compilador no defiende nada de esto: `new Date()` y la fecha española son
  * las dos un `Date`, y `todayLocalISO()` devuelve un `string` en cualquier caso.
  *
+ * Fija también el texto del resumen diario de caducidades
+ * (`src/lib/push/expiry-digest.ts`), que es una ventana de este mismo calendario:
+ * sin suelo, lo caducado hace meses volvía al aviso cada mañana.
+ *
  * Lo que NO se comprueba: los instantes (`toISOString`, `created_at`), que son
  * instantes y no cambian de zona; ni la aritmética de `getWeekDays`/`shiftWeek`,
  * que solo cuenta días sobre un YYYY-MM-DD ya resuelto.
@@ -40,6 +44,7 @@ import {
   startOfDayInSpain,
   todayLocalISO,
 } from "@/lib/dates";
+import { expiryDigestBody } from "@/lib/push/expiry-digest";
 
 let fallos = 0;
 function check(nombre: string, condicion: boolean, extra?: unknown) {
@@ -196,6 +201,64 @@ check(
   getExpiryStatus(shiftDays(hoy, 30))?.status === "ok",
 );
 check("sin fecha no hay estado", getExpiryStatus(null) === null);
+
+seccion("El resumen diario de caducidades");
+/*
+  Es lo único de la app que habla sin que nadie pregunte, y su ventana no tenía
+  suelo: dos cosas caducadas en agosto daban, cada mañana de diciembre, «2
+  productos caducan en los próximos 3 días». Se fija el texto porque es lo que
+  lee la gente; quitar el corte no cambia ningún tipo.
+*/
+const lote = (name: string, dias: number | null) => ({
+  name,
+  expiryDate: dias === null ? null : shiftDays(hoy, dias),
+});
+{
+  const solo = expiryDigestBody([lote("Nata", -113)]);
+  const varios = expiryDigestBody([lote("Nata", -113), lote("Jamón", -1)]);
+  check("lo ya caducado no avisa, ni solo ni acompañado", solo === null && varios === null, {
+    solo,
+    varios,
+  });
+}
+{
+  const texto = expiryDigestBody([lote("Nata", -113), lote("Pollo", 1)]);
+  check(
+    "y no tapa a lo que sí caduca, que sale por su nombre",
+    texto === "Pollo caduca mañana",
+    { texto },
+  );
+}
+{
+  const textos = [4, 3, 0].map((dias) => expiryDigestBody([lote("Leche", dias)]));
+  check(
+    "avisa desde tres días antes hasta el mismo día, los dos incluidos",
+    textos[0] === null &&
+      textos[1] === "Leche caduca en 3 días" &&
+      textos[2] === "Leche caduca hoy",
+    { textos },
+  );
+}
+{
+  const texto = expiryDigestBody([lote("Leche", 0), lote("Pollo", 2)]);
+  check(
+    "con dos productos los cuenta",
+    texto === "2 productos caducan en los próximos 3 días",
+    { texto },
+  );
+}
+{
+  const texto = expiryDigestBody([lote("Yogur", 2), lote("Yogur", 1)]);
+  check(
+    "el mismo producto en dos sitios es uno, con su fecha más próxima",
+    texto === "Yogur caduca mañana",
+    { texto },
+  );
+}
+check(
+  "sin fechas no hay aviso",
+  expiryDigestBody([]) === null && expiryDigestBody([lote("Arroz", null)]) === null,
+);
 
 seccion("Temporada");
 check(

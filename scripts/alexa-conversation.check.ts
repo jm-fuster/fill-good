@@ -234,6 +234,23 @@ const CON_AVISOS = fakeAdmin({
   },
 });
 
+/**
+ * Hogar con cosas olvidadas. El yogur está en dos lotes, uno caducado y otro que
+ * caduca mañana: el viejo no puede tapar al nuevo.
+ */
+const HACE_MESES = shiftDays(todayLocalISO(), -60);
+const CON_CADUCADOS = fakeAdmin({
+  alexa_links: LINK, household_members: MIEMBRO,
+  shopping_lists: LISTA,
+  inventory_items: {
+    list: [
+      { expiry_date: HACE_MESES, product: { name: "Nata" } },
+      { expiry_date: HACE_MESES, product: { name: "Yogur natural" } },
+      { expiry_date: MANANA, product: { name: "Yogur natural" } },
+    ],
+  },
+});
+
 const CON_MENU = fakeAdmin({
   alexa_links: LINK, household_members: MIEMBRO,
   shopping_lists: LISTA,
@@ -758,6 +775,15 @@ async function main() {
     );
   }
   {
+    const r = await run(intentRequest("CaducidadesIntent"), undefined, CON_CADUCADOS);
+    check(
+      "si lo preguntas, también dice lo que ya se ha pasado",
+      text(r) ===
+        "Ojo con esto: Nata ya está caducado y Yogur natural ya está caducado.",
+      text(r),
+    );
+  }
+  {
     const r = await run(intentRequest("CaducidadesIntent"), undefined, YOGURES);
     check(
       "sin nada a punto de caducar se dice que está todo en orden",
@@ -809,6 +835,25 @@ async function main() {
       text(r),
     );
     check("y sigue encendiendo el modo", r.sessionAttributes?.conversacion === true);
+  }
+  {
+    // «Te caducan N cosas pronto» contaba lo caducado hacía meses, cada vez que
+    // abrías la skill. El resumen por push tenía el mismo fallo.
+    const r = await run(
+      {
+        type: "LaunchRequest",
+        requestId: "r-launch-caducados",
+        timestamp: "2026-07-29T10:00:00Z",
+        locale: "es-ES",
+      },
+      undefined,
+      CON_CADUCADOS,
+    );
+    check(
+      "al saludar no cuenta lo ya caducado como si estuviera por caducar",
+      text(r) === "Hola. Te caduca una cosa pronto. ¿Qué apunto?",
+      text(r),
+    );
   }
   {
     const r = await run(
