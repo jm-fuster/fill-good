@@ -18,8 +18,8 @@
  * Las dos reglas se equivocan hacia «falta»: decir que falta algo que está se ve
  * y se corrige de un vistazo; dar por hecho un plato que no sale, no.
  */
-import { numberVariants } from "@/lib/normalize";
 import { guessProductIcon } from "@/lib/product-icons/guess";
+import { productWords, sameWord } from "@/lib/product-words";
 
 /**
  * Lo que se da por hecho que hay, con los nombres con que lo escriben las
@@ -106,19 +106,6 @@ function productFamily(normalizedName: string): string | null {
   return slug === null ? null : (SAME_PRODUCT_ICON[slug] ?? slug);
 }
 
-/** Palabras de un nombre sin el «de», que los tickets se comen. */
-function words(normalizedName: string): string[] {
-  return normalizedName
-    .split(" ")
-    .filter((w) => w.length > 0 && w !== "de" && w !== "del");
-}
-
-function sameWord(a: string, b: string): boolean {
-  return (
-    a === b || numberVariants(a).includes(b) || numberVariants(b).includes(a)
-  );
-}
-
 /**
  * ¿Qué productos son una variedad de lo que pide la receta? «Leche entera» y
  * «Leche semidesnatada Lauki 1L» lo son de «Leche»; «Leche de avena», «Tomate
@@ -141,7 +128,7 @@ function sameWord(a: string, b: string): boolean {
  * catálogo: así lo del ingrediente se prepara una sola vez.
  */
 export function varietyOf(ingredient: string): (product: string) => boolean {
-  const wanted = words(ingredient).filter((w) => !HOW_IT_COMES.test(w));
+  const wanted = productWords(ingredient).filter((w) => !HOW_IT_COMES.test(w));
   const [first] = wanted;
   if (!first) return () => false;
   let family: string | null | undefined;
@@ -150,7 +137,7 @@ export function varietyOf(ingredient: string): (product: string) => boolean {
     // Singular y plural solo cambian el final, así que con otra inicial no hay
     // nada más que mirar. Aquí se queda casi todo el catálogo.
     if (product[0] !== first[0]) return false;
-    const offered = words(product);
+    const offered = productWords(product);
     if (offered.length < wanted.length) return false;
     if (!wanted.every((w, i) => sameWord(w, offered[i]))) return false;
     if (offered.slice(wanted.length).some((w) => CHANGES_THE_PRODUCT.test(w))) {

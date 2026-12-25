@@ -56,6 +56,7 @@ import {
 } from "@/features/menus/actions";
 import { PLACEHOLDER_DISH_TEXT } from "@/features/menus/rules";
 import { deleteReceiptAction, scanReceiptAction } from "@/features/receipts/actions";
+import { getReceiptSuggestions } from "@/features/receipts/queries";
 import { generateRecipeDetailsAction } from "@/features/recipes/actions";
 import {
   getWeekDays,
@@ -1057,13 +1058,16 @@ console.log("\nEl relevo de modelo de las recetas");
     escaneaba un ticket se le pedía «una foto más nítida» y perdía el intento.
   */
   console.log("\nGoogle saturado no es culpa de tu foto");
-  for (const codigo of [503, 429] as const) {
-    usar({});
+  const foto = () => {
     const form = new FormData();
     const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
     form.set("file", new File([jpeg], "ticket.jpg", { type: "image/jpeg" }));
+    return form;
+  };
+  for (const codigo of [503, 429] as const) {
+    usar({});
     const c = await conGoogle({ [RELEVO]: codigo }, () => ({}), () =>
-      scanReceiptAction({}, form),
+      scanReceiptAction({}, foto()),
     );
     check(`un ${codigo} al leer un ticket se cuenta como saturación`, (c.r.error ?? "").includes("saturado"), c);
     check("y devuelve el intento", c.devueltas === 1, c);
@@ -1071,6 +1075,82 @@ console.log("\nEl relevo de modelo de las recetas");
   {
     const c = await escribir({ [PRINCIPAL]: 503, [RELEVO]: 503 });
     check("lo mismo con los dos modelos de las recetas", (c.r.error ?? "").includes("saturado") && c.devueltas === 1, c);
+  }
+
+  // --- El producto de cada línea de un ticket ---------------------------------
+
+  /*
+    Las reglas las fija `check:ticket`; aquí, que las usen los dos que emparejan:
+    el que guarda lo leído y el que propone parecidos al abrir la revisión.
+  */
+  console.log("\nA qué producto va cada línea de un ticket");
+  {
+    const cliente = usar({
+      products: {
+        list: [
+          { id: "p1", name: "Plátanos", normalized_name: "platanos" },
+          { id: "p2", name: "Mantequilla", normalized_name: "mantequilla" },
+          { id: "p3", name: "Arroz", normalized_name: "arroz" },
+        ],
+      },
+      receipts: { single: { id: TICKET_ID } },
+    });
+    const leido = ["Plátano", "Galleta con mantequilla", "Arroz redondo"];
+    const c = await conGoogle(
+      { [RELEVO]: "bien" },
+      () => ({
+        store_name: "Prueba",
+        store_chain: null,
+        purchase_date: null,
+        total: 3,
+        warnings: [],
+        items: leido.map((description) => ({
+          raw_text: description.toUpperCase(),
+          description,
+          quantity: 1,
+          unit: "ud",
+          is_weighted: false,
+          total_price: 1,
+          unit_price: null,
+          price_per_kg: null,
+          is_discount: false,
+          suggested_product_id: null,
+          match_confidence: null,
+        })),
+      }),
+      () => scanReceiptAction({}, foto()),
+    );
+    const filas = escriturasEn(cliente, "receipt_items").flatMap(
+      (e) => e.datos as unknown as { product_id: string | null; match_status: string }[],
+    );
+    check("el ticket se lee y se guardan sus tres líneas", c.r.receiptId === TICKET_ID && filas.length === 3, c.r);
+    check(
+      "«Plátano» va a «Plátanos» sin preguntar, y solo ese",
+      filas.map((f) => `${f.product_id} ${f.match_status}`).join() ===
+        "p1 auto,null new_product,null new_product",
+      filas,
+    );
+    const propuestas = await getReceiptSuggestions(
+      leido.map((description, i) => ({
+        id: String(i),
+        rawText: description.toUpperCase(),
+        description,
+        quantity: 1,
+        unit: "ud",
+        isWeighted: false,
+        totalPrice: 1,
+        pricePerKg: null,
+        productId: null,
+        suggestedProductId: null,
+        matchStatus: "new_product",
+        matchedProductName: null,
+      })),
+    );
+    check(
+      "y al revisarlo no se propone la mantequilla a la galleta",
+      propuestas.every((p) => p.productId !== "p2") && propuestas.length > 0,
+      propuestas,
+    );
   }
 
   // --- Los platos que la IA repite -------------------------------------------

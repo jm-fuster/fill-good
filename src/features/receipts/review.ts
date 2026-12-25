@@ -14,6 +14,7 @@
  */
 import { findRenameCandidate, type AliasSighting } from "@/lib/alias-rename";
 import { normalizeName } from "@/lib/normalize";
+import { sameStart } from "@/lib/product-words";
 import { MIN_FUZZY_LENGTH, trigramSimilarity } from "@/lib/similarity";
 import type { UnitType } from "@/lib/supabase/types";
 import {
@@ -103,9 +104,12 @@ function tokenize(norm: string): string[] {
 
 /**
  * El producto que probablemente sea el MISMO que una línea «nueva», para no fragmentar
- * el historial de precios («Leche» y «Leche Entera Hacendado»). Señales, sin IA:
+ * el historial de precios («Leche» y «Leche Entera Hacendado»). Señales, sin IA: que
+ * empiecen por lo mismo (`sameStart`) y además
  *  - contención de palabras en cualquier dirección (uno es subconjunto del otro):
- *    «leche» ⊆ «leche entera hacendado» ✓, «leche» y «lechuga» ✗.
+ *    «leche» ⊆ «leche entera hacendado» ✓, «leche» y «lechuga» ✗. Aquí el plural
+ *    distingue: si no, «Pera conferencia» preguntaría por «Peras», y así las preguntas
+ *    de un primer ticket se doblan.
  *  - o similitud de trigramas ≥ {@link ASK_TRIGRAM_THRESHOLD} (variantes y erratas).
  */
 function closestProduct(
@@ -121,6 +125,7 @@ function closestProduct(
   for (const p of products) {
     const pnorm = p.normalizedName;
     if (!pnorm || pnorm === norm || pnorm.length < MIN_FUZZY_LENGTH) continue;
+    if (!sameStart(norm, pnorm)) continue;
     const pTokens = tokenize(pnorm);
     const pSet = new Set(pTokens);
     const containment =

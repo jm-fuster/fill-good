@@ -2,10 +2,14 @@
  * Comprobaciones de la revisión de un ticket. Lo ejecuta `npm run check:ticket`
  * (ver `scripts/check-ticket.mjs`).
  *
- * Prueba `receipts/review.ts`, donde se decide lo que no se ve en los tipos:
+ * Prueba `receipts/review.ts` y el emparejado de `lib/matching.ts` y
+ * `lib/product-words.ts`, donde se decide lo que no se ve en los tipos:
  *
+ *   · **Qué se reconoce nada más leerlo.** El mismo nombre, también en singular o en
+ *     plural: el ticket dice «PLATANO» y una casa nace con «Plátanos».
  *   · **Qué se pregunta.** Que un producto sea nuevo no es una decisión: solo se
- *     pregunta por lo que se parece a algo que ya está. Si se rompe hacia un lado, el
+ *     pregunta por lo que se parece a algo que ya está, y dos nombres no se parecen si
+ *     no empiezan por lo mismo. Si se rompe hacia un lado, el
  *     primer ticket de una casa vuelve a ser un formulario de veinte decisiones; hacia
  *     el otro, los precios de un producto se parten en dos sin que nadie lo vea.
  *   · **Qué se guarda si no se toca nada**, que es lo que hace casi todo el mundo. En
@@ -13,8 +17,8 @@
  *   · **Que lo que se lee sea lo que entra en casa.** «1 pack = 12 ud» lo escribe la
  *     pantalla y lo suma la acción, cada una por su lado.
  *
- * Lo que NO se prueba: la escritura (`confirmReceiptAction`), las sugerencias del
- * servidor (`getReceiptSuggestions`) ni el pintado.
+ * Lo que NO se prueba: la escritura (`confirmReceiptAction`), las consultas que reúnen
+ * el catálogo ni el pintado.
  */
 import {
   isPriceOnly,
@@ -27,7 +31,9 @@ import {
   type ReviewLine,
 } from "@/features/receipts/review";
 import type { AliasSighting } from "@/lib/alias-rename";
+import { matchReceiptLine, suggestForReceiptLine } from "@/lib/matching";
 import { normalizeName } from "@/lib/normalize";
+import { sameName, sameStart } from "@/lib/product-words";
 import { aliasKeyFor } from "@/lib/receipt-label";
 import type { UnitType } from "@/lib/supabase/types";
 import { formatQuantity, roundQuantity } from "@/lib/units";
@@ -139,6 +145,182 @@ seccion("Un producto nuevo no es una decisión pendiente");
 }
 
 // ---------------------------------------------------------------------------
+seccion("El mismo nombre se reconoce al leerlo, en singular o en plural");
+// ---------------------------------------------------------------------------
+
+/** El catálogo de una casa y los nombres de caja que ya se han aprendido. */
+function catalogo(
+  nombres: readonly string[],
+  aprendidos: Readonly<Record<string, string>> = {},
+) {
+  return {
+    products: nombres.map((id) => ({ id, normalizedName: normalizeName(id) })),
+    aliases: Object.entries(aprendidos).map(([alias, productId]) => ({
+      productId,
+      aliasNormalized: aliasKeyFor(alias),
+    })),
+  };
+}
+
+{
+  // Los de serie que un ticket nombra en singular, y otros que se comen el «de».
+  const data = catalogo([
+    "Plátanos",
+    "Patatas",
+    "Calabacines",
+    "Limones",
+    "Tomates cherry",
+    "Zumo de naranja",
+    "Pechugas de pollo",
+    "Yogures",
+    "Vinos franceses",
+    "Queso francés",
+    "Leche",
+  ]);
+  const reconoce = (nombre: string) =>
+    matchReceiptLine(data, null, nombre).productId;
+  const pares: Record<string, string> = {
+    Plátano: "Plátanos",
+    Patata: "Patatas",
+    Calabacín: "Calabacines",
+    Limón: "Limones",
+    "Tomate cherry": "Tomates cherry",
+    "Zumo naranja": "Zumo de naranja",
+    "Pechuga de pollo": "Pechugas de pollo",
+    Yogur: "Yogures",
+    "Vino francés": "Vinos franceses",
+    "Quesos franceses": "Queso francés",
+    Leche: "Leche",
+  };
+  const mal = Object.entries(pares).filter(([leido, id]) => reconoce(leido) !== id);
+  check("cambia el número, o falta el «de», y es el mismo", mal.length === 0, mal);
+  const otros = [
+    "Plátano canario",
+    "Tomate",
+    "Pechuga de pavo",
+    "Naranja",
+    "Lechuga",
+    "Leche entera",
+  ];
+  check(
+    "con una palabra distinta, de más o de menos, no se asocia nada",
+    otros.every((nombre) => reconoce(nombre) === null),
+    otros.filter((nombre) => reconoce(nombre) !== null),
+  );
+}
+
+{
+  const data = catalogo(["Plátano", "Plátanos", "Peras", "Fruta"], {
+    "PERA CONFERENCIA": "Fruta",
+  });
+  check(
+    "con los dos en casa gana el que se llama igual",
+    matchReceiptLine(data, null, "Plátano").productId === "Plátano" &&
+      matchReceiptLine(data, null, "Plátanos").productId === "Plátanos",
+  );
+  check(
+    "y antes que ninguno, el nombre de caja que ya se aprendió",
+    matchReceiptLine(data, "PERA CONFERENCIA 0,71 kg x 2,89 €/kg", "Pera")
+      .productId === "Fruta",
+  );
+  const doble = catalogo(["Yogur natural", "Yogures naturales"]);
+  check(
+    "si hay dos que valen y ninguno es idéntico, no se elige",
+    matchReceiptLine(doble, null, "Yogures natural").productId === null,
+  );
+}
+
+// ---------------------------------------------------------------------------
+seccion("Dos nombres no se parecen si no empiezan por lo mismo");
+// ---------------------------------------------------------------------------
+
+{
+  const empiezan = (a: string, b: string) =>
+    sameStart(normalizeName(a), normalizeName(b)) &&
+    sameStart(normalizeName(b), normalizeName(a));
+  const si: [string, string][] = [
+    ["Tomate en rama", "Tomates"],
+    ["Pechuga de pollo entera", "Pechugas de pollo"],
+    ["Berengena", "Berenjena"],
+    ["Yogurt griego", "Yogur natural"],
+    ["2 LECHE ENTERA", "LECHE ENTERA HACEND"],
+    ["7up", "7up lata"],
+  ];
+  check(
+    "vale en singular, en plural, mal escrito o con la cantidad delante",
+    si.every(([a, b]) => empiezan(a, b)),
+    si.filter(([a, b]) => !empiezan(a, b)),
+  );
+  // Las que se parecen por letras y no son lo mismo: con los trigramas solos, los
+  // cuatro primeros pares pasaban el umbral.
+  const no: [string, string][] = [
+    ["Cereza", "Cerveza"],
+    ["Melón", "Melocotón"],
+    ["Pechuga", "Lechuga"],
+    ["Calabacín", "Calabaza"],
+    ["Galleta con mantequilla", "Mantequilla"],
+    ["Helado de chocolate", "Chocolate"],
+    ["Leche", "Lechuga"],
+    ["", "Leche"],
+  ];
+  check(
+    "no vale llevar el nombre dentro ni tener casi las mismas letras",
+    no.every(([a, b]) => !empiezan(a, b)),
+    no.filter(([a, b]) => empiezan(a, b)),
+  );
+  check(
+    "ni un nombre vacío es igual a otro",
+    !sameName("", "") && !sameName("de", "de"),
+  );
+}
+
+{
+  const data = catalogo(
+    [
+      "Mantequilla",
+      "Cerveza",
+      "Taquitos de jamón Navidul 100g",
+      "Alitas",
+      "Cherrys",
+      "Coca-Cola",
+    ],
+    {
+      "ALAS POLLO ALIPENDE BANDEJA": "Alitas",
+      "TOMATE CHERRY SAO PAULO": "Cherrys",
+      "REFRESCO ZERO ZERO COLA COC": "Coca-Cola",
+    },
+  );
+  const propone = (rawText: string | null, nombre: string) =>
+    suggestForReceiptLine(data, rawText, nombre);
+  check(
+    "el servidor propone el parecido",
+    propone("TAQUITOS JAMON ELPOZO 90G 2", "Taquitos de jamón Elpozo 90g") ===
+      "Taquitos de jamón Navidul 100g",
+  );
+  check(
+    "también contra un nombre de caja, empiece igual lo impreso o lo leído",
+    propone("REFRESCO ZEROZERO COLA COCA 9,96", "Cola Zero") === "Coca-Cola" &&
+      propone("TOMÀQUET CHERRY 1,00", "Tomate cherry") === "Cherrys",
+    [
+      propone("REFRESCO ZEROZERO COLA COCA 9,96", "Cola Zero"),
+      propone("TOMÀQUET CHERRY 1,00", "Tomate cherry"),
+    ],
+  );
+  check(
+    "y no propone lo que solo comparte la marca o unas letras",
+    propone("GALLETA CON MANTEQUILLA MEL", "Galleta con mantequilla") === null &&
+      propone("JAMONCITO POLLO ALIPENDE BA", "Jamoncito de pollo Alipende") ===
+        null &&
+      propone(null, "Cereza") === null,
+    [
+      propone("GALLETA CON MANTEQUILLA MEL", "Galleta con mantequilla"),
+      propone("JAMONCITO POLLO ALIPENDE BA", "Jamoncito de pollo Alipende"),
+      propone(null, "Cereza"),
+    ],
+  );
+}
+
+// ---------------------------------------------------------------------------
 seccion("Se pregunta por lo que se parece a algo que ya está");
 // ---------------------------------------------------------------------------
 
@@ -162,9 +344,22 @@ seccion("Se pregunta por lo que se parece a algo que ya está");
     pregunta(linea("Pan de molde integral"), context) === "Pan de molde",
   );
   check(
-    "una palabra que empieza igual no es la misma",
-    pregunta(linea("Lechuga"), context) === null,
-    pregunta(linea("Lechuga"), context),
+    "una palabra que empieza igual no es la misma, ni basta con llevarla dentro",
+    pregunta(linea("Lechuga"), context) === null &&
+      pregunta(linea("Café con leche"), context) === null,
+    [
+      pregunta(linea("Lechuga"), context),
+      pregunta(linea("Café con leche"), context),
+    ],
+  );
+  check(
+    "ni basta con que empiecen igual, si lo que sigue es otra cosa",
+    pregunta(linea("Queso curado"), casa(["Queso rallado"])) === null,
+  );
+  // Medido: preguntando también por estas, las de un primer ticket se doblan.
+  check(
+    "una variedad no pregunta por el producto en plural",
+    pregunta(linea("Pera conferencia"), casa(["Peras"])) === null,
   );
   check(
     "con el mismo nombre no hay duda: la acción lo guarda en ese producto",

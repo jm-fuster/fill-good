@@ -175,7 +175,7 @@ defiende una regla que ni el compilador ni el lint pueden ver:
 | `check:repaso` | Por qué productos pregunta el repaso semanal de despensa |
 | `check:motivos` | El texto que explica por qué se sugiere algo en la lista, y cuánto se propone apuntar |
 | `check:rotulos` | La clave con la que se reconocen los nombres de los tickets |
-| `check:ticket` | La revisión de un ticket: que un producto nuevo no sea una decisión, por qué parecidos se pregunta y que lo que se lee sea lo que entra |
+| `check:ticket` | La revisión de un ticket: qué se reconoce al leerlo, que un producto nuevo no sea una decisión, por qué parecidos se pregunta y que lo que se lee sea lo que entra |
 | `check:receta-ia` | Que la IA complete cantidades sin renombrar los ingredientes |
 | `check:alexa` | El estado de la conversación con Alexa |
 | `check:acciones` | Que un módulo `"use server"` solo exporte acciones |

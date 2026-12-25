@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { normalizeName } from "@/lib/normalize";
+import { sameName, sameStart } from "@/lib/product-words";
 import { aliasKeyFor } from "@/lib/receipt-label";
 import {
   DEFAULT_FUZZY_THRESHOLD,
@@ -59,10 +60,10 @@ export async function loadHouseholdMatchData(
 }
 
 /**
- * Match EXACTO para asociar automáticamente en el escaneo. Precedencia fija:
+ * Match EXACTO, para asociar sin preguntar. Precedencia fija:
  *   1. alias aprendido idéntico → auto
  *   2. nombre normalizado idéntico → auto
- *   3. sin match → producto nuevo (el usuario decide en la revisión)
+ *   3. sin match → producto nuevo
  * NUNCA usa fuzzy: el fuzzy solo SUGIERE (ver `suggestCandidates`).
  */
 export function matchLineExact(
@@ -85,6 +86,29 @@ export function matchLineExact(
     if (product) return { productId: product.id, matchStatus: "auto" };
   }
   return { productId: null, matchStatus: "new_product" };
+}
+
+/**
+ * El producto al que va una línea recién leída: el match exacto o, si no lo hay, el
+ * mismo nombre en singular o en plural. El ticket dice «PLATANO» y una casa nace con
+ * «Plátanos», así que el primer ticket dejaba dos productos de casi cada fruta.
+ *
+ * Si en casa están «Plátano» y «Plátanos», gana el idéntico; y si no hay ninguno
+ * idéntico no se elige por nadie, se pregunta en la revisión. La voz no pasa por aquí:
+ * prueba sus propias variantes (`alexa/resolve.ts`).
+ */
+export function matchReceiptLine(
+  data: HouseholdMatchData,
+  rawText: string | null,
+  description: string,
+): MatchResult {
+  const exact = matchLineExact(data, rawText, description);
+  if (exact.productId !== null) return exact;
+  const name = normalizeName(description);
+  const same = data.products.filter((p) => sameName(p.normalizedName, name));
+  return same.length === 1
+    ? { productId: same[0].id, matchStatus: "auto" }
+    : exact;
 }
 
 export type ProductCandidate = { productId: string; score: number };
@@ -131,4 +155,31 @@ export function suggestCandidates(
     .map(([productId, score]) => ({ productId, score }))
     .sort((a, b) => b.score - a.score)
     .slice(0, topN);
+}
+
+/**
+ * El producto por el que se pregunta en una línea de ticket sin reconocer, o `null`: el
+ * mejor candidato de los que empiezan por lo mismo. Sin esa condición, «Galleta con
+ * mantequilla» se parecía a «Mantequilla», y «JAMONCITO POLLO ALIPENDE», a «ALAS POLLO
+ * ALIPENDE».
+ */
+export function suggestForReceiptLine(
+  data: HouseholdMatchData,
+  rawText: string | null,
+  description: string,
+): string | null {
+  // Vale el comienzo del texto de caja o el de la descripción: en un ticket en catalán
+  // dicen lo mismo con otra palabra («TOMÀQUET CHERRY», «Tomate cherry»).
+  const starts = [aliasKeyFor(rawText || ""), normalizeName(description)];
+  const related = (name: string) => starts.some((s) => sameStart(s, name));
+  const [top] = suggestCandidates(
+    {
+      products: data.products.filter((p) => related(p.normalizedName)),
+      aliases: data.aliases.filter((a) => related(a.aliasNormalized)),
+    },
+    rawText,
+    description,
+    { topN: 1 },
+  );
+  return top?.productId ?? null;
 }

@@ -12,7 +12,7 @@ import { buildReceiptSchema } from "@/lib/ai/receipt-schema";
 import type { ReceiptItemExtraction } from "@/lib/ai/receipt-schema";
 import { buildReceiptPrompt } from "@/lib/ai/receipt-prompt";
 import { isCalendarDate, isoDateInSpain, todayLocalISO } from "@/lib/dates";
-import { loadHouseholdMatchData, matchLineExact } from "@/lib/matching";
+import { loadHouseholdMatchData, matchReceiptLine } from "@/lib/matching";
 import { normalizeName } from "@/lib/normalize";
 import { aliasKeyFor, cleanReceiptLabel } from "@/lib/receipt-label";
 import {
@@ -255,19 +255,19 @@ async function scanReceipt(
     return { error: "No se pudo guardar el ticket." };
   }
 
-  // Líneas de producto (ignorando descuentos), con matching EXACTO. El catálogo
-  // + aliases del hogar se cargan una sola vez por ticket (antes: 2 queries por
-  // línea). El fuzzy no se aplica aquí: solo sugiere en la revisión (E6).
+  // Líneas de producto (ignorando descuentos), con su producto si el nombre es el
+  // mismo. El catálogo + aliases del hogar se cargan una sola vez por ticket (antes:
+  // 2 queries por línea). El fuzzy no se aplica aquí: solo sugiere en la revisión (E6).
   const products = extraction.items.filter((it) => !it.is_discount);
   const matchData = await loadHouseholdMatchData(supabase, household.id);
-  // El matching exacto es síncrono en memoria: se construye el array completo y
+  // El matching es síncrono en memoria: se construye el array completo y
   // se inserta en UNA sola llamada (antes: un insert por línea). `position` es el
   // índice del array.
   const lineRows = products.map((item, position) => {
-    const match = matchLineExact(matchData, item.raw_text, item.description);
+    const match = matchReceiptLine(matchData, item.raw_text, item.description);
     // Sugerencia de la IA (E7), SIEMPRE validada server-side (la IA alucina ids):
     // solo se guarda si el id existe en el catálogo mostrado y la línea NO tiene
-    // ya match exacto (precedencia: alias > exacto > IA). Nunca auto-asocia.
+    // ya producto (precedencia: alias > nombre > IA). Nunca auto-asocia.
     const suggestedProductId =
       match.matchStatus === "new_product" &&
       item.suggested_product_id &&

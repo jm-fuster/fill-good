@@ -5,7 +5,7 @@ import {
   getActiveHouseholdId,
   getCurrentHousehold,
 } from "@/features/household/queries";
-import { suggestCandidates, type HouseholdMatchData } from "@/lib/matching";
+import { loadHouseholdMatchData, suggestForReceiptLine } from "@/lib/matching";
 import type { AliasSighting } from "@/lib/alias-rename";
 import { findPendingTrip } from "@/features/shopping-list/trips";
 import type { UnitType } from "@/lib/supabase/types";
@@ -236,26 +236,7 @@ export async function getReceiptSuggestions(
   if (!household) return [];
 
   const supabase = createServerSupabaseClient();
-  const [{ data: products }, { data: aliases }] = await Promise.all([
-    supabase
-      .from("products")
-      .select("id, normalized_name")
-      .eq("household_id", household.id),
-    supabase
-      .from("product_aliases")
-      .select("product_id, alias_normalized")
-      .eq("household_id", household.id),
-  ]);
-  const matchData: HouseholdMatchData = {
-    products: (products ?? []).map((p) => ({
-      id: p.id,
-      normalizedName: p.normalized_name,
-    })),
-    aliases: (aliases ?? []).map((a) => ({
-      productId: a.product_id,
-      aliasNormalized: a.alias_normalized,
-    })),
-  };
+  const matchData = await loadHouseholdMatchData(supabase, household.id);
   const productIds = new Set(matchData.products.map((p) => p.id));
 
   const out: ReceiptSuggestion[] = [];
@@ -266,10 +247,8 @@ export async function getReceiptSuggestions(
       out.push({ itemId: it.id, productId: it.suggestedProductId });
       continue;
     }
-    const [top] = suggestCandidates(matchData, it.rawText, it.description, {
-      topN: 1,
-    });
-    if (top) out.push({ itemId: it.id, productId: top.productId });
+    const similar = suggestForReceiptLine(matchData, it.rawText, it.description);
+    if (similar) out.push({ itemId: it.id, productId: similar });
   }
   return out;
 }
