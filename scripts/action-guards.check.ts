@@ -71,6 +71,7 @@ import { checkCookableActions } from "./cookable-actions.check";
 import { checkInvite } from "./invite.check";
 import { checkListServer } from "./list-server.check";
 import { checkStockDay } from "./stock-day.check";
+import { checkWriteSteps } from "./write-steps.check";
 
 let fallos = 0;
 function check(nombre: string, condicion: boolean, extra?: unknown) {
@@ -1252,6 +1253,12 @@ await checkStockDay(check);
 // ---------------------------------------------------------------------------
 
 await checkCatchUpActions(check);
+
+// ---------------------------------------------------------------------------
+// 17. Los pasos que escribe la IA en una receta
+// ---------------------------------------------------------------------------
+
+await checkWriteSteps(check);
 
 console.log(
   fallos === 0

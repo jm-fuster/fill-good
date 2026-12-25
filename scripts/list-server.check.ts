@@ -44,8 +44,9 @@ type Escritura = { tabla: string; op: string; filtros: string[] };
 /**
  * Lo justo de PostgREST para las consultas de la lista. La usan también los
  * botones de «Qué puedes cocinar» (`cookable-actions.check.ts`), quien escribe el
- * día en que entra cada cosa (`stock-day.check.ts`) y quien pone al día la despensa
- * (`catch-up-actions.check.ts`).
+ * día en que entra cada cosa (`stock-day.check.ts`), quien pone al día la despensa
+ * (`catch-up-actions.check.ts`) y la ruta que escribe los pasos de una receta
+ * (`write-steps.check.ts`).
  *
  * @param rpc Lo que contesta cada función de la base; sin decirlo, nada.
  */
@@ -117,6 +118,12 @@ export function enMemoria(
       neq: (c: string, v: unknown) => (filtros.push([c, (x) => x !== v]), cadena),
       is: (c: string, v: unknown) => (filtros.push([c, (x) => (x ?? null) === v]), cadena),
       in: (c: string, vs: unknown[]) => (filtros.push([c, (x) => vs.includes(x)]), cadena),
+      // Solo para «esta lista sigue vacía», que en PostgREST se escribe `eq.{}`.
+      filter: (c: string, op: string, v: unknown) => {
+        if (op !== "eq" || v !== "{}") throw new Error(`Filtro sin imitar: ${c} ${op} ${String(v)}`);
+        filtros.push([c, (x) => Array.isArray(x) && x.length === 0]);
+        return cadena;
+      },
       gt: (c: string, v: number) => (filtros.push([c, (x) => Number(x) > v]), cadena),
       lte: (c: string, v: string) => (filtros.push([c, (x) => String(x) <= v]), cadena),
       // Solo por `position`, que es la única que decide algo aquí (la siguiente).

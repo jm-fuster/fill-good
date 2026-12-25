@@ -1,8 +1,8 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { getToken } from "@clerk/nextjs";
 
+import { fetchWithSession } from "@/lib/fetch-with-session";
 import type { SyncResponse } from "./outbox";
 import { COPY_PREFIX, PENDING_PREFIX } from "./storage-keys";
 import {
@@ -71,29 +71,6 @@ export const listCopies = deviceStorage(COPY_PREFIX);
 
 // ── Llegar al servidor ──────────────────────────────────────────────────────
 
-/** Cuánto se espera a Clerk para renovar una sesión caducada. */
-const RENEW_TIMEOUT_MS = 6_000;
-
-/**
- * La cookie de sesión dura un minuto y la renueva Clerk mientras la app está a
- * la vista. Al volver del bolsillo suele estar caducada, y entonces el servidor
- * contesta como si no hubiera nadie: se renueva y se repite, en vez de renovarla
- * antes de cada toque (que sin cobertura es esperar quince segundos).
- */
-async function renewSession(): Promise<boolean> {
-  const timeout = new Promise<null>((resolve) => {
-    setTimeout(() => resolve(null), RENEW_TIMEOUT_MS);
-  });
-  try {
-    const token = getToken({ skipCache: true });
-    // Si gana la espera, que un fallo posterior no quede sin recoger.
-    token.catch(() => {});
-    return (await Promise.race([token, timeout])) !== null;
-  } catch {
-    return false;
-  }
-}
-
 const UNREACHABLE: PostOutcome = { kind: "unreachable" };
 
 function isSyncResponse(data: unknown): data is SyncResponse {
@@ -106,27 +83,16 @@ function isSyncResponse(data: unknown): data is SyncResponse {
   );
 }
 
-async function request(
-  body: string,
-  hasChanges: boolean,
-  signal: AbortSignal,
-): Promise<PostOutcome | "signed-out"> {
-  const response = await fetch("/api/lista", {
+const post: Post = async (payload, { signal }) => {
+  const response = await fetchWithSession("/api/lista", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body,
-    cache: "no-store",
-    credentials: "same-origin",
-    // Sin sesión, el proxy manda a la página de entrar. Seguir esa redirección
-    // traería su HTML con un 200.
-    redirect: "manual",
+    body: JSON.stringify(payload),
     // Que el último toque llegue aunque se cierre la app justo después.
-    keepalive: hasChanges,
+    keepalive: payload.changes.length > 0,
     signal,
   });
-  if (response.type === "opaqueredirect" || response.status === 401) {
-    return "signed-out";
-  }
+  if (!response) return UNREACHABLE;
   /*
     Solo se cree lo que se reconoce. Un 200 con HTML es el portal del wifi del
     súper, y un 404 a secas puede ser un despliegue a medias: tomar el primero
@@ -140,16 +106,6 @@ async function request(
   const reason = (data as { error?: unknown } | null)?.error;
   if (reason === "missing" || reason === "refused") return { kind: reason };
   return UNREACHABLE;
-}
-
-const post: Post = async (payload, { signal }) => {
-  const body = JSON.stringify(payload);
-  const send = () => request(body, payload.changes.length > 0, signal);
-  const first = await send();
-  if (first !== "signed-out") return first;
-  if (!(await renewSession())) return UNREACHABLE;
-  const second = await send();
-  return second === "signed-out" ? UNREACHABLE : second;
 };
 
 export const listSync = createListSync({

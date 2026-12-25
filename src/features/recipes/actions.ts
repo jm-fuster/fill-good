@@ -53,6 +53,17 @@ export type RecipeDetailsState = {
   details?: RecipeDetailsDraft;
 };
 
+/** Cómo queda una receta después de pedirle a la IA sus pasos. */
+export type RecipeStepsState = {
+  /** Puede venir con la receta: los pasos sí, y algo de lo demás no. */
+  error?: string;
+  needsAiConsent?: boolean;
+  /** Los pasos ya estaban: los escribió otra persona de la casa, u otro móvil. */
+  already?: boolean;
+  /** Tal como está guardada, haya ido como haya ido. */
+  recipe?: RecipeCooking;
+};
+
 /**
  * El tipo `RecipeCooking` vive en `queries.ts`, junto a la consulta que lo
  * devuelve, y quien lo necesite lo importa DE ALLÍ con `import type` —también
@@ -663,6 +674,8 @@ async function askForRecipeDetails(input: {
   servings: number;
   mealTypes: string[];
   existing: DraftIngredient[];
+  /** Qué puede hacer quien lo pide si el modelo no conoce el plato. */
+  ifUnknown: string;
 }): Promise<{
   error?: string;
   details?: RecipeDetailsDraft;
@@ -689,10 +702,10 @@ async function askForRecipeDetails(input: {
         kind === "rate_limit"
           ? "El servicio de IA está saturado ahora mismo. Espera un minuto y vuelve a intentarlo."
           : kind === "timeout"
-            ? "La receta tardó demasiado en escribirse. Vuelve a intentarlo."
+            ? `La receta de «${input.name}» tardó demasiado en escribirse. Vuelve a intentarlo.`
             : kind === "config"
               ? "La escritura con IA no está bien configurada. Repetirlo no lo va a arreglar: hay que revisar la configuración de la app."
-              : "No se pudo escribir la receta. Vuelve a intentarlo.",
+              : `No se pudo escribir la receta de «${input.name}». Vuelve a intentarlo.`,
     };
   }
   const { generated } = outcome;
@@ -706,7 +719,7 @@ async function askForRecipeDetails(input: {
   */
   if (generated.steps.length === 0 && generated.ingredients.length === 0) {
     return {
-      error: `No he sabido escribir la receta de «${input.name}». Prueba con un nombre más concreto.`,
+      error: `No he sabido escribir la receta de «${input.name}». ${input.ifUnknown}`,
     };
   }
 
@@ -779,6 +792,7 @@ async function generateRecipeDetails(
       optional: i.optional,
       productId: i.productId,
     })),
+    ifUnknown: "Prueba con un nombre más concreto.",
   });
   if (!result.details) {
     // Sin borrador no hay nada que enseñar; la cuota apuntada arriba se
@@ -795,9 +809,13 @@ async function generateRecipeDetails(
 
 /**
  * Escribe con IA los pasos que le faltan a una receta que YA existe y los
- * guarda. Es la vía del menú: un plato que la IA inventó al planificar la semana
- * trae nombre e ingredientes pero nunca pasos, así que «¿cómo se cocina esto?»
- * no tiene respuesta hasta que alguien la pide.
+ * guarda. Es la vía de Menús, de Hoy y de «Qué puedes cocinar»: un plato que la IA
+ * inventó al planificar la semana trae nombre e ingredientes pero nunca pasos, así
+ * que «¿cómo se cocina esto?» no tiene respuesta hasta que alguien la pide.
+ *
+ * La llama una ruta (`/api/recetas/[recipeId]/pasos`, que cuenta por qué) y no el
+ * navegador, así que aquí no hay `revalidatePath`: es la pantalla quien vuelve a
+ * pedir sus datos (`useWriteSteps`).
  *
  * Lo que escribe es ADITIVO por diseño: los pasos solo si no había ninguno, los
  * minutos solo si estaban vacíos, y de los ingredientes solo las cantidades que
@@ -808,9 +826,19 @@ async function generateRecipeDetails(
  */
 export async function fillRecipeDetailsAction(
   recipeId: string,
-): Promise<RecipeDetailsState> {
+): Promise<RecipeStepsState> {
   try {
-    return await fillRecipeDetails(recipeId);
+    const result = await fillRecipeDetails(recipeId);
+    if (result.needsAiConsent) return result;
+    /*
+      Lo que se enseña es lo GUARDADO, también al fallar. Lo escrito se suma a lo
+      que había (una cantidad que ya estaba le gana a la del modelo), y un fallo a
+      mitad puede haber dejado los pasos dentro: sin esto la pantalla seguía
+      diciendo que nadie los ha escrito, encima de un botón que ya no hacía nada.
+    */
+    const recipe = await getRecipeForCooking(recipeId);
+    if (!recipe) return { error: result.error ?? "No se encontró la receta." };
+    return { ...result, recipe };
   } catch (err) {
     return { error: serverFailureMessage("fillRecipeDetailsAction", err) };
   }
@@ -818,41 +846,39 @@ export async function fillRecipeDetailsAction(
 
 async function fillRecipeDetails(
   recipeId: string,
-): Promise<RecipeDetailsState> {
+): Promise<Omit<RecipeStepsState, "recipe">> {
   const household = await getCurrentHousehold();
   if (!household) return { error: "No perteneces a ningún hogar." };
-
-  // Puerta de IA: el consentimiento y también el caso de no haberlo podido
-  // comprobar (ver `aiConsentError`). Las seis rutas la cruzan con esta misma
-  // llamada, para que no puedan divergir.
-  const consentError = aiConsentError(await getAiConsent());
-  if (consentError) return consentError;
 
   const supabase = createServerSupabaseClient();
 
   const { data: recipe } = await supabase
     .from("recipes")
-    .select("id, name, description, servings, prep_minutes, meal_types, steps")
+    .select(
+      "id, name, description, servings, prep_minutes, meal_types, steps, is_saved",
+    )
     .eq("household_id", household.id)
     .eq("id", recipeId)
     .maybeSingle();
   if (!recipe) return { error: "No se encontró la receta." };
 
   /*
-    Una receta que ya tiene pasos no se rehace por aquí. Desde el menú no hay
-    revisión previa —lo que devuelva el modelo se guarda—, así que rehacerlos
-    sería borrar sin preguntar, y sin deshacer, lo que escribió el hogar. Para
-    rehacerlos está el formulario de la receta, donde el borrador se ve antes de
-    guardarse.
+    Una receta que ya tiene pasos no se rehace por aquí. No hay revisión previa
+    —lo que devuelva el modelo se guarda—, así que rehacerlos sería borrar sin
+    preguntar, y sin deshacer, lo que escribió el hogar. Para rehacerlos está el
+    formulario de la receta, donde el borrador se ve antes de guardarse.
 
-    Va ANTES del rate limit a propósito, igual que la guarda del reroll en
-    `menus/actions.ts`: negar algo no debe gastar cuota de IA.
+    Va ANTES del permiso y del rate limit a propósito, igual que la guarda del
+    reroll en `menus/actions.ts`: para no hacer nada no se pide permiso ni se
+    gasta cuota de IA.
   */
-  if ((recipe.steps ?? []).length > 0) {
-    return {
-      error: "Esta receta ya tiene sus pasos: puedes cambiarlos en «Mis recetas».",
-    };
-  }
+  if ((recipe.steps ?? []).length > 0) return { already: true };
+
+  // Puerta de IA: el consentimiento y también el caso de no haberlo podido
+  // comprobar (ver `aiConsentError`). Las seis rutas la cruzan con esta misma
+  // llamada, para que no puedan divergir.
+  const consentError = aiConsentError(await getAiConsent());
+  if (consentError) return consentError;
 
   // El `id` de cada fila viaja porque las cantidades se escriben una a una sobre
   // la fila que ya existe. Borrar e insertar de nuevo (lo que hace el formulario
@@ -896,12 +922,18 @@ async function fillRecipeDetails(
     productId: i.product_id,
   }));
 
+  // El nombre no se cambia desde aquí, y una del menú no está en «Mis recetas» hasta
+  // que alguien la guarda.
+  const ifUnknown = recipe.is_saved
+    ? "Puedes hacerlo a mano en «Mis recetas»."
+    : "Puedes hacerlo a mano si la guardas en tu recetario desde Menús.";
   const result = await askForRecipeDetails({
     name: recipe.name,
     description: recipe.description,
     servings: recipe.servings ?? 2,
     mealTypes: recipe.meal_types ?? [],
     existing,
+    ifUnknown,
   });
   if (!result.details) {
     await refundAiUsage("recipe", household.id, result.failure ?? "other");
@@ -920,11 +952,17 @@ async function fillRecipeDetails(
   */
   if (details.steps.length === 0) {
     return {
-      error: `No he sabido escribir los pasos de «${recipe.name}». Puedes escribirlos a mano en «Mis recetas».`,
+      error: `No he sabido escribir los pasos de «${recipe.name}». ${ifUnknown}`,
     };
   }
 
-  const { error: updErr } = await supabase
+  /*
+    Solo si siguen sin estar. El modelo tarda hasta 45 s, y en ese rato la otra
+    persona puede haberlos escrito, o pedido a la vez: mandan los que ya hay. Va
+    también delante de los ingredientes, que con dos escrituras a la vez se
+    apuntarían dos veces.
+  */
+  const { data: updated, error: updErr } = await supabase
     .from("recipes")
     .update({
       steps: details.steps,
@@ -936,8 +974,11 @@ async function fillRecipeDetails(
         : {}),
     })
     .eq("household_id", household.id)
-    .eq("id", recipeId);
+    .eq("id", recipeId)
+    .filter("steps", "eq", "{}")
+    .select("id");
   if (updErr) return { error: "No se pudieron guardar los pasos." };
+  if (updated.length === 0) return { already: true };
 
   // El orden de la mezcla es contrato (ver `mergeGeneratedIngredients`): los que
   // ya estaban, uno a uno y en su sitio, y detrás los añadidos.
@@ -985,20 +1026,15 @@ async function fillRecipeDetails(
     }
   }
 
-  revalidatePath("/recetas");
-  revalidatePath(`/recetas/${recipeId}`);
-  revalidatePath("/menus");
-
   // Los pasos están guardados, así que esto no es un fracaso: es un éxito con una
-  // pega concreta, y quien llama vuelve a leer la receta en los dos casos.
+  // pega concreta.
   if (cantidadesFallidas > 0) {
     return {
-      details,
       error:
         cantidadesFallidas === 1
           ? "Ya tienes los pasos, pero una cantidad no se pudo guardar."
           : `Ya tienes los pasos, pero ${cantidadesFallidas} cantidades no se pudieron guardar.`,
     };
   }
-  return { details };
+  return {};
 }

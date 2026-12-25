@@ -17,7 +17,7 @@
  *  - Los pasos que la IA propone en el FORMULARIO de una receta: llegan como
  *    BORRADOR que una persona revisa y guarda (ver la migración
  *    `20260805120000_recetas_pasos.sql`), y la receta sigue siendo del hogar.
- *    Los que escribe desde el MENÚ («Escribir los pasos con IA») sí se marcan
+ *    Los del botón «Escribir los pasos con IA» (Menús, Hoy) sí se marcan
  *    (`recipes.steps_source`), porque se guardan sin que nadie los revise; y
  *    guardar después el formulario los devuelve a 'manual'.
  */

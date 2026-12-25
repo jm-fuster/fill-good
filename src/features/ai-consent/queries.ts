@@ -92,7 +92,7 @@ export async function getAiConsentHint(): Promise<boolean> {
  * acción debe abortar, o `null` para seguir.
  *
  * Existe porque la cruzan SEIS acciones (ticket, semana, hueco suelto, «otra
- * idea», receta del formulario y pasos desde el menú) y hasta ahora cada una
+ * idea», receta del formulario y pasos de un plato) y hasta ahora cada una
  * repetía las mismas cuatro líneas. Ese es exactamente el patrón que más veces
  * ha fallado en esta app: una regla razonada en un sitio y ausente —o distinta—
  * en el de al lado. Con el estado nuevo (`unavailable`) el riesgo era inmediato:

@@ -66,6 +66,9 @@ export function TodayMenu({
       [...planned, ...(ideas ?? [])].find((d) => d.key === picked.key) ??
         picked,
     );
+  const today = dishes.filter(
+    (e) => e.dish?.key === picked?.key && e.skippedAt === null,
+  );
 
   function openDish(dish: Dish) {
     setPicked(dish);
@@ -108,9 +111,8 @@ export function TodayMenu({
 
       <DishSheet
         dish={shown}
-        plannedToday={dishes.some(
-          (e) => e.dish?.key === picked?.key && e.skippedAt === null,
-        )}
+        plannedToday={today.length > 0}
+        cookHref={today.find((e) => e.cookedAt === null)?.cookHref}
         open={open}
         onOpenChange={setOpen}
       />

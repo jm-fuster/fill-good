@@ -36,8 +36,9 @@ export const AI_CONSENT_VERSION = 3;
 /**
  * Mensaje devuelto por las Server Actions de IA cuando falta el consentimiento.
  * Nombra Ajustes porque tres de las seis rutas («Otra idea», generar un hueco y
- * escribir los pasos) viven dentro del panel del plato, donde abrir el aviso
- * encadenaría dos modales: ahí solo sale este texto.
+ * escribir los pasos) se piden desde el panel de un plato de Menús, donde abrir el
+ * aviso encadenaría dos modales: ahí solo sale este texto. La ficha de un plato en
+ * Hoy sí lo pide en el sitio (`AiConsentView`).
  */
 export const AI_CONSENT_REQUIRED_ERROR =
   "Para usar la IA (tickets, menús y recetas) necesitamos tu permiso. Acéptalo al generar un menú o en Ajustes › Procesamiento con IA.";

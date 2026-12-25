@@ -63,6 +63,7 @@ const SUSTITUTOS = {
     export async function currentUser() {
       // Versión alta a propósito: \`getAiConsent\` pide >= AI_CONSENT_VERSION, y
       // así subir la versión del aviso no rompe este check por sorpresa.
+      if (globalThis.__checkSinPermisoIA) return { publicMetadata: {} };
       return { publicMetadata: { aiConsent: { version: 9999, at: "2026-01-01T00:00:00Z" } } };
     }
   `,

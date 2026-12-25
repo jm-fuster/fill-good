@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { aiProvenanceAttrs } from "@/lib/ai/provenance";
 import { AiConsentModal } from "@/features/ai-consent/components/ai-consent-modal";
+import { AI_CONSENT_REQUIRED_ERROR } from "@/features/ai-consent/version";
 import {
   BookmarkPlus,
   CalendarOff,
@@ -50,11 +51,15 @@ import { formatEuro } from "@/lib/money";
 import { normalizeName } from "@/lib/normalize";
 import { cn } from "@/lib/utils";
 import {
-  fillRecipeDetailsAction,
   getRecipeCookingAction,
   saveGeneratedRecipeAction,
 } from "@/features/recipes/actions";
 import { RecipeCookingDetails } from "@/features/recipes/components/recipe-cooking";
+import { WriteStepsButton } from "@/features/recipes/components/write-steps-button";
+import {
+  useStepsBeingWritten,
+  useWriteSteps,
+} from "@/features/recipes/step-writing";
 import type {
   RecipeCooking,
   SavedRecipe,
@@ -1224,20 +1229,26 @@ function EditEntryDrawer({
   const [addingRecipeId, setAddingRecipeId] = useState<string | null>(null);
   /*
     La receta de la vista «Cómo se cocina», traída cuando se abre. Se guarda
-    ENTERA en local, no su id: la action que escribe los pasos revalida /menus, y
-    en la ruta revalidada Next devuelve la página ya re-renderizada en la misma
-    respuesta, así que reconstruirla de `entries` no es fiable a mitad de la
-    conversación. Es lo mismo que hace `skipAsking` con su fila.
+    ENTERA en local, no su id: los pasos no vienen con la semana (serían catorce
+    recetas para leer una), así que de `entries` no se puede reconstruir.
   */
   const [detail, setDetail] = useState<RecipeCooking | null>(null);
   const [loadingDetail, startLoadDetail] = useTransition();
-  const [fillingSteps, startFillSteps] = useTransition();
   /**
    * Contador de la petición en curso, para descartar la que llegue tarde. El
    * `setDetail(null)` del cambio de plato solo cubre lo sincrónico: una consulta
    * lanzada para el plato de ayer sigue viva mientras abres el de hoy.
    */
   const detailRequest = useRef(0);
+  const writeSteps = useWriteSteps();
+  const writingSteps = useStepsBeingWritten(
+    editing?.recipeId ?? null,
+    (written) => {
+      // Más reciente que cualquier lectura que aún esté en camino.
+      detailRequest.current += 1;
+      setDetail(written);
+    },
+  );
 
   const isNew = editing?.entryId == null;
   const cooked = Boolean(editing?.cookedAt);
@@ -1607,46 +1618,19 @@ function EditEntryDrawer({
   /**
    * Escribe los pasos que le faltan al plato con IA, y los guarda. Aquí no hay
    * borrador que revisar antes de guardar, y por eso `fillRecipeDetailsAction`
-   * solo rellena huecos: se niega a rehacer unos pasos que ya existan.
+   * solo rellena huecos: no rehace unos pasos que ya existan.
    *
    * Sin consentimiento de IA nos quedamos en el aviso por toast, igual que «Otra
    * idea»: abrir aquí el modal de consentimiento encadenaría dos ResponsiveModal
    * y el segundo se cerraría solo.
    */
-  function fillSteps() {
-    const recipeId = editing?.recipeId;
-    if (!recipeId) return;
-    const peticion = detailRequest.current;
-    startFillSteps(async () => {
-      let r: Awaited<ReturnType<typeof fillRecipeDetailsAction>>;
-      try {
-        r = await fillRecipeDetailsAction(recipeId);
-      } catch (err) {
-        toast.error(actionErrorMessage("No se pudieron escribir los pasos.", err));
-        return;
-      }
-      // Puede volver con las dos cosas: los pasos guardados y una pega («una
-      // cantidad no se pudo guardar»). Manda la pega, que es lo que hay que leer.
-      if (r.error) toast.error(r.error);
-      else if (r.details) toast.success("Ya tienes la receta");
-      /*
-        Se relee SIEMPRE, también al fallar, y por dos motivos. Uno: lo que se
-        guarda es ADITIVO (una cantidad que ya estaba le gana a la del modelo),
-        así que leer lo guardado es la única forma de que la vista no prometa algo
-        distinto de lo que hay en la receta. Dos: un fallo a mitad puede haber
-        dejado los pasos ya escritos, y sin releer el panel seguía diciendo
-        «todavía nadie ha escrito cómo se hace» debajo de un botón que a partir de
-        ese momento contesta «esta receta ya tiene sus pasos» — un callejón que se
-        contradice en dos toques.
-      */
-      const fresh = await safeAction(
-        getRecipeCookingAction(recipeId),
-        "No se pudo cargar la receta.",
-      );
-      if (peticion === detailRequest.current && fresh.recipe) {
-        setDetail(fresh.recipe);
-      }
+  async function fillSteps() {
+    if (!editing?.recipeId) return;
+    const { needsAiConsent } = await writeSteps({
+      id: editing.recipeId,
+      name: detail?.name ?? editing.current,
     });
+    if (needsAiConsent) toast.error(AI_CONSENT_REQUIRED_ERROR);
   }
 
   // `picker` es el selector de día y hueco: lo comparten mover y duplicar. El
@@ -1883,23 +1867,14 @@ function EditEntryDrawer({
               pasaría por delante de nadie antes de pisar lo que hubiera.
             */}
             {detail && detail.steps.length === 0 ? (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={fillSteps}
-                loading={fillingSteps}
-              >
-                <Sparkles aria-hidden />
-                {fillingSteps ? "Escribiendo…" : "Escribir los pasos con IA"}
-              </Button>
+              <WriteStepsButton
+                writing={writingSteps}
+                onWrite={() => void fillSteps()}
+                hintClassName="text-center"
+              />
             ) : null}
             <ResponsiveModalFooter className="gap-2 px-0">
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={volverAlPlato}
-                disabled={fillingSteps}
-              >
+              <Button type="button" variant="ghost" onClick={volverAlPlato}>
                 <ChevronLeft aria-hidden />
                 Volver
               </Button>

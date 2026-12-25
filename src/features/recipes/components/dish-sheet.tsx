@@ -8,6 +8,7 @@ import {
   Check,
   ChefHat,
   ChevronDown,
+  ChevronLeft,
   ShoppingCart,
   X,
 } from "lucide-react";
@@ -27,6 +28,7 @@ import { keepFocusIn } from "@/hooks/use-focus-return";
 import { safeAction } from "@/lib/action-error";
 import { vibrateTick } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
+import { AiConsentView } from "@/features/ai-consent/components/ai-consent-modal";
 import type { Dish, DishIngredient } from "../cookable";
 import {
   addDishMissingToListAction,
@@ -34,7 +36,9 @@ import {
   planDishTodayAction,
   type DishStepsState,
 } from "../cookable-actions";
+import { useStepsBeingWritten, useWriteSteps } from "../step-writing";
 import { amountLabel, RecipeStepList } from "./recipe-cooking";
+import { WriteStepsButton } from "./write-steps-button";
 
 const SLOT_PHRASE: Record<string, string> = {
   breakfast: "para el desayuno",
@@ -49,6 +53,7 @@ const SLOT_PHRASE: Record<string, string> = {
 export function DishSheet({
   dish,
   plannedToday,
+  cookHref = null,
   open,
   onOpenChange,
 }: {
@@ -56,6 +61,8 @@ export function DishSheet({
   dish: Dish | null;
   /** Ya está en el menú de hoy. */
   plannedToday: boolean;
+  /** Su modo cocinado, si toca hoy y tiene pasos que seguir. */
+  cookHref?: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -64,8 +71,10 @@ export function DishSheet({
       <ResponsiveModalContent>
         {dish ? (
           <DishDetails
+            key={dish.key}
             dish={dish}
             plannedToday={plannedToday}
+            cookHref={cookHref}
             onClose={() => onOpenChange(false)}
           />
         ) : null}
@@ -77,15 +86,19 @@ export function DishSheet({
 function DishDetails({
   dish,
   plannedToday,
+  cookHref,
   onClose,
 }: {
   dish: Dish;
   plannedToday: boolean;
+  cookHref: string | null;
   onClose: () => void;
 }) {
   const router = useRouter();
   const [adding, startAdding] = useTransition();
   const [planning, startPlanning] = useTransition();
+  const writeSteps = useWriteSteps();
+  const [askingConsent, setAskingConsent] = useState(false);
   const toBuy = dish.ingredients.filter(
     (i) => i.status === "missing" && !i.optional,
   );
@@ -143,6 +156,27 @@ function DishDetails({
     });
   }
 
+  async function write() {
+    vibrateTick();
+    const { needsAiConsent } = await writeSteps({
+      id: dish.ref.id,
+      name: dish.name,
+    });
+    setAskingConsent(needsAiConsent);
+  }
+
+  if (askingConsent) {
+    return (
+      <ConsentView
+        onAccepted={() => {
+          setAskingConsent(false);
+          void write();
+        }}
+        onBack={() => setAskingConsent(false)}
+      />
+    );
+  }
+
   return (
     <>
       <ResponsiveModalHeader>
@@ -159,7 +193,26 @@ function DishDetails({
         ))}
       </ul>
 
-      {dish.hasSteps ? <DishSteps key={dish.key} dish={dish} /> : null}
+      {/* Las del pack los traen todas; a una del hogar le pueden faltar. */}
+      {dish.hasSteps || dish.ref.kind !== "seed" ? (
+        <DishSteps
+          dish={dish}
+          onWrite={() => void write()}
+          cook={
+            cookHref ? (
+              <Button
+                asChild
+                variant={toBuy.length > 0 ? "outline" : "default"}
+              >
+                <Link href={cookHref}>
+                  <ChefHat aria-hidden />
+                  Cocinar paso a paso
+                </Link>
+              </Button>
+            ) : null
+          }
+        />
+      ) : null}
 
       <ResponsiveModalFooter>
         {toBuy.length > 0 ? (
@@ -208,17 +261,65 @@ function DishDetails({
 }
 
 /**
- * Cómo se hace, plegado: quien abre la ficha mira antes si lo tiene todo. Los
- * pasos se piden la primera vez que se despliega.
+ * El permiso para usar la IA, en la misma ficha y a un toque de seguir: quien no la
+ * ha usado nunca es muchas veces la otra persona de la casa, y mandarla a Ajustes
+ * era dejarla sin saber cómo se hace la cena.
  */
-function DishSteps({ dish }: { dish: Dish }) {
+function ConsentView({
+  onAccepted,
+  onBack,
+}: {
+  onAccepted: () => void;
+  onBack: () => void;
+}) {
+  // El botón que la abrió ya no está, y con él se iba el foco.
+  const view = useRef<HTMLDivElement>(null);
+  useEffect(() => view.current?.focus(), []);
+  return (
+    <div
+      ref={view}
+      tabIndex={-1}
+      role="group"
+      aria-label="Antes de usar la IA"
+      className="flex flex-col outline-none"
+    >
+      <AiConsentView onAccepted={onAccepted} />
+      <ResponsiveModalFooter className="pt-0">
+        <Button type="button" variant="ghost" onClick={onBack}>
+          <ChevronLeft aria-hidden />
+          Volver
+        </Button>
+      </ResponsiveModalFooter>
+    </div>
+  );
+}
+
+/**
+ * Cómo se hace, plegado: quien abre la ficha mira antes si lo tiene todo. Los
+ * pasos se piden la primera vez que se despliega. Si nadie los ha escrito, en su
+ * sitio está el botón que se los pide a la IA, y al llegar se ven ya desplegados.
+ */
+function DishSteps({
+  dish,
+  onWrite,
+  cook,
+}: {
+  dish: Dish;
+  onWrite: () => void;
+  /** Lo que se ofrece al acabar de leerlos. */
+  cook: React.ReactNode;
+}) {
   const [recipe, setRecipe] = useState<DishStepsState | null>(null);
   const [open, setOpen] = useState(false);
   const [loading, startLoading] = useTransition();
+  const writing = useStepsBeingWritten(dish.ref.id, (written) => {
+    setRecipe({ steps: written.steps, fromAi: written.stepsFromAi });
+    setOpen(true);
+  });
 
   // Mientras llegan, el botón se desactiva y suelta el foco.
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => keepFocusIn(box.current), [loading]);
+  useEffect(() => keepFocusIn(box.current), [loading, writing]);
 
   function toggle() {
     vibrateTick();
@@ -238,6 +339,21 @@ function DishSteps({ dish }: { dish: Dish }) {
       setRecipe(r);
       setOpen(true);
     });
+  }
+
+  // Recién escritos están aquí antes de que la pantalla sepa que los tiene.
+  if (!dish.hasSteps && !recipe) {
+    return (
+      <div ref={box} className="mx-4 mt-2 rounded-lg border">
+        <WriteStepsButton
+          writing={writing}
+          onWrite={onWrite}
+          variant="ghost"
+          className="w-full justify-start px-3"
+          hintClassName="px-3 pb-3"
+        />
+      </div>
+    );
   }
 
   return (
@@ -261,11 +377,12 @@ function DishSteps({ dish }: { dish: Dish }) {
         />
       </Button>
       {open && recipe ? (
-        <div className="border-t p-3 animate-in fade-in duration-200">
+        <div className="flex flex-col gap-3 border-t p-3 animate-in fade-in duration-200">
           <RecipeStepList
             steps={recipe.steps ?? []}
             fromAi={recipe.fromAi ?? false}
           />
+          {cook}
         </div>
       ) : null}
     </div>
