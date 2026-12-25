@@ -1878,10 +1878,9 @@ function EditEntryDrawer({
             ) : null}
             {/*
               El botón solo cuando faltan los pasos: un plato que la IA inventó al
-              planificar la semana llega con ingredientes y sin pasos, y las
-              recetas del pack curado tampoco los traen. Con pasos ya escritos no
-              se ofrece, porque lo que se guardara desde aquí no pasaría por
-              delante de nadie antes de pisar lo que hubiera.
+              planificar la semana llega con ingredientes y sin pasos. Con pasos
+              ya escritos no se ofrece, porque lo que se guardara desde aquí no
+              pasaría por delante de nadie antes de pisar lo que hubiera.
             */}
             {detail && detail.steps.length === 0 ? (
               <Button

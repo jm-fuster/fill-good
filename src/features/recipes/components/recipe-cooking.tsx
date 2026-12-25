@@ -49,6 +49,45 @@ export function RecipeIngredientList({
 }
 
 /**
+ * Los pasos numerados. Los enseñan el panel de un plato del menú y la ficha de
+ * «Qué puedes cocinar» y Hoy.
+ */
+export function RecipeStepList({
+  steps,
+  fromAi,
+}: {
+  steps: string[];
+  /** Los guardó la IA sin revisión (ver `lib/ai/provenance.ts`). */
+  fromAi: boolean;
+}) {
+  if (steps.length === 0) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Todavía nadie ha escrito cómo se hace.
+      </p>
+    );
+  }
+  return (
+    <ol className="flex flex-col gap-2 text-sm" {...aiProvenanceAttrs(fromAi)}>
+      {steps.map((step, i) => (
+        // El número va `aria-hidden`: la posición dentro de una lista ordenada
+        // ya la anuncia el lector de pantalla, y leerla dos veces convierte cada
+        // paso en «uno, uno, pica la cebolla».
+        <li key={`${i}-${step.slice(0, 12)}`} className="flex gap-2">
+          <span
+            aria-hidden
+            className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground"
+          >
+            {i + 1}
+          </span>
+          <span className="min-w-0 flex-1 pt-0.5">{step}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/**
  * Cómo se cocina un plato, en modo LECTURA: ingredientes con su cantidad y pasos
  * numerados. Sin ningún control, a propósito — se lee con las manos ocupadas—, y
  * sin estado propio, para poder pintarlo igual dentro del panel de un plato del
@@ -86,31 +125,7 @@ export function RecipeCookingDetails({ recipe }: { recipe: RecipeCooking }) {
 
       <section className="flex flex-col gap-2">
         <h3 className="text-sm font-medium">Pasos</h3>
-        {recipe.steps.length > 0 ? (
-          <ol
-            className="flex flex-col gap-2 text-sm"
-            {...aiProvenanceAttrs(recipe.stepsFromAi)}
-          >
-            {recipe.steps.map((step, i) => (
-              // El número va `aria-hidden`: la posición dentro de una lista
-              // ordenada ya la anuncia el lector de pantalla, y leerla dos veces
-              // convierte cada paso en «uno, uno, pica la cebolla».
-              <li key={`${i}-${step.slice(0, 12)}`} className="flex gap-2">
-                <span
-                  aria-hidden
-                  className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground"
-                >
-                  {i + 1}
-                </span>
-                <span className="min-w-0 flex-1 pt-0.5">{step}</span>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            Todavía nadie ha escrito cómo se hace.
-          </p>
-        )}
+        <RecipeStepList steps={recipe.steps} fromAi={recipe.stepsFromAi} />
       </section>
     </div>
   );

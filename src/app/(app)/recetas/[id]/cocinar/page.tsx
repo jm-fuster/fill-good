@@ -78,8 +78,8 @@ export default async function CocinarPage({
 
   /*
     Sin pasos no hay nada que guiar. No es un 404 —la receta existe— sino el
-    sitio donde se dice qué falta: las del pack curado y las que la IA inventó al
-    planificar la semana nacen sin pasos, y escribirlos se hace en la ficha.
+    sitio donde se dice qué falta: las que la IA inventó al planificar la semana
+    nacen sin pasos, y escribirlos se hace en la ficha.
 
     Las puertas de entrada ya no ofrecen el modo en ese caso, así que aquí se
     llega tecleando la URL o porque alguien acaba de borrar los pasos desde otro

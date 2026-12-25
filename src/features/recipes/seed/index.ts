@@ -14,11 +14,15 @@ export type SeedRecipe = {
   vegan: boolean;
   glutenFree: boolean;
   servings: number;
+  /** Desde que te pones hasta la mesa, sin contar el reposo en la nevera. */
+  prepMinutes: number;
   ingredients: {
     name: string;
     quantity: number | null;
     unit: UnitType | null;
   }[];
+  /** Cómo se hace. Lo que tiene que cumplir cada uno está en `check:platos`. */
+  steps: string[];
 };
 
 type RawSeedRecipe = {
@@ -31,7 +35,9 @@ type RawSeedRecipe = {
   vegan: boolean;
   gluten_free: boolean;
   servings: number;
+  prep_minutes: number;
   ingredients: { name: string; quantity: number | null; unit: string | null }[];
+  steps: string[];
 };
 
 /** Pack curado ya normalizado a camelCase. Inmutable. */
@@ -46,11 +52,13 @@ export const SEED_RECIPES: SeedRecipe[] = (rawSeed as RawSeedRecipe[]).map(
     vegan: r.vegan,
     glutenFree: r.gluten_free,
     servings: r.servings,
+    prepMinutes: r.prep_minutes,
     ingredients: r.ingredients.map((i) => ({
       name: i.name,
       quantity: i.quantity,
       unit: (i.unit as UnitType | null) ?? null,
     })),
+    steps: r.steps,
   }),
 );
 

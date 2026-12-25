@@ -470,8 +470,7 @@ export function buildFixture(): Fixture {
         timesCooked: sig?.timesCooked ?? 0,
         lastCookedLabel:
           sig?.daysAgo == null ? null : relativeDaysLabelFromToday(sig.daysAgo),
-        // El pack inicial no declara minutos de preparación.
-        prepMinutes: null,
+        prepMinutes: r.prepMinutes,
         costPerServing:
           cost && cost.pricedCount > 0 ? cost.total / r.servings : null,
         costPartial: cost ? !cost.complete : false,

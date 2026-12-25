@@ -258,6 +258,7 @@ function plato(name: string, ingredients: DishIngredient[]): Dish {
     description: null,
     servings: 2,
     prepMinutes: null,
+    hasSteps: false,
     ingredients,
     away: ingredients.filter(
       (i) => !i.optional && (i.status === "missing" || i.status === "list"),

@@ -15,6 +15,7 @@
  *     comparan las dos con el pack y el catálogo de verdad.
  *   · `recipes/pack-fit.ts`: qué platos del pack no se proponen según lo que el
  *     hogar no come.
+ *   · `recipes/seed`: cómo se hace cada plato del pack.
  *   · `trigramSearch`, en `lib/similarity.ts`: el atajo con el que se busca el
  *     producto de nombre más parecido. Cuál de los parecidos vale, en la primera.
  *
@@ -48,10 +49,13 @@ import {
   type UrgencyRow,
 } from "@/features/recipes/cookable";
 import { packDishFits } from "@/features/recipes/pack-fit";
+import { recipeInputSchema } from "@/features/recipes/schemas";
 import { SEED_RECIPES } from "@/features/recipes/seed";
 import { countDishes } from "@/features/recipes/starter-dishes";
+import { findStepTimers } from "@/features/recipes/step-timers";
 import { todayLocalISO } from "@/lib/dates";
 import { normalizeName } from "@/lib/normalize";
+import { sameWord } from "@/lib/product-words";
 import { trigramSearch, trigramSimilarity } from "@/lib/similarity";
 import type { UnitType } from "@/lib/supabase/types";
 
@@ -259,6 +263,7 @@ function plato(
     description: null,
     servings: 2,
     prepMinutes: null,
+    hasSteps: false,
     mealTypes: ["dinner"],
     seasons: ["all"],
     ingredients: ingredientes.map((i) => (typeof i === "string" ? ing(i) : i)),
@@ -646,6 +651,89 @@ check("«carne de cerdo» no deja sin pollo", llevan(propuestos("carne de cerdo"
     ...new Set(SEED_RECIPES.flatMap((r) => r.ingredients.map((i) => normalizeName(i.name)))),
   ].filter((n) => !REVISADOS.has(n));
   check("todos los ingredientes del pack están revisados", nuevos.length === 0, nuevos);
+}
+
+// ---------------------------------------------------------------------------
+seccion("Cómo se hacen los platos del pack");
+// ---------------------------------------------------------------------------
+
+{
+  // Nadie ha cocinado estas recetas antes de publicarlas. Esto mira lo que se puede
+  // mirar sin encender el fuego.
+  const palabras = (texto: string) =>
+    normalizeName(texto).split(/[^a-z0-9]+/).filter(Boolean);
+  const sale = (palabra: string, en: string[]) => en.some((p) => sameWord(p, palabra));
+  const enCada = (mal: (r: (typeof SEED_RECIPES)[number]) => unknown[]) =>
+    SEED_RECIPES.flatMap((r) => mal(r).map((que) => `${r.name}: ${que}`));
+
+  const sinPasos = SEED_RECIPES.filter((r) => r.steps.length === 0 || !(r.prepMinutes > 0));
+  check("todos dicen cómo se hacen y en cuánto tiempo", sinPasos.length === 0, sinPasos.map((r) => r.name));
+
+  // La copia de cada casa se edita en el formulario: lo que no pasara su validación
+  // no se podría volver a guardar.
+  const cambiados = SEED_RECIPES.filter((r) => {
+    const { name, description, servings, prepMinutes, mealTypes, seasons, steps } = r;
+    const receta = { name, description, servings, prepMinutes, mealTypes, seasons, steps };
+    const guardada = recipeInputSchema.safeParse({ ...receta, ingredients: [] });
+    return JSON.stringify(guardada.data) !== JSON.stringify({ ...receta, ingredients: [] });
+  });
+  check("y el formulario de recetas los guarda tal cual", cambiados.length === 0, cambiados.map((r) => r.name));
+
+  const olvidados = enCada((r) => {
+    const pasos = palabras(r.steps.join(" "));
+    return r.ingredients.filter((i) => !sale(palabras(i.name)[0]!, pasos)).map((i) => i.name);
+  });
+  check("los pasos usan todos los ingredientes", olvidados.length === 0, olvidados);
+
+  /*
+    Lo que no está en los ingredientes no se avisa de que falta ni se apunta en la
+    lista: se descubre con la sartén al fuego. «Caldo» y «lomo» no cuentan, que
+    también son el líquido de un guiso y un corte. Al escribir una receta que nombre
+    algo de fuera de esta lista, añádelo.
+  */
+  const alimentos = [
+    ...new Set([
+      ...SEED_RECIPES.flatMap((r) => r.ingredients.map((i) => palabras(i.name)[0]!)),
+      ...palabras(`pollo, cerdo, ternera, pavo, chorizo, bacon, pimentón, pimienta, laurel,
+        perejil, orégano, comino, tomillo, romero, albahaca, cilantro, azafrán, colorante,
+        guindilla, cayena, vino, brandy, harina, maicena, levadura, azúcar, puerro, apio,
+        champiñones, setas, judías, espinacas, berenjena, aceitunas, maíz, almendras,
+        mostaza, kétchup, soja`),
+    ]),
+  ].filter((a) => a !== "caldo" && a !== "lomo");
+  const colados = enCada((r) => {
+    const lleva = r.ingredients.flatMap((i) => palabras(i.name));
+    return palabras([r.description, ...r.steps].join(" ")).filter(
+      (p) => sale(p, alimentos) && !sale(p, lleva),
+    );
+  });
+  check("y no nombran ninguno que no esté en la lista", colados.length === 0, colados);
+
+  // En cifras, que es como el modo cocinado sabe poner el temporizador.
+  const sinTiempo = enCada((r) =>
+    r.steps.filter(
+      (p) =>
+        (/\b(cuec|hornea)/.test(normalizeName(p)) && findStepTimers(p).length === 0) ||
+        /\b(un|una|dos|tres|cuatro|cinco|seis|ocho|diez|quince|veinte|treinta|media) (minuto|hora)/.test(normalizeName(p)),
+    ),
+  );
+  check("lo que se cuece o se hornea dice cuánto, y en cifras", sinTiempo.length === 0, sinTiempo);
+
+  const cortos = enCada((r) => {
+    const fuego = r.steps
+      .filter((p) => !p.includes("nevera"))
+      .flatMap(findStepTimers)
+      .reduce((total, t) => total + t.seconds / 60, 0);
+    return fuego > r.prepMinutes ? [`${r.prepMinutes} min, y los pasos suman ${fuego}`] : [];
+  });
+  check("los minutos dan para los tiempos que dicen los pasos", cortos.length === 0, cortos);
+
+  const raros = enCada((r) =>
+    r.steps.filter(
+      (p) => !/^[A-ZÁÉÍÓÚÑ].*\.$/.test(p) || /\s{2}|^\S+(ar|er|ir)\b|º/.test(p),
+    ),
+  );
+  check("en imperativo, sin numerar y con su punto final", raros.length === 0, raros);
 }
 
 console.log(

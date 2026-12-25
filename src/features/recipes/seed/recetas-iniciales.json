@@ -9,6 +9,7 @@
     "vegan": true,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 65,
     "ingredients": [
       { "name": "Lentejas", "quantity": 160, "unit": "g" },
       { "name": "Zanahorias", "quantity": 1, "unit": "ud" },
@@ -18,18 +19,28 @@
       { "name": "Tomate frito", "quantity": 60, "unit": "g" },
       { "name": "Aceite de oliva virgen extra", "quantity": 20, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Enjuaga las lentejas y déjalas escurrir. Las pardinas no necesitan remojo; si las tuyas son de otro tipo, mira el paquete.",
+      "Pica la cebolla y los ajos, y corta la zanahoria en rodajas.",
+      "Calienta el aceite en una olla a fuego medio y sofríe las verduras con un poco de sal 8 minutos, hasta que la cebolla esté blanda.",
+      "Añade el tomate frito y dale unas vueltas.",
+      "Echa las lentejas y cúbrelas con agua fría, unos tres dedos por encima. Cuando hierva, baja el fuego, tapa la olla y cuece 20 minutos.",
+      "Pela la patata, córtala en trozos y añádela. Cuece 20 minutos más, hasta que la patata y las lentejas estén tiernas. Si se quedan sin caldo, echa un poco de agua.",
+      "Prueba de sal, apaga el fuego y deja reposar 5 minutos."
     ]
   },
   {
     "id": "potaje-de-garbanzos",
     "name": "Potaje de garbanzos",
-    "description": "Garbanzos guisados con verduras y un toque de pimentón.",
+    "description": "Garbanzos guisados con verduras y un caldo espeso.",
     "meal_types": ["lunch"],
     "seasons": ["winter"],
     "vegetarian": true,
     "vegan": true,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 40,
     "ingredients": [
       { "name": "Garbanzos cocidos", "quantity": 400, "unit": "g" },
       { "name": "Cebollas", "quantity": 1, "unit": "ud" },
@@ -38,6 +49,14 @@
       { "name": "Tomate frito", "quantity": 60, "unit": "g" },
       { "name": "Aceite de oliva virgen extra", "quantity": 20, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Pica la cebolla, el pimiento y los ajos.",
+      "Calienta el aceite en una olla a fuego medio y sofríe las verduras con un poco de sal 10 minutos, hasta que estén blandas.",
+      "Añade el tomate frito y dale unas vueltas.",
+      "Escurre los garbanzos, enjuágalos bajo el grifo y échalos a la olla.",
+      "Cubre con agua y, cuando hierva, baja el fuego y cuece 15 minutos sin tapar.",
+      "Aplasta unos cuantos garbanzos contra la pared de la olla y remueve: así espesa el caldo. Prueba de sal y sirve."
     ]
   },
   {
@@ -50,6 +69,7 @@
     "vegan": false,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 40,
     "ingredients": [
       { "name": "Caldo de pollo", "quantity": 1, "unit": "l" },
       { "name": "Pechugas de pollo", "quantity": 200, "unit": "g" },
@@ -57,6 +77,14 @@
       { "name": "Zanahorias", "quantity": 1, "unit": "ud" },
       { "name": "Cebollas", "quantity": 1, "unit": "ud" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Pica la cebolla y corta la zanahoria en dados pequeños.",
+      "Ponlas en una olla con el caldo de pollo y caliéntalo a fuego fuerte hasta que hierva.",
+      "Baja el fuego, tapa y cuece 10 minutos.",
+      "Mientras, corta las pechugas en dados de un bocado.",
+      "Echa el pollo y el arroz y cuece 18 minutos a fuego medio, removiendo de vez en cuando.",
+      "Comprueba que el pollo está blanco por dentro, prueba de sal y sirve enseguida: si espera, el arroz se bebe el caldo."
     ]
   },
   {
@@ -69,12 +97,22 @@
     "vegan": false,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 20,
     "ingredients": [
       { "name": "Pechugas de pollo", "quantity": 350, "unit": "g" },
       { "name": "Ajos", "quantity": 4, "unit": "ud" },
       { "name": "Limones", "quantity": 1, "unit": "ud" },
       { "name": "Aceite de oliva virgen extra", "quantity": 30, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Corta las pechugas en trozos de dos bocados, sécalas con papel de cocina y ponles sal.",
+      "Pela los ajos y córtalos en láminas.",
+      "Calienta el aceite en una sartén a fuego medio y dora los ajos 1 minuto. Sácalos en cuanto cojan color, que si se queman amargan.",
+      "Sube el fuego y dora el pollo en ese aceite 5 minutos, dándole la vuelta a mitad.",
+      "Baja a fuego medio y cocínalo 5 minutos más, hasta que no quede nada rosado por dentro.",
+      "Exprime medio limón por encima, devuelve los ajos a la sartén y remueve.",
+      "Sirve con el resto del limón en gajos."
     ]
   },
   {
@@ -87,6 +125,7 @@
     "vegan": false,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 50,
     "ingredients": [
       { "name": "Merluza", "quantity": 400, "unit": "g" },
       { "name": "Patatas", "quantity": 2, "unit": "ud" },
@@ -95,6 +134,14 @@
       { "name": "Limones", "quantity": 1, "unit": "ud" },
       { "name": "Aceite de oliva virgen extra", "quantity": 30, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Enciende el horno a 200 °C.",
+      "Pela las patatas y córtalas en rodajas finas, de medio centímetro como mucho. Corta la cebolla en tiras y los ajos en láminas.",
+      "Repártelo todo en una fuente de horno con sal y la mitad del aceite, y mézclalo bien.",
+      "Hornea 25 minutos, hasta que la patata esté casi tierna al pincharla.",
+      "Pon la merluza encima con un poco de sal, el resto del aceite y unas rodajas de limón.",
+      "Hornea 12 minutos más. Está hecha cuando se separa en lascas al tocarla con un tenedor."
     ]
   },
   {
@@ -107,12 +154,21 @@
     "vegan": false,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 40,
     "ingredients": [
       { "name": "Patatas", "quantity": 3, "unit": "ud" },
       { "name": "Huevos", "quantity": 4, "unit": "ud" },
       { "name": "Cebollas", "quantity": 1, "unit": "ud" },
       { "name": "Aceite de oliva virgen extra", "quantity": 40, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Pela las patatas y córtalas en láminas finas. Corta la cebolla en tiras finas.",
+      "Calienta el aceite en una sartén antiadherente a fuego medio-bajo y echa las patatas y la cebolla con un poco de sal.",
+      "Tapa y cocínalas 20 minutos, removiendo de vez en cuando, hasta que la patata se rompa al apretarla.",
+      "Bate los huevos en un bol grande con una pizca de sal, añade las patatas y la cebolla y déjalo reposar 5 minutos.",
+      "Vuelve a calentar la sartén a fuego medio con un hilo de aceite, echa la mezcla y cuájala 3 minutos, hasta que los bordes se despeguen.",
+      "Dale la vuelta con un plato más grande que la sartén y cuaja el otro lado 2 minutos. Si no te gusta jugosa, déjala un poco más."
     ]
   },
   {
@@ -125,6 +181,7 @@
     "vegan": false,
     "gluten_free": false,
     "servings": 2,
+    "prep_minutes": 25,
     "ingredients": [
       { "name": "Macarrones", "quantity": 180, "unit": "g" },
       { "name": "Tomate frito", "quantity": 150, "unit": "g" },
@@ -132,6 +189,14 @@
       { "name": "Queso rallado", "quantity": 40, "unit": "g" },
       { "name": "Aceite de oliva virgen extra", "quantity": 15, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Pon a hervir agua con sal en una olla grande.",
+      "Pica la cebolla y sofríela en una sartén con el aceite, a fuego medio, 10 minutos, hasta que esté blanda.",
+      "Cuando el agua hierva a borbotones, echa los macarrones y cuécelos 10 minutos, o lo que diga el paquete.",
+      "Añade el tomate frito a la cebolla y caliéntalo a fuego suave 3 minutos.",
+      "Escurre los macarrones y mézclalos con la salsa.",
+      "Repártelos en los platos y pon el queso rallado por encima."
     ]
   },
   {
@@ -144,6 +209,7 @@
     "vegan": false,
     "gluten_free": false,
     "servings": 2,
+    "prep_minutes": 40,
     "ingredients": [
       { "name": "Espaguetis", "quantity": 180, "unit": "g" },
       { "name": "Carne picada", "quantity": 250, "unit": "g" },
@@ -154,6 +220,14 @@
       { "name": "Queso rallado", "quantity": 30, "unit": "g" },
       { "name": "Aceite de oliva virgen extra", "quantity": 15, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Pica muy finos la cebolla, la zanahoria y los ajos.",
+      "Calienta el aceite en una sartén amplia a fuego medio y sofríe las verduras con un poco de sal 10 minutos.",
+      "Sube el fuego, echa la carne picada y desmenúzala con la cuchara 6 minutos, hasta que no quede nada rosado.",
+      "Añade el tomate frito y medio vaso de agua, baja el fuego y déjalo 15 minutos, removiendo de vez en cuando.",
+      "Mientras, pon a hervir agua con sal y cuece los espaguetis 9 minutos, o lo que diga el paquete.",
+      "Escúrrelos, mézclalos con la salsa y sirve con el queso rallado por encima."
     ]
   },
   {
@@ -166,6 +240,7 @@
     "vegan": false,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 35,
     "ingredients": [
       { "name": "Arroz", "quantity": 160, "unit": "g" },
       { "name": "Huevos", "quantity": 2, "unit": "ud" },
@@ -174,6 +249,15 @@
       { "name": "Ajos", "quantity": 1, "unit": "ud" },
       { "name": "Aceite de oliva virgen extra", "quantity": 20, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Pela el ajo y dóralo entero en un cazo con un chorrito de aceite, a fuego medio.",
+      "Echa el arroz y dale unas vueltas. Añade el doble de agua que de arroz, medidos con el mismo vaso, y un poco de sal.",
+      "Cuando hierva, baja el fuego al mínimo, tapa y cuece 18 minutos sin destapar.",
+      "Apaga el fuego y deja el arroz tapado 5 minutos.",
+      "Mientras, pela los plátanos, ábrelos a lo largo y dóralos en una sartén con un poco de aceite, 2 minutos por cada lado. Sácalos.",
+      "En la misma sartén, con el resto del aceite, fríe los huevos a fuego fuerte hasta que la clara cuaje.",
+      "Calienta el tomate frito y sirve: arroz, tomate por encima, y un huevo y un plátano en cada plato."
     ]
   },
   {
@@ -186,12 +270,21 @@
     "vegan": false,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 35,
     "ingredients": [
       { "name": "Lomo de cerdo", "quantity": 350, "unit": "g" },
       { "name": "Patatas", "quantity": 3, "unit": "ud" },
       { "name": "Ajos", "quantity": 2, "unit": "ud" },
       { "name": "Aceite de oliva virgen extra", "quantity": 30, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Pela las patatas y córtalas en dados pequeños, todos de un tamaño parecido.",
+      "Calienta la mayor parte del aceite en una sartén a fuego medio, echa las patatas con sal, tapa y cocínalas 15 minutos, removiendo de vez en cuando.",
+      "Pica los ajos. Destapa la sartén, añádelos, sube el fuego y dóralo todo 5 minutos, sin dejar de mover para que el ajo no se queme.",
+      "Corta el lomo en filetes de un centímetro, si no lo has comprado ya cortado. Sécalos con papel de cocina y ponles sal.",
+      "Calienta otra sartén a fuego fuerte con el resto del aceite y haz los filetes 2 minutos por cada lado, hasta que estén dorados y sin rosa por dentro.",
+      "Sírvelos con las patatas."
     ]
   },
   {
@@ -204,6 +297,7 @@
     "vegan": false,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 40,
     "ingredients": [
       { "name": "Calabacines", "quantity": 2, "unit": "ud" },
       { "name": "Cebollas", "quantity": 1, "unit": "ud" },
@@ -211,6 +305,14 @@
       { "name": "Nata para cocinar", "quantity": 50, "unit": "ml" },
       { "name": "Aceite de oliva virgen extra", "quantity": 15, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Pica la cebolla, pela la patata y córtala en trozos. Lava los calabacines y córtalos en rodajas, con piel.",
+      "Calienta el aceite en una olla a fuego medio y sofríe la cebolla con un poco de sal 5 minutos.",
+      "Añade la patata y el calabacín y dales unas vueltas.",
+      "Echa agua hasta casi cubrir las verduras: el calabacín también suelta la suya. Cuando hierva, tapa y cuece 20 minutos, hasta que la patata se deshaga al pincharla.",
+      "Apaga el fuego, añade la nata y tritura hasta que quede fina.",
+      "Prueba de sal. Si está muy espesa, aclárala con un poco de agua caliente."
     ]
   },
   {
@@ -223,6 +325,7 @@
     "vegan": false,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 45,
     "ingredients": [
       { "name": "Zanahorias", "quantity": 4, "unit": "ud" },
       { "name": "Cebollas", "quantity": 1, "unit": "ud" },
@@ -230,6 +333,14 @@
       { "name": "Nata para cocinar", "quantity": 50, "unit": "ml" },
       { "name": "Aceite de oliva virgen extra", "quantity": 15, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Pela las zanahorias y la patata y córtalas en trozos pequeños. Pica la cebolla.",
+      "Calienta el aceite en una olla a fuego medio y sofríe la cebolla con un poco de sal 5 minutos.",
+      "Añade la zanahoria y la patata y dales unas vueltas.",
+      "Cubre con agua y, cuando hierva, tapa y cuece 25 minutos, hasta que la zanahoria esté muy tierna.",
+      "Apaga el fuego, añade la nata y tritura hasta que no queden trozos.",
+      "Prueba de sal. Si está muy espesa, aclárala con un poco de agua caliente."
     ]
   },
   {
@@ -242,6 +353,7 @@
     "vegan": false,
     "gluten_free": false,
     "servings": 2,
+    "prep_minutes": 50,
     "ingredients": [
       { "name": "Carne picada", "quantity": 300, "unit": "g" },
       { "name": "Huevos", "quantity": 1, "unit": "ud" },
@@ -251,6 +363,15 @@
       { "name": "Ajos", "quantity": 2, "unit": "ud" },
       { "name": "Aceite de oliva virgen extra", "quantity": 20, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Pica muy finos la cebolla y los ajos.",
+      "Mezcla en un bol la carne picada con el huevo, el pan rallado, la mitad del ajo y sal. Déjala 10 minutos en la nevera para que no se deshaga.",
+      "Con las manos mojadas, haz bolas del tamaño de una nuez.",
+      "Calienta el aceite en una sartén amplia a fuego medio-alto y dora las albóndigas 5 minutos, moviéndolas para que cojan color por todos lados. Sácalas a un plato.",
+      "Baja el fuego y sofríe en ese aceite la cebolla y el resto del ajo 8 minutos.",
+      "Añade el tomate frito y un vaso de agua, y mézclalo.",
+      "Devuelve las albóndigas a la sartén, tapa y cuece 15 minutos a fuego suave. Parte una para ver que no quede rosa por dentro."
     ]
   },
   {
@@ -263,6 +384,7 @@
     "vegan": false,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 30,
     "ingredients": [
       { "name": "Guisantes congelados", "quantity": 400, "unit": "g" },
       { "name": "Jamón serrano", "quantity": 80, "unit": "g" },
@@ -271,18 +393,26 @@
       { "name": "Huevos", "quantity": 2, "unit": "ud" },
       { "name": "Aceite de oliva virgen extra", "quantity": 20, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Pica la cebolla y los ajos, y corta el jamón en tiras.",
+      "Calienta el aceite en una sartén amplia a fuego medio y sofríe la cebolla y el ajo 8 minutos, hasta que estén blandos.",
+      "Echa los guisantes sin descongelar y medio vaso de agua, tapa y cuece 8 minutos.",
+      "Destapa, añade el jamón y remueve hasta que no quede agua. Prueba antes de echar sal: el jamón ya lleva la suya.",
+      "Haz dos huecos, casca un huevo en cada uno y tapa 4 minutos, hasta que la clara cuaje."
     ]
   },
   {
     "id": "arroz-con-verduras",
     "name": "Arroz con verduras",
-    "description": "Arroz salteado con pimiento, calabacín y guisantes.",
+    "description": "Arroz con pimiento, calabacín y guisantes, todo en la misma cazuela.",
     "meal_types": ["lunch"],
     "seasons": ["all"],
     "vegetarian": true,
     "vegan": true,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 50,
     "ingredients": [
       { "name": "Arroz", "quantity": 160, "unit": "g" },
       { "name": "Pimientos", "quantity": 1, "unit": "ud" },
@@ -293,6 +423,15 @@
       { "name": "Tomate frito", "quantity": 60, "unit": "g" },
       { "name": "Aceite de oliva virgen extra", "quantity": 20, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Pica la cebolla y corta el pimiento, la zanahoria y el calabacín en dados pequeños.",
+      "Calienta el aceite en una cazuela baja a fuego medio y sofríe la cebolla, el pimiento y la zanahoria con un poco de sal 8 minutos.",
+      "Añade el calabacín y sigue 4 minutos más.",
+      "Echa el tomate frito y el arroz, y remueve para que se mezcle todo.",
+      "Añade los guisantes congelados, un poco de sal y el agua: dos vasos y medio por cada vaso de arroz.",
+      "Cuando hierva, baja el fuego y cuece 18 minutos sin remover.",
+      "Apaga el fuego, tapa y deja reposar 5 minutos."
     ]
   },
   {
@@ -305,6 +444,7 @@
     "vegan": false,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 45,
     "ingredients": [
       { "name": "Salmón", "quantity": 400, "unit": "g" },
       { "name": "Calabacines", "quantity": 1, "unit": "ud" },
@@ -313,6 +453,14 @@
       { "name": "Limones", "quantity": 1, "unit": "ud" },
       { "name": "Aceite de oliva virgen extra", "quantity": 20, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Enciende el horno a 200 °C.",
+      "Corta el calabacín en medias lunas, y el pimiento y la cebolla en tiras.",
+      "Reparte las verduras en una fuente de horno con sal y casi todo el aceite, y mézclalas bien.",
+      "Hornéalas 20 minutos, removiéndolas a mitad.",
+      "Pon el salmón encima con sal, un hilo de aceite y unas rodajas de limón.",
+      "Hornea 12 minutos más, hasta que el salmón se separe en lascas al tocarlo con un tenedor."
     ]
   },
   {
@@ -325,6 +473,7 @@
     "vegan": true,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 45,
     "ingredients": [
       { "name": "Calabacines", "quantity": 1, "unit": "ud" },
       { "name": "Pimientos", "quantity": 2, "unit": "ud" },
@@ -333,6 +482,14 @@
       { "name": "Ajos", "quantity": 2, "unit": "ud" },
       { "name": "Aceite de oliva virgen extra", "quantity": 25, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Pica la cebolla y los ajos, y corta los pimientos y el calabacín en dados.",
+      "Calienta el aceite en una cazuela a fuego medio y sofríe la cebolla y el ajo con un poco de sal 5 minutos.",
+      "Añade los pimientos y cocínalos 10 minutos, hasta que empiecen a ablandarse.",
+      "Echa el calabacín y sigue 10 minutos más, removiendo de vez en cuando.",
+      "Añade el tomate frito, baja el fuego y déjalo 10 minutos, hasta que la salsa espese.",
+      "Prueba de sal. Está bueno recién hecho y también al día siguiente."
     ]
   },
   {
@@ -345,12 +502,21 @@
     "vegan": false,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 35,
     "ingredients": [
       { "name": "Patatas", "quantity": 3, "unit": "ud" },
       { "name": "Huevos", "quantity": 4, "unit": "ud" },
       { "name": "Jamón serrano", "quantity": 80, "unit": "g" },
       { "name": "Aceite de oliva virgen extra", "quantity": 40, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Pela las patatas, córtalas en bastones y sécalas bien con papel de cocina o un paño.",
+      "Calienta la mayor parte del aceite en una sartén antiadherente a fuego medio, echa las patatas, tapa y cocínalas 15 minutos, moviéndolas de vez en cuando.",
+      "Destapa, sube el fuego y dóralas 5 minutos. Pásalas a una fuente y ponles un poco de sal.",
+      "En la misma sartén, con el resto del aceite, fríe los huevos a fuego fuerte hasta que la clara cuaje y la yema siga líquida.",
+      "Pon los huevos sobre las patatas y el jamón por encima.",
+      "Rompe las yemas con el tenedor, mézclalo todo un poco y sirve enseguida."
     ]
   },
   {
@@ -363,6 +529,7 @@
     "vegan": false,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 20,
     "ingredients": [
       { "name": "Lechuga", "quantity": 1, "unit": "ud" },
       { "name": "Tomates", "quantity": 2, "unit": "ud" },
@@ -372,6 +539,13 @@
       { "name": "Aceite de oliva virgen extra", "quantity": 20, "unit": "ml" },
       { "name": "Vinagre", "quantity": 10, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Pon los huevos en un cazo, cúbrelos con agua fría y, cuando hierva, cuécelos 10 minutos. Enfríalos bajo el grifo y pélalos.",
+      "Mientras, lava la lechuga, sécala bien y trocéala con las manos.",
+      "Corta los tomates en gajos y la cebolla en aros finos.",
+      "Ponlo todo en una fuente con el atún escurrido y los huevos en cuartos.",
+      "Aliña justo antes de comer: primero la sal, luego el vinagre y al final el aceite."
     ]
   },
   {
@@ -384,6 +558,7 @@
     "vegan": true,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 15,
     "ingredients": [
       { "name": "Tomates", "quantity": 6, "unit": "ud" },
       { "name": "Pepinos", "quantity": 1, "unit": "ud" },
@@ -392,6 +567,14 @@
       { "name": "Aceite de oliva virgen extra", "quantity": 30, "unit": "ml" },
       { "name": "Vinagre", "quantity": 15, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Lava los tomates, quítales el rabito y córtalos en cuartos.",
+      "Pela el pepino y el ajo, quítale las semillas al pimiento y trocéalo todo.",
+      "Tritura las verduras con el vinagre y un poco de sal 3 minutos, hasta que quede muy fino.",
+      "Echa el aceite poco a poco sin dejar de batir.",
+      "Si no te gustan las pieles, pásalo por un colador. Si está espeso, acláralo con agua fría.",
+      "Prueba de sal y vinagre, y déjalo 2 horas en la nevera. Con prisa, sírvelo con unos hielos."
     ]
   },
   {
@@ -404,6 +587,7 @@
     "vegan": false,
     "gluten_free": false,
     "servings": 2,
+    "prep_minutes": 25,
     "ingredients": [
       { "name": "Tomates", "quantity": 6, "unit": "ud" },
       { "name": "Pan", "quantity": 100, "unit": "g" },
@@ -412,6 +596,15 @@
       { "name": "Aceite de oliva virgen extra", "quantity": 40, "unit": "ml" },
       { "name": "Vinagre", "quantity": 10, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Pon los huevos en un cazo, cúbrelos con agua fría y, cuando hierva, cuécelos 10 minutos. Enfríalos bajo el grifo y pélalos.",
+      "Lava los tomates, córtalos en cuartos y tritúralos. Si no te gustan las pieles, cuela el puré.",
+      "Añade el pan en trozos y déjalo 10 minutos, para que se empape.",
+      "Echa el ajo pelado, el vinagre y un poco de sal, y tritura hasta que quede una crema fina.",
+      "Añade el aceite poco a poco sin dejar de batir: es lo que le da cuerpo.",
+      "Prueba de sal y déjalo 2 horas en la nevera.",
+      "Sírvelo con el huevo duro picado por encima."
     ]
   },
   {
@@ -424,6 +617,7 @@
     "vegan": true,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 15,
     "ingredients": [
       { "name": "Garbanzos cocidos", "quantity": 400, "unit": "g" },
       { "name": "Tomates", "quantity": 2, "unit": "ud" },
@@ -433,6 +627,13 @@
       { "name": "Aceite de oliva virgen extra", "quantity": 20, "unit": "ml" },
       { "name": "Vinagre", "quantity": 10, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Escurre los garbanzos, enjuágalos bajo el grifo y déjalos en el colador.",
+      "Corta en dados pequeños los tomates, el pimiento y el pepino pelado. Pica fina la cebolla.",
+      "Bate con un tenedor el aceite, el vinagre y un poco de sal en el bol donde vayas a servirla.",
+      "Echa los garbanzos y las verduras y remueve bien.",
+      "Prueba de sal. Si tienes tiempo, déjala un rato en la nevera: mejora."
     ]
   },
   {
@@ -445,6 +646,7 @@
     "vegan": false,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 30,
     "ingredients": [
       { "name": "Tomates", "quantity": 4, "unit": "ud" },
       { "name": "Atún en lata", "quantity": 160, "unit": "g" },
@@ -452,6 +654,14 @@
       { "name": "Huevos", "quantity": 2, "unit": "ud" },
       { "name": "Cebollas", "quantity": 1, "unit": "ud" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Pon los huevos en un cazo, cúbrelos con agua fría y, cuando hierva, cuécelos 10 minutos. Enfríalos bajo el grifo y pélalos.",
+      "Corta la parte de arriba de los tomates y vacíalos con una cucharilla. Guarda la pulpa.",
+      "Ponles una pizca de sal por dentro y déjalos boca abajo sobre papel de cocina, para que suelten el agua.",
+      "Pica finos la cebolla, los huevos y un poco de la pulpa.",
+      "Mézclalo con el atún escurrido y la mayonesa.",
+      "Rellena los tomates y guárdalos en la nevera hasta que los sirvas."
     ]
   },
   {
@@ -464,11 +674,20 @@
     "vegan": false,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 25,
     "ingredients": [
       { "name": "Gambas congeladas", "quantity": 300, "unit": "g" },
       { "name": "Ajos", "quantity": 4, "unit": "ud" },
       { "name": "Aceite de oliva virgen extra", "quantity": 40, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Descongela las gambas 15 minutos en un bol con agua fría, o desde la noche antes en la nevera.",
+      "Escúrrelas, pélalas si vienen con cáscara y sécalas bien con papel de cocina: mojadas, salpican y no se doran.",
+      "Pela los ajos y córtalos en láminas.",
+      "Pon el aceite y los ajos en una sartén a fuego medio, 2 minutos, hasta que el ajo empiece a dorarse.",
+      "Sube el fuego, echa las gambas con un poco de sal y saltéalas 2 minutos, hasta que cambien de color.",
+      "Sírvelas enseguida, con su aceite."
     ]
   },
   {
@@ -481,6 +700,7 @@
     "vegan": false,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 50,
     "ingredients": [
       { "name": "Arroz", "quantity": 160, "unit": "g" },
       { "name": "Gambas congeladas", "quantity": 200, "unit": "g" },
@@ -490,6 +710,16 @@
       { "name": "Tomate frito", "quantity": 60, "unit": "g" },
       { "name": "Aceite de oliva virgen extra", "quantity": 20, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Descongela las gambas 15 minutos en un bol con agua fría. Escúrrelas y pélalas si vienen con cáscara.",
+      "Mientras, pica la cebolla, el pimiento y los ajos.",
+      "Calienta el aceite en una cazuela baja a fuego medio y dora las gambas 1 minuto. Sácalas a un plato.",
+      "Sofríe las verduras en ese aceite con un poco de sal 10 minutos, hasta que estén blandas.",
+      "Echa el tomate frito y el arroz, y remueve para que se mezcle todo.",
+      "Añade cuatro vasos de agua por cada vaso de arroz y un poco de sal. Cuando hierva, baja a fuego medio y cuece 16 minutos, removiendo de vez en cuando.",
+      "Devuelve las gambas a la cazuela y cuece 2 minutos más.",
+      "Sírvelo enseguida: tiene que quedar meloso, con algo de caldo."
     ]
   },
   {
@@ -502,6 +732,7 @@
     "vegan": false,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 20,
     "ingredients": [
       { "name": "Pechugas de pollo", "quantity": 350, "unit": "g" },
       { "name": "Lechuga", "quantity": 1, "unit": "ud" },
@@ -510,6 +741,13 @@
       { "name": "Aceite de oliva virgen extra", "quantity": 20, "unit": "ml" },
       { "name": "Limones", "quantity": 1, "unit": "ud" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Lava la lechuga, sécala bien y trocéala. Corta los tomates en gajos y la cebolla en tiras finas.",
+      "Corta las pechugas en filetes de un centímetro, sécalos con papel de cocina y ponles sal.",
+      "Calienta una sartén a fuego fuerte con un chorrito de aceite y haz los filetes 3 minutos por cada lado, hasta que no quede rosa por dentro.",
+      "Exprime medio limón sobre el pollo.",
+      "Aliña la ensalada con sal, el resto del limón y el resto del aceite, y sírvela con el pollo."
     ]
   },
   {
@@ -522,12 +760,21 @@
     "vegan": false,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 25,
     "ingredients": [
       { "name": "Huevos", "quantity": 4, "unit": "ud" },
       { "name": "Gambas congeladas", "quantity": 150, "unit": "g" },
       { "name": "Ajos", "quantity": 2, "unit": "ud" },
       { "name": "Aceite de oliva virgen extra", "quantity": 15, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Descongela las gambas 15 minutos en un bol con agua fría. Escúrrelas, pélalas si vienen con cáscara y sécalas.",
+      "Pica los ajos y bate los huevos con una pizca de sal.",
+      "Calienta el aceite en una sartén antiadherente a fuego medio y dora el ajo 1 minuto.",
+      "Echa las gambas y saltéalas 2 minutos, hasta que cambien de color.",
+      "Baja el fuego, añade los huevos y remueve despacio, sin parar, hasta que cuajen.",
+      "Retíralo del fuego cuando aún esté jugoso: se termina de hacer con el calor de la sartén."
     ]
   },
   {
@@ -540,12 +787,21 @@
     "vegan": true,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 20,
     "ingredients": [
       { "name": "Brócoli", "quantity": 400, "unit": "g" },
       { "name": "Ajos", "quantity": 3, "unit": "ud" },
       { "name": "Frutos secos", "quantity": 40, "unit": "g" },
       { "name": "Aceite de oliva virgen extra", "quantity": 20, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Separa el brócoli en ramitos. El tronco también se come: pélalo y córtalo en rodajas.",
+      "Cuece el brócoli 3 minutos en agua hirviendo con sal y escúrrelo bien.",
+      "Pela los ajos y córtalos en láminas. Trocea los frutos secos.",
+      "Calienta el aceite en una sartén a fuego medio y dora los ajos y los frutos secos 2 minutos.",
+      "Sube el fuego, echa el brócoli y saltéalo 3 minutos, hasta que se dore un poco.",
+      "Prueba de sal y sirve."
     ]
   },
   {
@@ -558,12 +814,21 @@
     "vegan": false,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 35,
     "ingredients": [
       { "name": "Patatas", "quantity": 4, "unit": "ud" },
       { "name": "Leche", "quantity": 100, "unit": "ml" },
       { "name": "Mantequilla", "quantity": 30, "unit": "g" },
       { "name": "Queso rallado", "quantity": 30, "unit": "g" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Pela las patatas y córtalas en trozos iguales.",
+      "Ponlas en una olla, cúbrelas con agua fría y un poco de sal y, cuando hierva, cuécelas 20 minutos, hasta que un cuchillo entre sin esfuerzo.",
+      "Escúrrelas bien y devuélvelas a la olla con el fuego apagado.",
+      "Aplástalas con un tenedor o un pasapurés. Con la batidora quedan pegajosas.",
+      "Calienta la leche y añádela poco a poco con la mantequilla, sin dejar de remover.",
+      "Echa el queso rallado, remueve hasta que se funda y prueba de sal."
     ]
   },
   {
@@ -576,6 +841,7 @@
     "vegan": false,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 65,
     "ingredients": [
       { "name": "Pechugas de pollo", "quantity": 400, "unit": "g" },
       { "name": "Patatas", "quantity": 3, "unit": "ud" },
@@ -584,6 +850,14 @@
       { "name": "Limones", "quantity": 1, "unit": "ud" },
       { "name": "Aceite de oliva virgen extra", "quantity": 30, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Enciende el horno a 200 °C.",
+      "Pela las patatas y córtalas en rodajas de medio centímetro. Corta la cebolla en tiras y pela los ajos.",
+      "Repártelo todo en una fuente de horno con sal y la mayor parte del aceite, mézclalo bien y hornea 25 minutos.",
+      "Mientras, seca las pechugas con papel de cocina y úntalas con sal, el resto del aceite y el zumo de medio limón.",
+      "Ponlas sobre las patatas, con el otro medio limón en rodajas, y hornea 20 minutos más.",
+      "Pincha el pollo por la parte más gruesa: si el jugo sale transparente, está hecho. Déjalo reposar 5 minutos antes de cortarlo."
     ]
   },
   {
@@ -596,6 +870,7 @@
     "vegan": false,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 35,
     "ingredients": [
       { "name": "Merluza", "quantity": 400, "unit": "g" },
       { "name": "Patatas", "quantity": 2, "unit": "ud" },
@@ -603,6 +878,14 @@
       { "name": "Limones", "quantity": 1, "unit": "ud" },
       { "name": "Aceite de oliva virgen extra", "quantity": 20, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Pela las patatas, córtalas en rodajas gruesas y cuécelas 15 minutos en agua hirviendo con sal. Escúrrelas.",
+      "Pica los ajos. Seca la merluza con papel de cocina y ponle sal.",
+      "Calienta la mitad del aceite en una sartén antiadherente a fuego medio-alto y haz la merluza 4 minutos, con la piel hacia abajo si la tiene.",
+      "Dale la vuelta con cuidado y déjala 3 minutos más, hasta que se separe en lascas. Sácala.",
+      "En la misma sartén, con el resto del aceite, dora el ajo 1 minuto y apaga el fuego.",
+      "Exprime medio limón en la sartén y échaselo por encima a la merluza y a las patatas."
     ]
   },
   {
@@ -615,6 +898,7 @@
     "vegan": false,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 30,
     "ingredients": [
       { "name": "Huevos", "quantity": 4, "unit": "ud" },
       { "name": "Tomate frito", "quantity": 150, "unit": "g" },
@@ -623,6 +907,15 @@
       { "name": "Jamón serrano", "quantity": 60, "unit": "g" },
       { "name": "Aceite de oliva virgen extra", "quantity": 15, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Enciende el horno a 200 °C.",
+      "Corta el pimiento en dados pequeños y el jamón en tiras.",
+      "Calienta el aceite en una sartén a fuego medio y sofríe el pimiento 8 minutos, hasta que esté blando.",
+      "Añade los guisantes congelados y el tomate frito, y cuece 5 minutos. Prueba de sal, sin pasarte: el jamón ya lleva la suya.",
+      "Pásalo a una fuente de horno y haz un hueco para cada huevo.",
+      "Casca los huevos en los huecos y reparte el jamón por encima.",
+      "Hornea 8 minutos, hasta que la clara cuaje y la yema siga blanda."
     ]
   },
   {
@@ -635,6 +928,7 @@
     "vegan": true,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 55,
     "ingredients": [
       { "name": "Patatas", "quantity": 4, "unit": "ud" },
       { "name": "Cebollas", "quantity": 1, "unit": "ud" },
@@ -644,6 +938,15 @@
       { "name": "Guisantes congelados", "quantity": 100, "unit": "g" },
       { "name": "Aceite de oliva virgen extra", "quantity": 20, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Pica la cebolla y los ajos, y corta la zanahoria en rodajas.",
+      "Calienta el aceite en una olla a fuego medio y sofríelo todo con un poco de sal 8 minutos.",
+      "Mientras, pela las patatas y córtalas en trozos, rompiéndolas al final del corte: así espesan la salsa.",
+      "Añade el tomate frito y las patatas, y dales unas vueltas.",
+      "Cubre con agua y, cuando hierva, baja el fuego y cuece 20 minutos con la olla medio tapada.",
+      "Echa los guisantes congelados y cuece 8 minutos más, hasta que la patata esté tierna.",
+      "Prueba de sal y deja reposar 5 minutos fuera del fuego."
     ]
   },
   {
@@ -656,6 +959,7 @@
     "vegan": false,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 40,
     "ingredients": [
       { "name": "Guisantes congelados", "quantity": 400, "unit": "g" },
       { "name": "Cebollas", "quantity": 1, "unit": "ud" },
@@ -663,6 +967,14 @@
       { "name": "Nata para cocinar", "quantity": 50, "unit": "ml" },
       { "name": "Aceite de oliva virgen extra", "quantity": 15, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Pica la cebolla. Pela la patata y córtala en dados pequeños.",
+      "Calienta el aceite en una olla a fuego medio y sofríe la cebolla con un poco de sal 5 minutos.",
+      "Añade la patata y medio litro de agua y, cuando hierva, cuece 12 minutos.",
+      "Echa los guisantes congelados y, cuando vuelva a hervir, cuece 6 minutos. No más, que pierden el color.",
+      "Apaga el fuego, añade la nata y tritura hasta que quede fina.",
+      "Prueba de sal. Si no te gustan las pieles, pásala por un colador."
     ]
   },
   {
@@ -675,6 +987,7 @@
     "vegan": true,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 35,
     "ingredients": [
       { "name": "Arroz", "quantity": 160, "unit": "g" },
       { "name": "Calabacines", "quantity": 1, "unit": "ud" },
@@ -684,6 +997,14 @@
       { "name": "Ajos", "quantity": 2, "unit": "ud" },
       { "name": "Aceite de oliva virgen extra", "quantity": 20, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Cuece el arroz 15 minutos en agua hirviendo con sal. Escúrrelo y extiéndelo en un plato para que no se apelmace.",
+      "Mientras, corta la zanahoria en bastones finos, y el pimiento, el calabacín y la cebolla en tiras. Pica los ajos.",
+      "Calienta la mitad del aceite en una sartén amplia a fuego fuerte y saltea la cebolla, la zanahoria y el pimiento 5 minutos, sin dejar de mover.",
+      "Añade el calabacín, el ajo y un poco de sal, y saltea 3 minutos más: la verdura tiene que quedar algo crujiente.",
+      "Echa el resto del aceite y el arroz, y saltéalo todo junto 3 minutos.",
+      "Prueba de sal y sirve."
     ]
   },
   {
@@ -696,6 +1017,7 @@
     "vegan": false,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 25,
     "ingredients": [
       { "name": "Atún en lata", "quantity": 200, "unit": "g" },
       { "name": "Tomate frito", "quantity": 200, "unit": "g" },
@@ -704,6 +1026,13 @@
       { "name": "Ajos", "quantity": 2, "unit": "ud" },
       { "name": "Aceite de oliva virgen extra", "quantity": 15, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Pica la cebolla, el pimiento y los ajos.",
+      "Calienta el aceite en una sartén a fuego medio y sofríe las verduras con un poco de sal 10 minutos, hasta que estén blandas.",
+      "Añade el tomate frito, baja el fuego y déjalo 5 minutos.",
+      "Escurre el atún, échalo en trozos grandes y caliéntalo 2 minutos sin remover mucho, para que no se desmigue.",
+      "Prueba de sal y sirve."
     ]
   },
   {
@@ -716,6 +1045,7 @@
     "vegan": false,
     "gluten_free": false,
     "servings": 2,
+    "prep_minutes": 30,
     "ingredients": [
       { "name": "Macarrones", "quantity": 180, "unit": "g" },
       { "name": "Tomate frito", "quantity": 120, "unit": "g" },
@@ -723,6 +1053,14 @@
       { "name": "Queso rallado", "quantity": 60, "unit": "g" },
       { "name": "Nata para cocinar", "quantity": 50, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Enciende el horno a 220 °C, con el gratinador si tiene.",
+      "Cuece los macarrones en agua hirviendo con sal 8 minutos. Mejor un poco duros, que acaban de hacerse en el horno.",
+      "Corta el jamón en trozos pequeños.",
+      "Escurre los macarrones y mézclalos en la olla con el tomate frito, la nata, el jamón y la mitad del queso.",
+      "Pásalos a una fuente de horno y reparte el resto del queso por encima.",
+      "Hornea 10 minutos, hasta que el queso se dore."
     ]
   },
   {
@@ -735,11 +1073,18 @@
     "vegan": false,
     "gluten_free": false,
     "servings": 2,
+    "prep_minutes": 10,
     "ingredients": [
       { "name": "Pan de molde", "quantity": 4, "unit": "ud" },
       { "name": "Jamón cocido", "quantity": 80, "unit": "g" },
       { "name": "Queso curado", "quantity": 60, "unit": "g" },
       { "name": "Mantequilla", "quantity": 15, "unit": "g" }
+    ],
+    "steps": [
+      "Corta el queso en lonchas finas, para que se funda bien.",
+      "Unta con la mantequilla una cara de cada rebanada de pan: va por fuera.",
+      "Monta los dos sándwiches con el jamón y el queso dentro.",
+      "Tuéstalos en una sartén a fuego medio-bajo 3 minutos por cada lado, apretándolos un poco, hasta que el pan se dore y el queso se funda."
     ]
   },
   {
@@ -752,6 +1097,7 @@
     "vegan": false,
     "gluten_free": false,
     "servings": 2,
+    "prep_minutes": 25,
     "ingredients": [
       { "name": "Macarrones", "quantity": 180, "unit": "g" },
       { "name": "Atún en lata", "quantity": 120, "unit": "g" },
@@ -760,6 +1106,14 @@
       { "name": "Mayonesa", "quantity": 40, "unit": "g" },
       { "name": "Aceite de oliva virgen extra", "quantity": 15, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Pon los huevos en un cazo, cúbrelos con agua fría y, cuando hierva, cuécelos 10 minutos. Enfríalos bajo el grifo y pélalos.",
+      "En otra olla, cuece los macarrones 10 minutos en agua hirviendo con sal, o lo que diga el paquete.",
+      "Escúrrelos, enfríalos bajo el grifo y mézclalos con el aceite para que no se peguen.",
+      "Corta los tomates y los huevos en trozos, y escurre el atún.",
+      "Mézclalo todo con la mayonesa y prueba de sal.",
+      "Déjala en la nevera hasta que la sirvas: fría está mejor."
     ]
   },
   {
@@ -772,6 +1126,7 @@
     "vegan": true,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 10,
     "ingredients": [
       { "name": "Lechuga", "quantity": 1, "unit": "ud" },
       { "name": "Zanahorias", "quantity": 2, "unit": "ud" },
@@ -779,6 +1134,11 @@
       { "name": "Aceite de oliva virgen extra", "quantity": 20, "unit": "ml" },
       { "name": "Vinagre", "quantity": 10, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Lava la lechuga, sécala bien y trocéala con las manos.",
+      "Pela y ralla las zanahorias. Corta los tomates en gajos.",
+      "Mézclalo todo en una fuente y aliña justo antes de comer: primero la sal, luego el vinagre y al final el aceite."
     ]
   },
   {
@@ -791,11 +1151,18 @@
     "vegan": true,
     "gluten_free": false,
     "servings": 2,
+    "prep_minutes": 10,
     "ingredients": [
       { "name": "Pan", "quantity": 4, "unit": "ud" },
       { "name": "Tomates", "quantity": 2, "unit": "ud" },
       { "name": "Aceite de oliva virgen extra", "quantity": 20, "unit": "ml" },
       { "name": "Sal", "quantity": null, "unit": null }
+    ],
+    "steps": [
+      "Corta los tomates por la mitad y rállalos hasta quedarte con la piel en la mano.",
+      "Ponle un poco de sal al tomate y mézclalo.",
+      "Tuesta el pan hasta que esté dorado.",
+      "Reparte el tomate sobre las tostadas y échales el aceite por encima."
     ]
   },
   {
@@ -808,12 +1175,19 @@
     "vegan": false,
     "gluten_free": true,
     "servings": 2,
+    "prep_minutes": 5,
     "ingredients": [
       { "name": "Yogures", "quantity": 2, "unit": "ud" },
       { "name": "Plátanos", "quantity": 1, "unit": "ud" },
       { "name": "Manzanas", "quantity": 1, "unit": "ud" },
       { "name": "Frutos secos", "quantity": 30, "unit": "g" },
       { "name": "Miel", "quantity": 15, "unit": "g" }
+    ],
+    "steps": [
+      "Pela el plátano y córtalo en rodajas. Lava la manzana y córtala en dados.",
+      "Trocea los frutos secos si son grandes.",
+      "Reparte los yogures en dos boles y pon la fruta y los frutos secos por encima.",
+      "Echa la miel al final."
     ]
   },
   {
@@ -826,10 +1200,16 @@
     "vegan": false,
     "gluten_free": false,
     "servings": 2,
+    "prep_minutes": 5,
     "ingredients": [
       { "name": "Leche", "quantity": 400, "unit": "ml" },
       { "name": "Cereales", "quantity": 80, "unit": "g" },
       { "name": "Cacao soluble", "quantity": 20, "unit": "g" }
+    ],
+    "steps": [
+      "Reparte la leche en dos tazones, fría o caliente.",
+      "Añade el cacao y remueve hasta que no queden grumos.",
+      "Echa los cereales justo antes de comer, para que no se ablanden."
     ]
   }
 ]

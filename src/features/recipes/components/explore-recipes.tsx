@@ -92,8 +92,9 @@ export function ExploreRecipes({
       {open ? (
         <div id="explore-recipes-body" className="flex flex-col gap-3 px-3 pb-3">
           <p className="text-xs text-muted-foreground">
-            Recetas españolas de diario para empezar tu recetario. Añade las que
-            te gusten; luego puedes editarlas o borrarlas.
+            Recetas españolas de diario, con sus pasos, para empezar tu
+            recetario. Añade las que te gusten; luego puedes editarlas o
+            borrarlas.
           </p>
 
           {/* Filtros */}
@@ -211,6 +212,7 @@ function ExploreCard({ card }: { card: SeedRecipeCard }) {
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
+        <Badge variant="outline">{card.prepMinutes} min</Badge>
         {card.seasons
           .filter((s) => s !== "all")
           .map((s) => (

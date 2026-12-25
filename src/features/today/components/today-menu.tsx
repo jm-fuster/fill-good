@@ -158,6 +158,10 @@ function DishRow({
         >
           <span className="block text-xs text-muted-foreground">
             {slotLabel(entry.slot)}
+            {/* Para saber a qué hora ponerse; hecho, ya da igual. */}
+            {dish && dish.prepMinutes !== null && !resolved
+              ? ` · ${dish.prepMinutes} min`
+              : ""}
           </span>
           <span
             className={cn(
@@ -316,6 +320,11 @@ function IdeaRow({ dish, onOpen }: { dish: Dish; onOpen: () => void }) {
           </span>
         )}
       </span>
+      {dish.prepMinutes !== null ? (
+        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+          {dish.prepMinutes} min
+        </span>
+      ) : null}
       <ChevronRight
         className="size-4 shrink-0 text-muted-foreground"
         aria-hidden

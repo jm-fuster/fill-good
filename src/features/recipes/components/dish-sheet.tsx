@@ -1,9 +1,16 @@
 "use client";
 
-import { useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CalendarPlus, Check, ShoppingCart, X } from "lucide-react";
+import {
+  CalendarPlus,
+  Check,
+  ChefHat,
+  ChevronDown,
+  ShoppingCart,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -16,15 +23,18 @@ import {
   ResponsiveModalHeader,
   ResponsiveModalTitle,
 } from "@/components/ui/responsive-modal";
+import { keepFocusIn } from "@/hooks/use-focus-return";
 import { safeAction } from "@/lib/action-error";
 import { vibrateTick } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import type { Dish, DishIngredient } from "../cookable";
 import {
   addDishMissingToListAction,
+  getDishStepsAction,
   planDishTodayAction,
+  type DishStepsState,
 } from "../cookable-actions";
-import { amountLabel } from "./recipe-cooking";
+import { amountLabel, RecipeStepList } from "./recipe-cooking";
 
 const SLOT_PHRASE: Record<string, string> = {
   breakfast: "para el desayuno",
@@ -33,8 +43,8 @@ const SLOT_PHRASE: Record<string, string> = {
 };
 
 /**
- * La ficha de un plato: qué lleva, qué falta, y las dos cosas que se hacen con
- * ello. La abren «Qué puedes cocinar» y Hoy.
+ * La ficha de un plato: qué lleva, qué falta, cómo se hace, y las dos cosas que
+ * se hacen con ello. La abren «Qué puedes cocinar» y Hoy.
  */
 export function DishSheet({
   dish,
@@ -149,6 +159,8 @@ function DishDetails({
         ))}
       </ul>
 
+      {dish.hasSteps ? <DishSteps key={dish.key} dish={dish} /> : null}
+
       <ResponsiveModalFooter>
         {toBuy.length > 0 ? (
           <Button
@@ -192,6 +204,71 @@ function DishDetails({
         </ResponsiveModalClose>
       </ResponsiveModalFooter>
     </>
+  );
+}
+
+/**
+ * Cómo se hace, plegado: quien abre la ficha mira antes si lo tiene todo. Los
+ * pasos se piden la primera vez que se despliega.
+ */
+function DishSteps({ dish }: { dish: Dish }) {
+  const [recipe, setRecipe] = useState<DishStepsState | null>(null);
+  const [open, setOpen] = useState(false);
+  const [loading, startLoading] = useTransition();
+
+  // Mientras llegan, el botón se desactiva y suelta el foco.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => keepFocusIn(box.current), [loading]);
+
+  function toggle() {
+    vibrateTick();
+    if (recipe) {
+      setOpen(!open);
+      return;
+    }
+    startLoading(async () => {
+      const r = await safeAction(
+        getDishStepsAction(dish.ref),
+        "No se pudo cargar la receta.",
+      );
+      if (r.error) {
+        toast.error(r.error);
+        return;
+      }
+      setRecipe(r);
+      setOpen(true);
+    });
+  }
+
+  return (
+    <div ref={box} className="mx-4 mt-2 rounded-lg border">
+      <Button
+        type="button"
+        variant="ghost"
+        aria-expanded={open}
+        onClick={toggle}
+        loading={loading}
+        className="w-full px-3 aria-expanded:bg-transparent"
+      >
+        <ChefHat aria-hidden />
+        <span className="flex-1 text-left">Cómo se cocina</span>
+        <ChevronDown
+          aria-hidden
+          className={cn(
+            "text-muted-foreground transition-transform",
+            open && "rotate-180",
+          )}
+        />
+      </Button>
+      {open && recipe ? (
+        <div className="border-t p-3 animate-in fade-in duration-200">
+          <RecipeStepList
+            steps={recipe.steps ?? []}
+            fromAi={recipe.fromAi ?? false}
+          />
+        </div>
+      ) : null}
+    </div>
   );
 }
 

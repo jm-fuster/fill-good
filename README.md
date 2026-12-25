@@ -172,7 +172,7 @@ defiende una regla que ni el compilador ni el lint pueden ver:
 | `check:guardas` | Server Actions reales: no pisan lo ya cocinado ni dan por hecha una escritura que no tocó nada; guardar dos veces lo mismo en la lista no lo duplica, lo comprado hoy no hereda la fecha de lo que se acabó y cada cosa vuelve a entrar donde se guarda |
 | `check:menu` | Lo que sabe la IA antes de planificar y las reglas que reescriben la semana |
 | `check:aguanta` | Cuánto se dice que aguanta lo fresco sin fecha, y que nunca se dé por caducado |
-| `check:platos` | Qué platos salen con la despensa y qué producto vale por otro, y que el botón prometa lo que luego enseña la pantalla |
+| `check:platos` | Qué platos salen con la despensa y qué producto vale por otro, que el botón prometa lo que luego enseña la pantalla y que las recetas del pack digan cómo se hacen |
 | `check:hoy` | Lo que propone la primera pantalla: qué gastar y en qué orden, cuándo preguntar qué se come y que diga lo mismo que la lista |
 | `check:cocinado` | Cuánto se descuenta de la despensa al cocinar, y en qué unidad |
 | `check:cocina` | El modo cocinado: por dónde se retoma, qué ofrece al terminar y qué tiempos detecta |

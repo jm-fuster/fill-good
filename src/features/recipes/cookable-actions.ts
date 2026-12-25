@@ -16,6 +16,7 @@ import {
 import { getActiveList } from "@/features/shopping-list/queries";
 import { importSeedRecipeAction } from "./actions";
 import type { DishRef } from "./cookable";
+import { getRecipeForCooking } from "./queries";
 import { dishMissingSchema, dishRefSchema } from "./schemas";
 import { getSeedRecipeById } from "./seed";
 
@@ -32,7 +33,33 @@ export type DishActionState = {
   saved?: boolean;
 };
 
+export type DishStepsState = {
+  error?: string;
+  steps?: string[];
+  /** Los guardó la IA sin que nadie los revisara (ver `lib/ai/provenance.ts`). */
+  fromAi?: boolean;
+};
+
 const PAGE = "/inventario/platos";
+
+/**
+ * Cómo se hace un plato. Se pide al desplegarlo en su ficha y no viaja con los
+ * platos, por lo mismo que en Menús: la pantalla trae decenas y se lee el de uno.
+ */
+export async function getDishStepsAction(
+  dish: DishRef,
+): Promise<DishStepsState> {
+  const parsed = dishRefSchema.safeParse(dish);
+  if (!parsed.success) return { error: "No encontramos ese plato." };
+  const { kind, id } = parsed.data;
+  const recipe =
+    kind === "seed" ? getSeedRecipeById(id) : await getRecipeForCooking(id);
+  if (!recipe) return { error: "No encontramos ese plato." };
+  return {
+    steps: recipe.steps,
+    fromAi: "stepsFromAi" in recipe && recipe.stepsFromAi,
+  };
+}
 
 /**
  * Apunta en la lista lo que le falta a un plato. `keys` son las cosas que la

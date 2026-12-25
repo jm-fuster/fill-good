@@ -1,5 +1,5 @@
 /**
- * Lo que escriben los dos botones de la ficha de un plato en «Qué puedes cocinar»
+ * Lo que hacen los botones de la ficha de un plato en «Qué puedes cocinar» y Hoy
  * (`recipes/cookable-actions.ts`). Lo ejecuta `npm run check:guardas`, que es quien
  * sustituye Supabase y Clerk; la base con memoria es la de `list-server.check.ts`.
  *
@@ -10,6 +10,7 @@
 import { getSeedRecipeById } from "@/features/recipes/seed";
 import {
   addDishMissingToListAction,
+  getDishStepsAction,
   planDishTodayAction,
 } from "@/features/recipes/cookable-actions";
 import type { DishRef } from "@/features/recipes/cookable";
@@ -83,7 +84,13 @@ export async function checkCookableActions(check: Check): Promise<void> {
       r.saved === true && t.recipes?.length === 1 && entrada?.recipe_id === t.recipes[0]!.id,
       { r, recetas: t.recipes },
     );
-    check("con sus ingredientes", t.recipe_ingredients?.length === getSeedRecipeById(TORTILLA.id)!.ingredients.length, t.recipe_ingredients);
+    const pack = getSeedRecipeById(TORTILLA.id)!;
+    check("con sus ingredientes", t.recipe_ingredients?.length === pack.ingredients.length, t.recipe_ingredients);
+    check(
+      "y con sus pasos y sus minutos, que es lo que se abre al ir a cocinarlo",
+      JSON.stringify(t.recipes?.[0]?.steps) === JSON.stringify(pack.steps) && t.recipes?.[0]?.prep_minutes === pack.prepMinutes,
+      t.recipes,
+    );
     check("y dice en qué comida", r.slot === entrada?.meal_slot, { r, entrada });
 
     const otra = await planDishTodayAction(TORTILLA);
@@ -124,6 +131,30 @@ export async function checkCookableActions(check: Check): Promise<void> {
       !r.error && (slot === "breakfast") === plan_breakfast,
       { r, slot },
     );
+  }
+
+  console.log("\nVer cómo se cocina un plato");
+  {
+    const t = casa({
+      recipes: [
+        receta(MIA, "La mía", { steps: ["Fríe el huevo."], steps_source: "manual" }),
+        receta(uuid(32), "La del menú", { is_saved: false, steps: ["Cuece el arroz."], steps_source: "ai" }),
+        receta(uuid(33), "Ajena", { household_id: "h2", steps: ["Secreto."] }),
+      ],
+    });
+    const pack = await getDishStepsAction(TORTILLA);
+    check(
+      "uno del pack enseña los suyos, y no guarda nada",
+      JSON.stringify(pack.steps) === JSON.stringify(getSeedRecipeById(TORTILLA.id)!.steps) && pack.fromAi === false && t.recipes!.length === 3,
+      pack,
+    );
+    const mia = await getDishStepsAction({ kind: "saved", id: MIA });
+    check("uno de la casa, los que escribió la casa", mia.steps?.join() === "Fríe el huevo." && mia.fromAi === false, mia);
+    const menu = await getDishStepsAction({ kind: "menu", id: uuid(32) });
+    check("y si los escribió la IA, lo dice", menu.steps?.join() === "Cuece el arroz." && menu.fromAi === true, menu);
+    const ajena = await getDishStepsAction({ kind: "saved", id: uuid(33) });
+    const nada = await getDishStepsAction({ kind: "seed", id: "no-existe" });
+    check("los de otro hogar no, ni los de un plato que no existe", Boolean(ajena.error && nada.error) && !ajena.steps && !nada.steps, { ajena, nada });
   }
 
   console.log("\nApuntar en la lista lo que le falta a un plato");

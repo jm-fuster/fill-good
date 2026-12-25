@@ -130,7 +130,7 @@ export async function getTodayRecipeIds(): Promise<string[]> {
 
 /** Un plato de hoy y, si sale de una receta, lo que lleva. */
 export type TodayEntry = MenuEntry & {
-  recipe: (DishRecipe & { hasSteps: boolean }) | null;
+  recipe: DishRecipe | null;
 };
 
 type TodayEntryRow = Omit<EntryRow, "recipe"> & {
@@ -182,6 +182,7 @@ export async function getTodayMenu(): Promise<TodayEntry[]> {
             servings:
               r.recipe.servings && r.recipe.servings > 0 ? r.recipe.servings : 1,
             prepMinutes: r.recipe.prep_minutes,
+            hasSteps: (r.recipe.steps ?? []).length > 0,
             ingredients: r.recipe.recipe_ingredients
               .toSorted((a, b) => a.position - b.position)
               .map((i) => ({
@@ -191,7 +192,6 @@ export async function getTodayMenu(): Promise<TodayEntry[]> {
                 unit: i.unit,
                 optional: i.optional,
               })),
-            hasSteps: (r.recipe.steps ?? []).length > 0,
           }
         : null,
   }));

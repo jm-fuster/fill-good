@@ -89,6 +89,7 @@ export type SeedRecipeCard = {
   vegetarian: boolean;
   vegan: boolean;
   glutenFree: boolean;
+  prepMinutes: number;
   /** true si el hogar ya tiene una receta guardada con ese nombre normalizado. */
   alreadySaved: boolean;
 };
@@ -124,6 +125,7 @@ export async function getSeedRecipeCards(): Promise<SeedRecipeCard[]> {
     vegetarian: r.vegetarian,
     vegan: r.vegan,
     glutenFree: r.glutenFree,
+    prepMinutes: r.prepMinutes,
     alreadySaved: savedNorms.has(normalizeName(r.name)),
   }));
 }
@@ -138,6 +140,8 @@ export type SavedRecipeForMenu = {
   servings: number;
   /** Minutos de preparación declarados; null = sin dato. */
   prepMinutes: number | null;
+  /** Dice cómo se hace. */
+  hasSteps: boolean;
   /** En el orden de la receta. */
   ingredients: RecipeIngredient[];
 };
@@ -149,6 +153,7 @@ type SavedRecipeForMenuRow = {
   seasons: string[] | null;
   servings: number | null;
   prep_minutes: number | null;
+  steps: string[] | null;
   recipe_ingredients: {
     name: string;
     quantity: number | null;
@@ -176,7 +181,7 @@ export async function getSavedRecipesForMenu(): Promise<SavedRecipeForMenu[]> {
   const { data, error } = await supabase
     .from("recipes")
     .select(
-      "id, name, meal_types, seasons, servings, prep_minutes, recipe_ingredients(name, quantity, unit, optional, product_id, position)",
+      "id, name, meal_types, seasons, servings, prep_minutes, steps, recipe_ingredients(name, quantity, unit, optional, product_id, position)",
     )
     .eq("household_id", householdId)
     .eq("is_saved", true);
@@ -190,6 +195,7 @@ export async function getSavedRecipesForMenu(): Promise<SavedRecipeForMenu[]> {
     seasons: r.seasons ?? ["all"],
     servings: r.servings && r.servings > 0 ? r.servings : 1,
     prepMinutes: r.prep_minutes,
+    hasSteps: (r.steps ?? []).length > 0,
     ingredients: (r.recipe_ingredients ?? [])
       .toSorted((a, b) => a.position - b.position)
       .map((i) => ({

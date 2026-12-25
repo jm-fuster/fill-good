@@ -141,6 +141,11 @@ function DishRow({ dish, onPick }: { dish: Dish; onPick: () => void }) {
           </span>
         ) : null}
       </span>
+      {dish.prepMinutes !== null ? (
+        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+          {dish.prepMinutes} min
+        </span>
+      ) : null}
       <ChevronRight
         className="size-4 shrink-0 text-muted-foreground"
         aria-hidden

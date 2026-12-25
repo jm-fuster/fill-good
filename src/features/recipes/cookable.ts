@@ -59,6 +59,8 @@ export type DishRecipe = {
   description: string | null;
   servings: number;
   prepMinutes: number | null;
+  /** Dice cómo se hace. Los pasos no viajan: se piden al abrirlos en la ficha. */
+  hasSteps: boolean;
   ingredients: CandidateIngredient[];
 };
 
@@ -102,6 +104,7 @@ export type Dish = {
   description: string | null;
   servings: number;
   prepMinutes: number | null;
+  hasSteps: boolean;
   ingredients: DishIngredient[];
   /**
    * Cuántas cosas no están en casa, contando lo que ya está en la lista y sin
@@ -246,6 +249,7 @@ export function describeDish(
     description: recipe.description,
     servings: recipe.servings,
     prepMinutes: recipe.prepMinutes,
+    hasSteps: recipe.hasSteps,
     ingredients,
     away: ingredients.filter(
       (i) => !i.optional && (i.status === "missing" || i.status === "list"),

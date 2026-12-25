@@ -436,9 +436,10 @@ export async function saveGeneratedRecipeAction(
 
 /**
  * Importa una receta del pack curado del repo (N4) al recetario del hogar.
- * Inserta la receta (is_saved = true, source = 'seed') y sus ingredientes,
- * vinculando product_id SOLO por nombre normalizado exacto (nunca fuzzy: un
- * vínculo equivocado contaminaría lista y stock). Rechaza duplicados por nombre.
+ * Inserta la receta (is_saved = true, source = 'seed') con sus pasos y sus
+ * ingredientes, vinculando product_id SOLO por nombre normalizado exacto (nunca
+ * fuzzy: un vínculo equivocado contaminaría lista y stock). Rechaza duplicados
+ * por nombre.
  */
 export async function importSeedRecipeAction(
   seedId: string,
@@ -465,8 +466,10 @@ export async function importSeedRecipeAction(
       normalized_name: normalized,
       description: seed.description,
       servings: seed.servings,
+      prep_minutes: seed.prepMinutes,
       meal_types: seed.mealTypes,
       seasons: seed.seasons,
+      steps: seed.steps,
       source: "seed",
       is_saved: true,
       created_by: userId,
@@ -793,9 +796,8 @@ async function generateRecipeDetails(
 /**
  * Escribe con IA los pasos que le faltan a una receta que YA existe y los
  * guarda. Es la vía del menú: un plato que la IA inventó al planificar la semana
- * trae nombre e ingredientes pero nunca pasos, y una receta del pack curado
- * tampoco los trae, así que «¿cómo se cocina esto?» no tiene respuesta hasta que
- * alguien la pide.
+ * trae nombre e ingredientes pero nunca pasos, así que «¿cómo se cocina esto?»
+ * no tiene respuesta hasta que alguien la pide.
  *
  * Lo que escribe es ADITIVO por diseño: los pasos solo si no había ninguno, los
  * minutos solo si estaban vacíos, y de los ingredientes solo las cantidades que

@@ -77,6 +77,7 @@ export async function getCookingContext(): Promise<CookingContext> {
     description: null,
     servings: r.servings,
     prepMinutes: r.prepMinutes,
+    hasSteps: r.hasSteps,
     mealTypes: r.mealTypes,
     seasons: r.seasons,
     ingredients: r.ingredients,
@@ -98,7 +99,8 @@ export async function getCookingContext(): Promise<CookingContext> {
       name: r.name,
       description: r.description,
       servings: r.servings,
-      prepMinutes: null,
+      prepMinutes: r.prepMinutes,
+      hasSteps: r.steps.length > 0,
       mealTypes: r.mealTypes,
       seasons: r.seasons,
       ingredients: r.ingredients.map((i) => ({
