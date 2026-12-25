@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { inviteNote } from "@/features/household/components/invite-note";
 import { WelcomeShare } from "@/features/household/components/welcome-share";
 import { getMyInvitePath } from "@/features/household/invite-preview";
 import {
@@ -28,10 +29,11 @@ export const dynamic = "force-dynamic";
 export default async function BienvenidaPage() {
   const household = await getCurrentHousehold();
   if (!household) redirect("/onboarding");
-  const [invitePath, households, list] = await Promise.all([
+  const [invitePath, households, list, note] = await Promise.all([
     getMyInvitePath(household.inviteCode),
     getUserHouseholds(),
     getActiveList(),
+    inviteNote(),
   ]);
 
   return (
@@ -50,7 +52,11 @@ export default async function BienvenidaPage() {
       {list && households.length === 1 ? (
         <MoveLocalList listId={list.id} />
       ) : null}
-      <WelcomeShare householdName={household.name} invitePath={invitePath} />
+      <WelcomeShare
+        householdName={household.name}
+        invitePath={invitePath}
+        inviteNote={note}
+      />
     </main>
   );
 }

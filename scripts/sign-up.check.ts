@@ -6,8 +6,9 @@
  * Lo decide el panel de Clerk, y equivocarse no da ningún error: o la portada invita a
  * un registro cerrado, que es como estuvo meses, o deja de ofrecerlo estando abierto y
  * no entra nadie. De ahí las cosas que se fijan: que ante la duda se dé por abierto,
- * que ningún botón de crear cuenta se salte la pregunta y que la página de la lista de
- * espera se vea sin sesión, porque si no manda a entrar a quien no puede.
+ * que ningún botón de crear cuenta se salte la pregunta, que quien invita sepa a quién no
+ * le va a servir el enlace y que la página de la lista de espera se vea sin sesión, porque
+ * si no manda a entrar a quien no puede.
  *
  * No cubre lo que conteste Clerk de verdad ni cómo guarda Next la respuesta.
  */
@@ -91,6 +92,12 @@ export async function checkSignUp(check: Check) {
     .filter(([, codigo]) => codigo.includes(`"/sign-up"`));
   const sinPreguntar = enlazan.filter(([, codigo]) => !/signUp(Open|Mode)/i.test(codigo));
   check("nada lleva a crear la cuenta sin preguntar antes", enlazan.length > 0 && sinPreguntar.length === 0, sinPreguntar.map(([archivo]) => archivo));
+  const invitan = readdirSync(path.join(src, "app"), { recursive: true, encoding: "utf8" })
+    .filter((archivo) => archivo.endsWith("page.tsx"))
+    .map((archivo) => [archivo, lee(path.join("app", archivo))])
+    .filter(([, codigo]) => codigo.includes("getMyInvitePath("));
+  const sinAvisar = invitan.filter(([, codigo]) => !codigo.includes("inviteNote("));
+  check("donde se invita se avisa de que está cerrado", invitan.length > 0 && sinAvisar.length === 0, sinAvisar.map(([archivo]) => archivo));
   const espera = lee("app/layout.tsx").match(/waitlistUrl="([^"]+)"/)?.[1];
   check("los botones de Clerk van a nuestra lista de espera", existsSync(path.join(src, `app${espera}/page.tsx`)), espera);
   check("y se ve sin sesión", lee("proxy.ts").includes(`"${espera}"`), espera);

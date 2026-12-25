@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight, Copy, Share2, User, Users } from "lucide-react";
 import { toast } from "sonner";
@@ -25,9 +25,12 @@ import { useInviteLink } from "../use-invite-link";
 export function WelcomeShare({
   householdName,
   invitePath,
+  inviteNote,
 }: {
   householdName: string;
   invitePath: string;
+  /** Quién no podrá unirse con el registro cerrado, o null (`invite-note.tsx`). */
+  inviteNote: ReactNode;
 }) {
   const [shares, setShares] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -66,6 +69,7 @@ export function WelcomeShare({
           cuanto se una tendréis la misma lista. Caduca en 7 días; puedes
           generar otro en Ajustes.
         </p>
+        {inviteNote}
         <div className="flex flex-col gap-2">
           {canShare ? (
             <Button size="lg" onClick={shareLink}>

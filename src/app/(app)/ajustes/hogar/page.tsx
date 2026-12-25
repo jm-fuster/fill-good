@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { PageContainer } from "@/components/layout/page-container";
 import { PageHeader } from "@/components/layout/page-header";
 import { HouseholdSettings } from "@/features/household/components/household-settings";
+import { inviteNote } from "@/features/household/components/invite-note";
 import { inviteCodeStatus } from "@/features/household/invite";
 import { getMyInvitePath } from "@/features/household/invite-preview";
 import {
@@ -19,10 +20,11 @@ export default async function HogarPage() {
   const household = await getCurrentHousehold();
   // El layout de (app) ya redirige sin hogar; esto además estrecha el tipo.
   if (!household) redirect("/onboarding");
-  const [members, households, invitePath] = await Promise.all([
+  const [members, households, invitePath, note] = await Promise.all([
     getHouseholdMembers(household.id),
     getUserHouseholds(),
     getMyInvitePath(household.inviteCode),
+    inviteNote(),
   ]);
 
   return (
@@ -43,6 +45,7 @@ export default async function HogarPage() {
         members={members}
         invite={inviteCodeStatus(household.inviteCodeExpiresAt, nowMs())}
         invitePath={invitePath}
+        inviteNote={note}
       />
     </PageContainer>
   );

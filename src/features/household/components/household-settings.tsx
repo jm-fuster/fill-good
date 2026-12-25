@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import {
   Copy,
@@ -66,6 +66,7 @@ export function HouseholdSettings({
   members,
   invite,
   invitePath,
+  inviteNote,
 }: {
   household: CurrentHousehold;
   /** Todos los hogares del usuario, para alternar entre ellos. */
@@ -74,6 +75,8 @@ export function HouseholdSettings({
   /** Si el código sigue valiendo; lo resuelve la página (depende del reloj). */
   invite: InviteCodeStatus;
   invitePath: string;
+  /** Quién no podrá unirse con el registro cerrado, o null (`invite-note.tsx`). */
+  inviteNote: ReactNode;
 }) {
   const [pending, startTransition] = useTransition();
   const [leaveOpen, setLeaveOpen] = useState(false);
@@ -141,6 +144,7 @@ export function HouseholdSettings({
           </CardDescription>
         </CardHeader>
         <CardContent>
+          {inviteNote ? <div className="mb-4">{inviteNote}</div> : null}
           <p className="mb-1.5 text-sm font-medium">Código de invitación</p>
           {/*
             Caducado, el código no se ofrece para copiar ni compartir: esos dos
