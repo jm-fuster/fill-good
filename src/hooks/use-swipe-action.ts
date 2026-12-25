@@ -265,7 +265,13 @@ export function useSwipeAction(
             }
             runAction();
           },
-      style: { width: REVEAL_WIDTH },
+      style: {
+        width: REVEAL_WIDTH,
+        // Con la fila en su sitio no se pinta: su color asomaba por las esquinas
+        // redondeadas. Al cerrar espera a que la fila acabe de taparlo.
+        visibility: dx === 0 ? ("hidden" as const) : ("visible" as const),
+        transition: dx === 0 ? "visibility 0s 0.2s" : "none",
+      },
     } satisfies React.ComponentProps<"button">,
   };
 }
