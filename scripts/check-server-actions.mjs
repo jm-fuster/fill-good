@@ -35,9 +35,9 @@
  *
  * Con `from`, el compilador sabe que la reexportación es de tipos y la borra
  * entera. Sin `from`, el nombre viene de un `import` que ya se ha borrado, y lo
- * que queda es una referencia a la nada. Por eso `receipts/actions.ts` lleva
- * años con un `export type { … } from "./schemas"` sin romper nada, y una sola
- * línea sin `from` tumbó la IA de toda la app.
+ * que queda es una referencia a la nada. Por eso `receipts/actions.ts` tuvo meses
+ * un `export type { … } from "./schemas"` sin romper nada, y una sola línea sin
+ * `from` tumbó la IA de toda la app.
  *
  * La regla práctica: en un fichero `"use server"`, cada exportación es una
  * acción. Los tipos se declaran donde vive el dato (`queries.ts`) y se importan

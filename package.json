@@ -22,6 +22,7 @@
     "check:platos": "node scripts/check-cookable.mjs",
     "check:hoy": "node scripts/check-today.mjs",
     "check:rotulos": "node scripts/check-rotulos.mjs",
+    "check:ticket": "node scripts/check-ticket.mjs",
     "check:receta-ia": "node scripts/check-recipe-draft.mjs",
     "check:guardas": "node scripts/check-guards.mjs",
     "check:acciones": "node scripts/check-server-actions.mjs",

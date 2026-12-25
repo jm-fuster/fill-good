@@ -45,7 +45,7 @@ export default async function RevisarPage({
     <PageContainer>
       <PageHeader
         title="Revisar ticket"
-        description="Ajusta lo que haga falta y confirma."
+        description="Esto es lo que hemos leído. Toca un producto si hay algo que corregir."
         backHref="/escanear"
         backLabel="Añadir ticket"
       />

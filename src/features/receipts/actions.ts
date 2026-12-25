@@ -438,11 +438,6 @@ export async function deleteAliasAction(
   return { ok: true };
 }
 
-// Tipos de la confirmación: definidos y validados con zod en ./schemas. Se
-// re-exportan aquí para que el cliente (receipt-review.tsx) los siga importando
-// desde "../actions" sin cambios.
-export type { ConfirmItemDecision, ConfirmPayload } from "./schemas";
-
 export async function confirmReceiptAction(
   payload: ConfirmPayload,
 ): Promise<{

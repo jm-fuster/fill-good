@@ -90,6 +90,8 @@ jobs:
       - if: ${{ !cancelled() }}
         run: npm run check:rotulos
       - if: ${{ !cancelled() }}
+        run: npm run check:ticket
+      - if: ${{ !cancelled() }}
         run: npm run check:receta-ia
       - if: ${{ !cancelled() }}
         run: npm run check:alexa

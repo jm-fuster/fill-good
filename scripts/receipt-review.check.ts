@@ -1,0 +1,443 @@
+/**
+ * Comprobaciones de la revisión de un ticket. Lo ejecuta `npm run check:ticket`
+ * (ver `scripts/check-ticket.mjs`).
+ *
+ * Prueba `receipts/review.ts`, donde se decide lo que no se ve en los tipos:
+ *
+ *   · **Qué se pregunta.** Que un producto sea nuevo no es una decisión: solo se
+ *     pregunta por lo que se parece a algo que ya está. Si se rompe hacia un lado, el
+ *     primer ticket de una casa vuelve a ser un formulario de veinte decisiones; hacia
+ *     el otro, los precios de un producto se parten en dos sin que nadie lo vea.
+ *   · **Qué se guarda si no se toca nada**, que es lo que hace casi todo el mundo. En
+ *     particular, un parecido sin contestar no junta dos productos.
+ *   · **Que lo que se lee sea lo que entra en casa.** «1 pack = 12 ud» lo escribe la
+ *     pantalla y lo suma la acción, cada una por su lado.
+ *
+ * Lo que NO se prueba: la escritura (`confirmReceiptAction`), las sugerencias del
+ * servidor (`getReceiptSuggestions`) ni el pintado.
+ */
+import {
+  isPriceOnly,
+  quantityLabel,
+  questionOf,
+  renameOf,
+  toDecision,
+  toReviewLines,
+  type ReviewContext,
+  type ReviewLine,
+} from "@/features/receipts/review";
+import type { AliasSighting } from "@/lib/alias-rename";
+import { normalizeName } from "@/lib/normalize";
+import { aliasKeyFor } from "@/lib/receipt-label";
+import type { UnitType } from "@/lib/supabase/types";
+import { formatQuantity, roundQuantity } from "@/lib/units";
+
+let fallos = 0;
+function check(nombre: string, condicion: boolean, extra?: unknown) {
+  if (condicion) {
+    console.log(`  ok    ${nombre}`);
+  } else {
+    fallos += 1;
+    console.log(
+      `  FALLO ${nombre}`,
+      extra === undefined ? "" : JSON.stringify(extra),
+    );
+  }
+}
+
+function seccion(titulo: string) {
+  console.log(`\n${titulo}`);
+}
+
+/** Una casa con estos productos y lo que se quiera cambiar. */
+function casa(
+  nombres: readonly string[],
+  extra: Partial<ReviewContext> = {},
+): ReviewContext {
+  return {
+    products: nombres.map((name) => ({
+      id: name,
+      name,
+      normalizedName: normalizeName(name),
+    })),
+    suggestions: new Map(),
+    unitByProduct: {},
+    packByProduct: {},
+    alreadyStocked: new Set(),
+    aliasSightings: [],
+    storeChain: "mercadona",
+    ...extra,
+  };
+}
+
+/** Una línea recién escaneada; `productId`, si el escaneo la ha reconocido. */
+function linea(
+  description: string,
+  {
+    productId = null,
+    quantity = 1,
+    unit = "ud",
+    rawText = description.toUpperCase(),
+  }: {
+    productId?: string | null;
+    quantity?: number;
+    unit?: UnitType;
+    rawText?: string | null;
+  } = {},
+): ReviewLine {
+  const [line] = toReviewLines([
+    {
+      id: description,
+      rawText,
+      description,
+      quantity,
+      unit,
+      isWeighted: unit !== "ud",
+      totalPrice: 1.5,
+      pricePerKg: null,
+      productId,
+      matchedProductName: productId,
+      suggestedProductId: null,
+      matchStatus: productId ? "auto" : "new_product",
+    },
+  ]);
+  return line;
+}
+
+const pregunta = (line: ReviewLine, context: ReviewContext) =>
+  questionOf(line, context)?.name ?? null;
+
+// ---------------------------------------------------------------------------
+seccion("Un producto nuevo no es una decisión pendiente");
+// ---------------------------------------------------------------------------
+
+{
+  const context = casa(["Leche", "Pan", "Huevos", "Tomates"]);
+  const ticket = [
+    "Gambón salvaje",
+    "Hummus clásico",
+    "Cogollos 3 unidades",
+    "Rulo de queso de cabra",
+    "Bolsa de la compra",
+  ].map((nombre) => linea(nombre));
+  check(
+    "un ticket de cosas nuevas no pregunta nada",
+    ticket.every((line) => questionOf(line, context) === null),
+  );
+  const decisiones = ticket.map((line) => toDecision(line, context));
+  check(
+    "y sin tocarlo se guardan todas, como nuevas y con el nombre leído",
+    decisiones.every(
+      (d, i) =>
+        d.productId === null &&
+        !d.skip &&
+        !d.priceOnly &&
+        d.description === ticket[i].description,
+    ),
+    decisiones,
+  );
+}
+
+// ---------------------------------------------------------------------------
+seccion("Se pregunta por lo que se parece a algo que ya está");
+// ---------------------------------------------------------------------------
+
+{
+  const context = casa([
+    "Leche",
+    "Pan",
+    "Pan de molde",
+    "Servilletas eco My Tissue",
+  ]);
+  check(
+    "una marca de un producto de casa",
+    pregunta(linea("Leche entera Hacendado"), context) === "Leche",
+  );
+  check(
+    "y al revés: el de casa es el que lleva el apellido",
+    pregunta(linea("Servilletas"), context) === "Servilletas eco My Tissue",
+  );
+  check(
+    "entre dos, el que más palabras comparte",
+    pregunta(linea("Pan de molde integral"), context) === "Pan de molde",
+  );
+  check(
+    "una palabra que empieza igual no es la misma",
+    pregunta(linea("Lechuga"), context) === null,
+    pregunta(linea("Lechuga"), context),
+  );
+  check(
+    "con el mismo nombre no hay duda: la acción lo guarda en ese producto",
+    pregunta(linea("LECHE"), context) === null,
+  );
+  check(
+    "lo que ya se ha reconocido no se pregunta, se parezca a ese o a otro",
+    pregunta(linea("Leche entera", { productId: "Leche" }), context) === null &&
+      pregunta(linea("Pan de molde integral", { productId: "Pan" }), context) ===
+        null,
+  );
+  check(
+    "ni lo que no se va a guardar",
+    pregunta({ ...linea("Leche entera Hacendado"), include: false }, context) ===
+      null,
+  );
+}
+
+{
+  const line = linea("Refresco cola zero");
+  const conSugerencia = (id: string) =>
+    casa(["Coca-Cola Zero", "Leche"], {
+      suggestions: new Map([[line.itemId, id]]),
+    });
+  check(
+    "la sugerencia del servidor manda, aunque el nombre no se parezca",
+    pregunta(line, conSugerencia("Coca-Cola Zero")) === "Coca-Cola Zero",
+  );
+  check(
+    "si ese producto ya no existe, no se pregunta por él",
+    pregunta(line, conSugerencia("borrado")) === null,
+  );
+}
+
+// ---------------------------------------------------------------------------
+seccion("Contestar, echarse atrás y no contestar");
+// ---------------------------------------------------------------------------
+
+{
+  const context = casa(["Leche", "Nata"]);
+  const line = linea("Leche entera Hacendado");
+  check(
+    "sin contestar se guarda como nuevo: un parecido no junta nada por su cuenta",
+    toDecision(line, context).productId === null,
+  );
+  const aceptada = { ...line, productId: "Leche" };
+  check(
+    "al decir que sí, va a ese producto",
+    toDecision(aceptada, context).productId === "Leche",
+  );
+  check(
+    "y la pregunta sigue ahí, para poder deshacerlo",
+    pregunta(aceptada, context) === "Leche",
+  );
+  check(
+    "si se elige otro producto a mano, se quita",
+    pregunta({ ...line, productId: "Nata" }, context) === null,
+  );
+  const reconocida = linea("Leche entera Hacendado", { productId: "Nata" });
+  check(
+    "y si se desata lo que se había reconocido mal, aparece",
+    pregunta({ ...reconocida, productId: null }, context) === "Leche",
+  );
+}
+
+{
+  const context = casa([]);
+  const line = linea("Gambón salvaje", { quantity: 0.52, unit: "kg" });
+  const con = (patch: Partial<ReviewLine>) =>
+    toDecision({ ...line, ...patch }, context);
+  check("quitada, no se guarda", con({ include: false }).skip);
+  check(
+    "sin nombre, se guarda con uno",
+    con({ description: "  " }).description === "Producto",
+  );
+  check(
+    "la cantidad vale con coma y, vacía, cuenta como uno",
+    con({ quantity: "0,75" }).quantity === 0.75 &&
+      con({ quantity: "" }).quantity === 1,
+  );
+}
+
+// ---------------------------------------------------------------------------
+seccion("Lo que va al peso puede contarse por piezas en casa");
+// ---------------------------------------------------------------------------
+
+{
+  const context = casa(["Plátanos", "Patatas"], {
+    unitByProduct: { Plátanos: "ud", Patatas: "kg" },
+  });
+  const destino = (line: ReviewLine) => {
+    const { quantity, unit, stockQuantity, stockUnit } = toDecision(
+      line,
+      context,
+    );
+    return `${quantity} ${unit} → ${stockQuantity} ${stockUnit}`;
+  };
+  const pesa = { quantity: 0.99, unit: "kg" } as const;
+  const platanos = linea("Plátano canario", { ...pesa, productId: "Plátanos" });
+  check(
+    "si el producto se cuenta por unidades entra una, y el precio sigue siendo por kilo",
+    destino(platanos) === "0.99 kg → 1 ud",
+    destino(platanos),
+  );
+  const patatas = linea("Patata lavada", { ...pesa, productId: "Patatas" });
+  check(
+    "si se cuenta por kilos, o es nuevo, entra lo que dice el ticket",
+    destino(patatas) === "0.99 kg → null null" &&
+      destino(linea("Calabaza", pesa)) === "0.99 kg → null null",
+    [destino(patatas), destino(linea("Calabaza", pesa))],
+  );
+  check(
+    "lo elegido a mano gana en los dos sentidos",
+    destino({ ...platanos, stockUnitOverride: "kg" }) ===
+      "0.99 kg → null null" &&
+      destino({ ...patatas, stockUnitOverride: "ud" }) === "0.99 kg → 1 ud",
+  );
+}
+
+// ---------------------------------------------------------------------------
+seccion("Lo que ya entró al finalizar la compra no entra dos veces");
+// ---------------------------------------------------------------------------
+
+{
+  const context = casa(["Café", "Leche"], { alreadyStocked: new Set(["Café"]) });
+  const cafe = linea("Café molido", { productId: "Café" });
+  check("de ese solo se guarda el precio", toDecision(cafe, context).priceOnly);
+  check(
+    "de los demás, no",
+    !isPriceOnly(linea("Leche", { productId: "Leche" }), context) &&
+      !isPriceOnly(linea("Gambón salvaje"), context),
+  );
+  check(
+    "se recalcula al cambiar de producto",
+    !isPriceOnly({ ...cafe, productId: "Leche" }, context) &&
+      isPriceOnly({ ...linea("Leche"), productId: "Café" }, context),
+  );
+  check(
+    "y lo que se elija a mano gana",
+    !toDecision({ ...cafe, priceOnlyOverride: false }, context).priceOnly,
+  );
+}
+
+// ---------------------------------------------------------------------------
+seccion("Lo que se lee es lo que entra");
+// ---------------------------------------------------------------------------
+
+{
+  const context = casa(["Papel higiénico", "Plátanos", "Café"], {
+    unitByProduct: { Plátanos: "ud" },
+    packByProduct: { "Papel higiénico": 12, Café: 2 },
+    alreadyStocked: new Set(["Café"]),
+  });
+  const rotulo = (line: ReviewLine) => quantityLabel(line, context);
+  const papel = linea("Papel", { productId: "Papel higiénico" });
+  check(
+    "un pack dice cuántas unidades trae",
+    rotulo(papel) === "1 pack = 12 ud" &&
+      rotulo({ ...papel, quantity: "2" }) === "2 packs = 24 ud",
+    [rotulo(papel), rotulo({ ...papel, quantity: "2" })],
+  );
+  check(
+    "lo que va al peso, cómo se cuenta en casa",
+    rotulo(
+      linea("Plátano", { quantity: 0.99, unit: "kg", productId: "Plátanos" }),
+    ) === "0,99 kg = 1 ud",
+  );
+  check(
+    "si es lo mismo, no se dice dos veces",
+    rotulo(linea("Hummus", { quantity: 3 })) === "3 ud" &&
+      rotulo(linea("Gambón", { quantity: 0.52, unit: "kg" })) === "0,52 kg",
+  );
+  check(
+    "y si no entra nada, solo lo comprado",
+    rotulo(linea("Café", { productId: "Café" })) === "1 pack",
+    rotulo(linea("Café", { productId: "Café" })),
+  );
+}
+
+{
+  // La cuenta de `confirmReceiptAction`: lo que se le manda, por el pack si se
+  // cuenta en unidades. Se recorren todas las combinaciones contra el rótulo.
+  const unidades: UnitType[] = ["ud", "g", "kg", "ml", "l"];
+  const mal: unknown[] = [];
+  let vistas = 0;
+  for (const unit of unidades) {
+    for (const delProducto of unidades) {
+      for (const pack of [undefined, 1, 6]) {
+        for (const elegida of [null, unit, "ud"] as const) {
+          for (const quantity of ["1", "2", "0,72"]) {
+            const context = casa(["Uno"], {
+              unitByProduct: { Uno: delProducto },
+              packByProduct: pack ? { Uno: pack } : {},
+            });
+            const line = {
+              ...linea("Una", { unit, productId: "Uno" }),
+              quantity,
+              stockUnitOverride: elegida,
+            };
+            const d = toDecision(line, context);
+            const destino = d.stockUnit ?? d.unit;
+            const compra = d.stockQuantity ?? d.quantity;
+            const entra = destino === "ud" && pack ? compra * pack : compra;
+            const esperado = formatQuantity(roundQuantity(entra), destino);
+            const leido = quantityLabel(line, context).split(" = ").at(-1);
+            vistas += 1;
+            if (leido !== esperado) {
+              mal.push({ unit, delProducto, pack, elegida, leido, esperado });
+            }
+          }
+        }
+      }
+    }
+  }
+  check(
+    `el rótulo y lo que suma la acción coinciden en ${vistas} combinaciones`,
+    mal.length === 0,
+    mal.slice(0, 3),
+  );
+}
+
+// ---------------------------------------------------------------------------
+seccion("Un nombre viejo solo se olvida si sigue siendo el de esa línea");
+// ---------------------------------------------------------------------------
+
+{
+  const nombre = (id: string, productId: string, alias: string): AliasSighting => ({
+    id,
+    productId,
+    alias,
+    aliasNormalized: aliasKeyFor(alias),
+    storeChain: "mercadona",
+    lastSeenAt: null,
+  });
+  const context = casa(["Pan de molde", "Leche"], {
+    aliasSightings: [
+      nombre("viejo", "Pan de molde", "PAN MOLDE INTEGR"),
+      nombre("otro", "Leche", "PAN MOLDE INTEGRA"),
+    ],
+  });
+  const line = linea("Pan de molde", {
+    productId: "Pan de molde",
+    rawText: "PAN MOLDE INTEGRAL",
+  });
+  const manda = (patch: Partial<ReviewLine>, donde = context) => {
+    const { replaceAliasId, keepAliasId } = toDecision(
+      { ...line, ...patch },
+      donde,
+    );
+    return `${replaceAliasId} ${keepAliasId}`;
+  };
+  check(
+    "se pregunta por el del mismo producto en la misma tienda",
+    renameOf(line, context)?.id === "viejo",
+  );
+  check("sin contestar no se borra nada", manda({}) === "null null");
+  check(
+    "contestado, se manda lo elegido",
+    manda({ replaceAliasId: "viejo" }) === "viejo null" &&
+      manda({ keepAliasId: "viejo" }) === "null viejo",
+  );
+  check(
+    "si después se cambia de producto o de tienda, deja de valer",
+    manda({ replaceAliasId: "viejo", productId: "Leche" }) === "null null" &&
+      manda({ replaceAliasId: "viejo" }, { ...context, storeChain: "dia" }) ===
+        "null null" &&
+      manda({ replaceAliasId: "viejo", include: false }) === "null null",
+  );
+}
+
+console.log(
+  fallos === 0
+    ? "\nTicket: todo en orden."
+    : `\nTicket: ${fallos} comprobaciones fallidas.`,
+);
+process.exitCode = fallos === 0 ? 0 : 1;
