@@ -1,13 +1,15 @@
 /*
- * Nivel, la identidad nueva, a prueba. Se enciende en Ajustes y solo la ve quien la
- * enciende (`lib/look.ts`).
+ * Nivel, la identidad nueva. Se enciende en Ajustes y solo la ve quien la enciende
+ * (`lib/look.ts`).
  *
  * La casa es una jarra medidora: el contorno va en berenjena, lo que hay dentro en
  * amarillo, la altura dice cuánto queda y el líquido solo cambia de color si corre
  * prisa.
  *
- * Todo cuelga de la marca que pinta `LookProvider`. Sin ella este archivo no cambia
- * nada, así que si Nivel no se queda se borra entero, con su `@import`.
+ * Todo cuelga de la marca que pone `LookProvider` en `<html>`; sin ella este archivo no
+ * cambia nada. Tiene que ir ahí: estuvo dentro de la página, buscada con `html:has()`,
+ * y el navegador repasaba todos los estilos con cada nodo que entraba o salía. Marcar
+ * algo en la lista tardaba más del doble, también con Nivel apagado.
  *
  * Contraste WCAG 2.2 AA comprobado en los dos temas, como en `globals.css`: el texto
  * no baja de 4,6 sobre ninguna superficie.
@@ -32,7 +34,7 @@
   line-gap-override: 0%;
 }
 
-@custom-variant nivel (&:is(html:has([data-look="nivel"]) *));
+@custom-variant nivel (&:is(html[data-look="nivel"] *));
 
 @theme inline {
   --color-ink: var(--n-ink);
@@ -57,7 +59,7 @@
   border-radius: 8px 8px 28px 28px;
 }
 
-html:has([data-look="nivel"]) {
+html[data-look="nivel"] {
   --background: #f7f0fa;
   --foreground: #2b1236;
   --card: #ffffff;
@@ -123,7 +125,7 @@ html:has([data-look="nivel"]) {
 
 /* Fuera de la impresora, que siempre va en claro (ver el final de `globals.css`). */
 @media not print {
-  html.dark:has([data-look="nivel"]) {
+  html.dark[data-look="nivel"] {
     --background: #1a0b23;
     --foreground: #f8effc;
     --card: #2d173a;
@@ -171,7 +173,7 @@ html:has([data-look="nivel"]) {
 
   /* Va fuera de las capas de Tailwind a propósito: así una regla de aquí gana a la
      utilidad de la pieza sin tener que tocar la pieza. */
-  html:has([data-look="nivel"]) {
+  html[data-look="nivel"] {
     ::selection {
       background: var(--n-liquid);
       color: var(--n-on-liquid);
@@ -254,15 +256,17 @@ html:has([data-look="nivel"]) {
     }
     /* …salvo en el móvil, donde cuelga del borde de la pantalla: sale de los márgenes
        de la página y pasa por debajo de la barra de estado. Con un aviso o un repaso
-       encima vuelve a ser tarjeta, porque ya no está arriba del todo. */
+       encima vuelve a ser tarjeta, porque ya no está arriba del todo. El `:has()` va en
+       el bloque de los repasos y no en la página, por lo mismo que la marca. */
     @media (width < 48rem) {
-      #contenido:not(
-          :has(
-              > [data-slot="notice"],
-              > [data-slot="reviews"] > :not(template)
+      [data-slot="jar"]:not(
+          :is(
+              [data-slot="notice"],
+              [data-slot="reviews"]:has(> :not(template))
             )
-        )
-        [data-slot="jar"] {
+            ~ *
+            *
+        ) {
         --n-hang: 1rem;
         --n-notch: env(safe-area-inset-top);
         --n-round-jar: 0 0 40px 40px;
