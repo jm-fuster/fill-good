@@ -19,6 +19,34 @@ import { shadcn } from "@clerk/ui/themes";
  * Por eso el layout no puede LEER estos valores (en el servidor son una
  * referencia, no el objeto): solo pasarlos tal cual a `ClerkProvider`.
  */
-export const clerkLocalization = esES;
+export const clerkLocalization = {
+  ...esES,
+  /*
+   * Lo que se lee con el registro cerrado. La traducción de Clerk le decía «Te has
+   * unido a la lista de espera» a quien acababa de llegar, y llamaba «Contáctanos para
+   * más información» al enlace de iniciar sesión.
+   */
+  signUp: {
+    ...esES.signUp,
+    restrictedAccess: {
+      ...esES.signUp?.restrictedAccess,
+      title: "Registro cerrado",
+      subtitle: "Por ahora no se pueden crear cuentas nuevas.",
+      subtitleWaitlist:
+        "Por ahora no se pueden crear cuentas nuevas. Si quieres una, apúntate a la lista de espera.",
+      blockButton__joinWaitlist: "Ir a la lista de espera",
+      actionText: "¿Ya tienes cuenta?",
+      actionLink: "Iniciar sesión",
+    },
+  },
+  signIn: {
+    ...esES.signIn,
+    start: {
+      ...esES.signIn?.start,
+      actionText__join_waitlist: "¿No tienes cuenta?",
+      actionLink__join_waitlist: "Lista de espera",
+    },
+  },
+};
 
 export const clerkAppearance = { theme: shadcn };
