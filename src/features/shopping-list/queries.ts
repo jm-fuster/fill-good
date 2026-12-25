@@ -16,6 +16,7 @@ import type { ChainSavingsTip } from "@/features/prices/chain-savings";
 import { formatQuantity, type UnitContent } from "@/lib/units";
 import type { LocationType, UnitType } from "@/lib/supabase/types";
 import type { ItemUnitPrice } from "./line-cost";
+import { suggestedQuantityFor } from "./suggested-quantity";
 import { compareTripToReceipt } from "./trip-comparison";
 import { TRIP_MATCH_WINDOW_HOURS } from "./trips";
 
@@ -107,8 +108,9 @@ export type Suggestion = {
   /**
    * Cantidad sugerida a añadir a la lista (en unidades de lista). Para "low_stock"
    * cubre el déficit hasta el mínimo; para "restock" es una compra estándar.
+   * null = se apunta sin cantidad (ver `suggested-quantity.ts`).
    */
-  suggestedQuantity: number;
+  suggestedQuantity: number | null;
   /**
    * Unidades por compra (F4); null = sin pack. La cantidad sugerida ya viene
    * contada en packs, así que sin esto la fila dice "1 ud" de algo que repone 10.
@@ -535,31 +537,6 @@ function daysBetween(fromISO: string, toISO: string): number {
 }
 
 /**
- * Cantidad sugerida a añadir a la lista (M5). Para contables ("ud") devuelve
- * unidades de lista enteras: si hay pack, cuántos packs cubren el déficit hasta
- * el mínimo (en checkout cada pack aporta `pack_size` unidades); si no, el
- * déficit redondeado hacia arriba. Sin déficit conocido, una compra estándar (1).
- * Para no contables (kg/g/l/ml) devuelve el déficit (1 decimal) o 1 por defecto.
- */
-function suggestedQuantityFor(
-  unit: UnitType,
-  stock: number,
-  min: number | null,
-  packSize: number | null,
-): number {
-  const deficit = min !== null ? Math.max(0, min - stock) : 0;
-  if (unit === "ud") {
-    if (packSize && packSize > 1) {
-      return deficit > 0 ? Math.max(1, Math.ceil(deficit / packSize)) : 1;
-    }
-    return deficit > 0 ? Math.max(1, Math.ceil(deficit)) : 1;
-  }
-  // Un déficit a granel minúsculo (mín 1,04 kg, stock 1,0) redondeaba a 0 y la
-  // sugerencia se añadía «sin cantidad»: nunca menos de 0,1.
-  return deficit > 0 ? Math.max(0.1, Math.round(deficit * 10) / 10) : 1;
-}
-
-/**
  * Sugerencias de compra (M5), en una sola consulta agregada (sin N+1). Fuentes,
  * en orden de precedencia (la primera que casa gana; un producto sale una vez):
  *  · "low_stock" — mínimo definido y stock total por debajo. Va primero porque
@@ -814,7 +791,7 @@ export type RestockCandidate = {
   reason: "out_of_stock" | "low_stock";
   /** Existencias restantes; ver el campo homónimo de {@link Suggestion}. */
   stock: number;
-  suggestedQuantity: number;
+  suggestedQuantity: number | null;
   packSize: number | null;
 };
 

@@ -19,15 +19,22 @@
  * autocompletado, el modo compra y el paso de «¿lo apuntamos?» al cocinar, o sea
  * que la mentira saldría en cuatro sitios a la vez.
  *
+ * Prueba también cuánto se propone y cómo se dice (`suggested-quantity.ts`), que
+ * sale en los mismos sitios al lado del motivo.
+ *
  * Lo que NO se prueba: qué fuente reclama cada producto (eso vive en
  * `getSuggestions` / `getRestockCandidates`, que consultan la base) ni el pintado.
- * Aquí solo se fija la traducción de (motivo + existencias) a palabras.
  */
 import type { SuggestionReason } from "@/features/shopping-list/queries";
+import {
+  suggestedQuantityFor,
+  suggestedQuantityLabel,
+} from "@/features/shopping-list/suggested-quantity";
 import {
   suggestionReasonLabel,
   suggestionReasonShort,
 } from "@/features/shopping-list/suggestion-reason";
+import type { UnitType } from "@/lib/supabase/types";
 
 let fallos = 0;
 function check(nombre: string, condicion: boolean, extra?: unknown) {
@@ -113,6 +120,33 @@ for (const reason of [
   for (const stock of [0, 2]) {
     const real = suggestionReasonLabel(fuente(reason, stock));
     check(`${reason} con stock ${stock} dice algo`, real.trim().length > 0, {
+      real,
+    });
+  }
+}
+
+seccion("Cuánto se propone");
+{
+  const casos: [string, UnitType, number, number | null, number | null, string | null][] = [
+    ["sin mínimo, una compra normal", "ud", 0, null, null, "1 ud"],
+    ["con mínimo, lo que falta para llegar", "ud", 1, 4, null, "3 ud"],
+    ["en unidades no se compra medio", "ud", 0.5, 2, null, "2 ud"],
+    ["si viene en packs, los que hacen falta", "ud", 3, 20, 10, "2 packs = 20 ud"],
+    ["y uno si no hay mínimo", "ud", 0, null, 12, "1 pack = 12 ud"],
+    ["a granel, un kilo o un litro", "kg", 0, null, null, "1 kg"],
+    ["o lo que falte", "l", 0.5, 2, null, "1,5 l"],
+    ["por poco que sea, algo", "kg", 1, 1.04, null, "0,1 kg"],
+    // Salía «1 g» de jamón cocido y «1 ml» de nata.
+    ["en gramos no se inventa", "g", 0, null, null, null],
+    ["ni en mililitros", "ml", 300, null, null, null],
+    ["salvo que haya un mínimo", "g", 50, 200, null, "150 g"],
+    ["y con el mínimo cubierto, tampoco", "g", 250, 200, null, null],
+  ];
+  for (const [nombre, unit, stock, min, packSize, esperado] of casos) {
+    const suggestedQuantity = suggestedQuantityFor(unit, stock, min, packSize);
+    const real = suggestedQuantityLabel({ suggestedQuantity, unit, packSize });
+    check(`${nombre} → ${real ?? "sin cantidad"}`, real === esperado, {
+      esperado,
       real,
     });
   }

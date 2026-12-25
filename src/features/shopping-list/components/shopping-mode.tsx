@@ -49,7 +49,7 @@ import {
 } from "../aisle-view";
 import { vibrateTick } from "@/lib/haptics";
 import { formatEuro } from "@/lib/money";
-import { formatPurchaseQuantity, listTotalLabel } from "@/lib/units";
+import { listTotalLabel } from "@/lib/units";
 import type { ListStore } from "../list-store";
 import type { ListItemRealtimeRow } from "../list-sync";
 import { useSyncedList } from "../use-synced-list";
@@ -60,6 +60,7 @@ import { AddItemsPicker } from "./add-items-picker";
 import { addAllToList, addToList, removeFromList } from "./change-list";
 import { ListSyncNotice } from "./list-sync-notice";
 import { QuantityStepper } from "./quantity-stepper";
+import { suggestedQuantityLabel } from "../suggested-quantity";
 import { suggestionReasonLabel } from "../suggestion-reason";
 import { useCheckout } from "./use-checkout";
 import { CheckoutLabel } from "./checkout-label";
@@ -930,26 +931,14 @@ function RecommendedSection({
         <ul className="mt-1 flex flex-col gap-1 animate-in fade-in slide-in-from-top-1 duration-200">
           {suggestions.map((s) => {
             const reason = suggestionReasonLabel(s);
-            // La cantidad sugerida viene contada en packs: se nombra como tal y se
-            // dice a cuántas unidades equivale (ver `listTotalLabel`).
-            const qtyLabel = formatPurchaseQuantity(
-              s.suggestedQuantity,
-              s.unit,
-              s.packSize,
-            );
-            const total = listTotalLabel(
-              s.suggestedQuantity,
-              s.unit,
-              null,
-              s.packSize,
-            );
+            const quantity = suggestedQuantityLabel(s);
             return (
               <li key={s.productId}>
                 <button
                   type="button"
                   onClick={() => onAdd(s)}
                   className="flex min-h-12 w-full items-center gap-3 rounded-lg px-2 text-left transition-colors hover:bg-muted"
-                  aria-label={`Añadir ${qtyLabel} de ${s.name}${total ? ` ${total}` : ""}`}
+                  aria-label={`Añadir ${s.name}${quantity ? `, ${quantity}` : ""}`}
                 >
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
                     <Plus className="size-4" aria-hidden />
@@ -963,7 +952,7 @@ function RecommendedSection({
                   {/* En una línea (ver la sección gemela de `/lista`): apilado,
                       la fila con pack era más alta que sus vecinas. */}
                   <span className="shrink-0 whitespace-nowrap text-sm font-medium tabular-nums text-muted-foreground">
-                    {total ? `${qtyLabel} ${total}` : qtyLabel}
+                    {quantity}
                   </span>
                 </button>
               </li>

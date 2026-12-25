@@ -3,9 +3,9 @@
 import { Plus, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { formatPurchaseQuantity, listTotalLabel } from "@/lib/units";
 import type { Suggestion } from "../queries";
 import type { AddInput } from "../quick-add";
+import { suggestedQuantityLabel } from "../suggested-quantity";
 import { suggestionReasonLabel } from "../suggestion-reason";
 
 /**
@@ -22,14 +22,7 @@ export function SuggestionRow({
   onAdd: (input: AddInput) => void;
   onDismiss: (s: Suggestion) => void;
 }) {
-  // La cantidad sugerida ya viene contada en packs, así que se nombra como tal y
-  // se acompaña de a cuántas unidades equivale.
-  const qtyLabel = formatPurchaseQuantity(
-    s.suggestedQuantity,
-    s.unit,
-    s.packSize,
-  );
-  const total = listTotalLabel(s.suggestedQuantity, s.unit, null, s.packSize);
+  const quantity = suggestedQuantityLabel(s);
   return (
     <li className="flex items-center gap-1">
       <button
@@ -44,7 +37,7 @@ export function SuggestionRow({
           })
         }
         className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-lg px-1 text-left transition-colors hover:bg-muted"
-        aria-label={`Añadir ${qtyLabel} de ${s.name}${total ? ` ${total}` : ""}`}
+        aria-label={`Añadir ${s.name}${quantity ? `, ${quantity}` : ""}`}
       >
         <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
           <Plus className="size-4" aria-hidden />
@@ -59,7 +52,7 @@ export function SuggestionRow({
             pack y desalineaba la columna de números, así que la sugerencia que más
             destacaba era la que traía envase, no la más urgente. */}
         <span className="shrink-0 whitespace-nowrap text-sm tabular-nums text-muted-foreground">
-          {total ? `${qtyLabel} ${total}` : qtyLabel}
+          {quantity}
         </span>
       </button>
       <Button

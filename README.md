@@ -169,7 +169,7 @@ defiende una regla que ni el compilador ni el lint pueden ver:
 | `check:cocinado` | Cuánto se descuenta de la despensa al cocinar, y en qué unidad |
 | `check:cocina` | El modo cocinado: por dónde se retoma, qué ofrece al terminar y qué tiempos detecta |
 | `check:repaso` | Por qué productos pregunta el repaso semanal de despensa |
-| `check:motivos` | El texto que explica por qué se sugiere algo en la lista |
+| `check:motivos` | El texto que explica por qué se sugiere algo en la lista, y cuánto se propone apuntar |
 | `check:rotulos` | La clave con la que se reconocen los nombres de los tickets |
 | `check:receta-ia` | Que la IA complete cantidades sin renombrar los ingredientes |
 | `check:alexa` | El estado de la conversación con Alexa |

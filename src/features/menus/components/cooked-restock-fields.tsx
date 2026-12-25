@@ -2,9 +2,9 @@
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { formatPurchaseQuantity } from "@/lib/units";
 import type { AddListItemsInput } from "@/features/shopping-list/schemas";
 import type { RestockCandidate } from "@/features/shopping-list/queries";
+import { suggestedQuantityLabel } from "@/features/shopping-list/suggested-quantity";
 import { suggestionReasonLabel } from "@/features/shopping-list/suggestion-reason";
 
 /** Todo marcado al abrir: el sentido de esto es apuntarlo en un toque. */
@@ -95,8 +95,9 @@ export function CookedRestockFields({
             >
               <span className="text-sm font-medium break-words">{c.name}</span>
               <span className="text-xs text-muted-foreground">
-                {suggestionReasonLabel(c)} ·{" "}
-                {formatPurchaseQuantity(c.suggestedQuantity, c.unit, c.packSize)}
+                {[suggestionReasonLabel(c), suggestedQuantityLabel(c)]
+                  .filter(Boolean)
+                  .join(" · ")}
               </span>
             </Label>
           </li>
