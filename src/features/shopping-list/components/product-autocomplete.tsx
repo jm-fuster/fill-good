@@ -16,6 +16,36 @@ import {
 import type { CatalogProduct } from "../queries";
 
 const MAX_SUGGESTIONS = 6;
+/** Lo que mide el desplegable con todas: cada una es de 44 px, más el borde. */
+const FULL_HEIGHT = MAX_SUGGESTIONS * 44 + 10;
+/** Separación con el campo y con el borde de la pantalla. */
+const GAP = 4;
+
+/**
+ * Dónde cabe el desplegable: debajo del campo y, si ahí no entra, por el lado que
+ * tenga más sitio. Se mide contra lo que se VE: el teclado del móvil tapa media
+ * pantalla sin que la página se entere, y un campo a mitad de pantalla enseñaba
+ * las opciones debajo de las teclas.
+ *
+ * El lado no depende de cuántas opciones haya: con cada letra hay menos, y el
+ * desplegable iría saltando de un lado al otro.
+ */
+function placeList(field: DOMRect) {
+  const view = window.visualViewport;
+  const viewTop = view?.offsetTop ?? 0;
+  const viewBottom = viewTop + (view?.height ?? window.innerHeight);
+  const above = field.top - viewTop - 2 * GAP;
+  const below = viewBottom - field.bottom - 2 * GAP;
+  const up = below < FULL_HEIGHT && above > below;
+  return {
+    left: field.left,
+    width: field.width,
+    top: up ? field.top - GAP : field.bottom + GAP,
+    // Colgado de su borde de abajo, para que quede pegado al campo mida lo que mida.
+    transform: up ? "translateY(-100%)" : undefined,
+    maxHeight: up ? above : below,
+  };
+}
 
 /** Opción del combobox: un producto del catálogo. */
 type AutocompleteOption = { product: CatalogProduct };
@@ -75,11 +105,7 @@ export function ProductAutocomplete({
   const [active, setActive] = useState(-1);
   const blurTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const [rect, setRect] = useState<{
-    top: number;
-    left: number;
-    width: number;
-  } | null>(null);
+  const [place, setPlace] = useState<ReturnType<typeof placeList> | null>(null);
 
   const options = useMemo<AutocompleteOption[]>(() => {
     const q = normalizeName(filterValue ?? value);
@@ -103,18 +129,21 @@ export function ProductAutocomplete({
   // ancestro con overflow en vez de flotar libremente por encima.
   useEffect(() => {
     if (!showList) return;
-    function updateRect() {
+    function update() {
       const el = wrapperRef.current;
-      if (!el) return;
-      const r = el.getBoundingClientRect();
-      setRect({ top: r.bottom, left: r.left, width: r.width });
+      if (el) setPlace(placeList(el.getBoundingClientRect()));
     }
-    updateRect();
-    window.addEventListener("resize", updateRect);
-    window.addEventListener("scroll", updateRect, true);
+    update();
+    const view = window.visualViewport;
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    view?.addEventListener("resize", update);
+    view?.addEventListener("scroll", update);
     return () => {
-      window.removeEventListener("resize", updateRect);
-      window.removeEventListener("scroll", updateRect, true);
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+      view?.removeEventListener("resize", update);
+      view?.removeEventListener("scroll", update);
     };
   }, [showList]);
 
@@ -184,7 +213,7 @@ export function ProductAutocomplete({
         aria-autocomplete="list"
         aria-activedescendant={activeId}
       />
-      {showList && rect
+      {showList && place
         ? createPortal(
             // Patrón WAI-ARIA combobox: el foco vive en el <input role="combobox">
             // y las opciones se anuncian con aria-activedescendant; ul/li con
@@ -195,8 +224,8 @@ export function ProductAutocomplete({
               // eslint-disable-next-line jsx-a11y/no-noninteractive-element-to-interactive-role
               role="listbox"
               aria-label="Sugerencias de productos"
-              className="fixed z-[80] overflow-hidden rounded-lg border border-border bg-popover py-1 text-popover-foreground shadow-md"
-              style={{ top: rect.top + 4, left: rect.left, width: rect.width }}
+              className="fixed z-[80] overflow-y-auto rounded-lg border border-border bg-popover py-1 text-popover-foreground shadow-md"
+              style={place}
             >
               {options.map(({ product }, index) => {
                 const pack = effectivePackSize(
