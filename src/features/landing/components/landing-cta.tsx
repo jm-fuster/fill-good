@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { PageContainer } from "@/components/layout/page-container";
 import { StartListButton } from "@/features/local-list/components/start-list-button";
-import { isSignUpOpen } from "@/lib/sign-up";
+import { hasWaitlist, isSignUpOpen } from "@/lib/sign-up";
 import { Reveal } from "./reveal";
 
 /** `secondary` es la variante que contrasta sobre el primario en claro y oscuro. */
@@ -13,6 +13,12 @@ const CTA = {
   className: "w-full active:scale-[0.98] sm:w-auto",
 } as const;
 
+/** La acción de debajo, sobre el mismo color. */
+const SECOND = {
+  variant: "link",
+  className: "text-primary-foreground underline",
+} as const;
+
 /**
  * Cierre de la página: la única banda de color saturado (`bg-primary`). El CTA repite
  * el label exacto de la nav y el hero (una intención, un label), que es crear la
@@ -20,6 +26,7 @@ const CTA = {
  */
 export async function LandingCta() {
   const signUpOpen = await isSignUpOpen();
+  const waitlist = await hasWaitlist();
   return (
     <section className="w-full bg-primary py-16 text-primary-foreground md:py-24">
       <PageContainer className="px-4 sm:px-6">
@@ -38,11 +45,7 @@ export async function LandingCta() {
                 <Button asChild {...CTA}>
                   <Link href="/sign-up">Crear cuenta gratis</Link>
                 </Button>
-                <Button
-                  asChild
-                  variant="link"
-                  className="text-primary-foreground underline"
-                >
+                <Button asChild {...SECOND}>
                   <Link href="/lista-sin-cuenta">Empezar por la lista, sin cuenta</Link>
                 </Button>
               </>
@@ -53,6 +56,13 @@ export async function LandingCta() {
                   Para compartirla y usar el resto de la app hace falta una cuenta, y
                   por ahora no se pueden crear cuentas nuevas.
                 </p>
+                {waitlist ? (
+                  <Button asChild {...SECOND}>
+                    <Link href="/lista-de-espera">
+                      Avísame cuando se abra el registro
+                    </Link>
+                  </Button>
+                ) : null}
               </>
             )}
           </div>

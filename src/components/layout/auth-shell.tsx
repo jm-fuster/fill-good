@@ -5,8 +5,8 @@ import { ArrowLeft } from "lucide-react";
 import { BrandLockup } from "./brand-lockup";
 
 /**
- * Marco de las páginas de autenticación (`/sign-in`, `/sign-up`). Da presencia
- * de marca (logo + wordmark) sobre el widget de Clerk y un enlace "Volver" a la
+ * Marco de las páginas de Clerk (`/sign-in`, `/sign-up` y `/lista-de-espera`). Da
+ * presencia de marca (logo + wordmark) sobre su widget y un enlace "Volver" a la
  * landing pública. El widget en sí ya hereda el tema shadcn del ClerkProvider.
  */
 export function AuthShell({ children }: { children: ReactNode }) {

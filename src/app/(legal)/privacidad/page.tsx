@@ -51,6 +51,12 @@ export default function PrivacidadPage() {
           conectado.
         </p>
         <p>
+          <strong>Lista de espera.</strong> Con el registro cerrado puedes
+          dejarnos tu dirección de correo para que te avisemos cuando puedas crear
+          una cuenta. Guardamos esa dirección, cuándo la dejaste y si ya te hemos
+          avisado, y también lo gestiona Clerk.
+        </p>
+        <p>
           <strong>Contenido de tu hogar.</strong> Lo que tú y los miembros de
           tu hogar introducís al usar la app: inventario y ubicaciones, el día
           en que entra cada producto, fechas de caducidad, lista de la compra,
@@ -123,6 +129,12 @@ export default function PrivacidadPage() {
             de precios): ejecución del contrato — art. 6.1.b del RGPD.
           </li>
           <li>
+            <strong>Avisarte cuando puedas crear una cuenta</strong>, si te
+            apuntas a la lista de espera: tu consentimiento — art. 6.1.a del RGPD.
+            Puedes retirarlo cuando quieras escribiendo a <LegalEmail />, y te
+            borramos de la lista.
+          </li>
+          <li>
             <strong>Manejar la app por voz con Alexa</strong> (aplicar al
             inventario y a la lista del hogar vinculado lo que dictas al
             altavoz): ejecución del contrato — art. 6.1.b del RGPD. La
@@ -177,9 +189,9 @@ export default function PrivacidadPage() {
         </p>
         <ul>
           <li>
-            <strong>Clerk</strong> (Clerk Inc., EE. UU.): registro, inicio de
-            sesión y gestión de cuentas. Su código se carga en todas las páginas
-            de la web para saber si hay una sesión abierta.
+            <strong>Clerk</strong> (Clerk Inc., EE. UU.): registro, lista de
+            espera, inicio de sesión y gestión de cuentas. Su código se carga en
+            todas las páginas de la web para saber si hay una sesión abierta.
           </li>
           <li>
             <strong>Supabase</strong> (Supabase Inc., EE. UU.): base de datos
@@ -298,6 +310,10 @@ export default function PrivacidadPage() {
           (inventario, tickets, recetas…) pertenece al hogar y se conserva
           para el resto de miembros; desaparece definitivamente cuando el
           hogar se queda sin miembros.
+        </p>
+        <p>
+          El correo que dejas en la lista de espera se guarda mientras la lista
+          siga abierta o hasta que nos pidas borrarlo.
         </p>
         <p>
           Además, algunos datos se depuran solos antes incluso de que borres

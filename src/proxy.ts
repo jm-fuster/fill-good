@@ -8,6 +8,7 @@ const isPublicRoute = createRouteMatcher([
   "/",
   "/sign-in(.*)",
   "/sign-up(.*)",
+  "/lista-de-espera",
   "/offline",
   // La lista de la compra de quien no tiene cuenta: no lee nada de la base, la
   // guarda el navegador. También la baja el service worker al instalarse.

@@ -80,6 +80,7 @@ export default function RootLayout({
         <ClerkProvider
           localization={clerkLocalization}
           appearance={clerkAppearance}
+          waitlistUrl="/lista-de-espera"
         >
           {/*
             Los dos valores por defecto de Serwist, apagados a propósito:

@@ -47,6 +47,28 @@ export const clerkLocalization = {
       actionLink__join_waitlist: "Lista de espera",
     },
   },
+  /*
+   * Y la de `/lista-de-espera`, donde la traducción ponía «¡Únete a la lista de
+   * espera!» en el enlace de iniciar sesión.
+   */
+  waitlist: {
+    start: {
+      title: "Lista de espera",
+      subtitle:
+        "Por ahora no se pueden crear cuentas nuevas. Deja tu correo y te avisamos cuando puedas crear la tuya.",
+      formButton: "Avísame",
+      actionText: "¿Ya tienes cuenta?",
+      actionLink: "Iniciar sesión",
+    },
+    success: {
+      ...esES.waitlist?.success,
+      title: "Ya estás en la lista de espera",
+      subtitle: "Te escribiremos cuando puedas crear tu cuenta.",
+    },
+  },
+  formFieldInputPlaceholder__emailAddress: "Escribe tu correo",
+  // Sale en el aviso del navegador con un correo mal escrito, y Clerk no lo traduce.
+  formFieldInput__emailAddress_format: "Ejemplo: nombre@correo.com",
 };
 
 export const clerkAppearance = { theme: shadcn };

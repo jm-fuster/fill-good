@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { PageContainer } from "@/components/layout/page-container";
 import { StartListButton } from "@/features/local-list/components/start-list-button";
-import { isSignUpOpen } from "@/lib/sign-up";
+import { hasWaitlist, isSignUpOpen } from "@/lib/sign-up";
 import { cn } from "@/lib/utils";
 import { HeroPreview } from "./hero-preview";
 
@@ -17,6 +17,7 @@ const ENTER =
 
 export async function LandingHero() {
   const signUpOpen = await isSignUpOpen();
+  const waitlist = await hasWaitlist();
   return (
     <section className="w-full">
       <PageContainer className="px-4 pt-8 pb-16 sm:px-6 md:pt-16 md:pb-24 lg:pt-24">
@@ -48,14 +49,20 @@ export async function LandingHero() {
               )}
             >
               <StartListButton className="w-full active:scale-[0.98] sm:w-auto" />
-              {signUpOpen ? (
+              {signUpOpen || waitlist ? (
                 <Button
                   asChild
                   size="lg"
                   variant="outline"
                   className="w-full active:scale-[0.98] sm:w-auto"
                 >
-                  <Link href="/sign-up">Crear cuenta gratis</Link>
+                  {signUpOpen ? (
+                    <Link href="/sign-up">Crear cuenta gratis</Link>
+                  ) : (
+                    <Link href="/lista-de-espera">
+                      Avísame cuando se abra el registro
+                    </Link>
+                  )}
                 </Button>
               ) : null}
             </div>
@@ -66,9 +73,7 @@ export async function LandingHero() {
                 "mt-3 text-sm text-pretty text-muted-foreground",
               )}
             >
-              {signUpOpen
-                ? "Para la lista no hace falta cuenta: se guarda en este dispositivo."
-                : "No hace falta cuenta: se guarda en este dispositivo."}
+              Para la lista no hace falta cuenta: se guarda en este dispositivo.
             </p>
           </div>
 
