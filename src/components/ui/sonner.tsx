@@ -42,6 +42,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
       toastOptions={{
         classNames: {
           toast: "cn-toast",
+          // «Deshacer» mide 24 px y dura cinco segundos: se ve igual, pero
+          // responde en 44.
+          actionButton: "relative after:absolute after:-inset-2.5",
         },
       }}
       {...props}
