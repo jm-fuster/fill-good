@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { ShoppingCart } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/layout/empty-state";
 import { PageContainer } from "@/components/layout/page-container";
 import { PageHeader } from "@/components/layout/page-header";
+import { RetryButton } from "@/components/layout/retry-button";
 import {
   getChainAisleOrders,
   getStoreCategories,
@@ -66,11 +65,7 @@ export default async function ListaPage() {
           icon={ShoppingCart}
           title="No se pudo cargar la lista"
           description="Ha habido un problema al cargar tu lista de la compra. Vuelve a intentarlo."
-          action={
-            <Button asChild>
-              <Link href="/lista">Reintentar</Link>
-            </Button>
-          }
+          action={<RetryButton />}
         />
       </PageContainer>
     );
