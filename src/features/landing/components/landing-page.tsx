@@ -9,8 +9,9 @@ import { LandingFooter } from "./landing-footer";
 
 /**
  * Landing pública de Fill Good (`/` sin sesión). Composición de secciones; toda
- * presentación (Server Components), sin queries ni actions. De cliente solo son
- * `reveal.tsx` y el botón de la lista, que cambia de rótulo si ya hay una empezada.
+ * presentación (Server Components), sin queries ni actions: lo único que preguntan
+ * algunas es si se puede crear una cuenta (`isSignUpOpen`). De cliente solo son
+ * `reveal.tsx` y el rótulo del botón de la lista, que cambia si ya hay una empezada.
  * Landmarks: header (nav) + main + footer.
  */
 export function LandingPage() {

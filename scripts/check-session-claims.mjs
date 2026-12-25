@@ -1,6 +1,7 @@
 /**
  * Ejecuta las comprobaciones de los datos de usuario del token de sesión
- * (`scripts/session-claims.check.ts`).
+ * (`scripts/session-claims.check.ts`) y de si se ofrece crear una cuenta
+ * (`scripts/sign-up.check.ts`, que recorre también el código: de ahí la ruta del repo).
  *
  * Mismo envoltorio que `check-rotulos.mjs` (TypeScript con el alias `@/`,
  * empaquetado al vuelo con esbuild), con un cambio: `getSessionUserClaims` y
@@ -41,6 +42,7 @@ await build({
   format: "esm",
   target: "node20",
   alias: { "@": join(raiz, "src") },
+  define: { REPO_ROOT: JSON.stringify(raiz) },
   logLevel: "warning",
   plugins: [
     {

@@ -168,6 +168,7 @@ defiende una regla que ni el compilador ni el lint pueden ver:
 | `check:fechas` | El calendario español, ejecutado en tres zonas horarias |
 | `check:lista` | La lista compartida frente a respuestas tardías, cambios cruzados y cobertura que va y viene |
 | `check:sin-cuenta` | La lista de quien no tiene cuenta: que no se pierda nada al guardarla ni al pasarla a un hogar, y que se abra sin cobertura |
+| `check:sesion` | Lo que se le pregunta a Clerk: cuándo vale el dato que ya va en el token, y que solo se ofrezca crear una cuenta si se puede |
 | `check:guardas` | Server Actions reales: no pisan lo ya cocinado ni dan por hecha una escritura que no tocó nada; guardar dos veces lo mismo en la lista no lo duplica, lo comprado hoy no hereda la fecha de lo que se acabó y cada cosa vuelve a entrar donde se guarda |
 | `check:menu` | Lo que sabe la IA antes de planificar y las reglas que reescriben la semana |
 | `check:aguanta` | Cuánto se dice que aguanta lo fresco sin fecha, y que nunca se dé por caducado |

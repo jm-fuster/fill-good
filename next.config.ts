@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 
+import { clerkApiOrigin } from "./src/lib/clerk-api";
+
 // ── Cabeceras de seguridad (auditoría 2026-07) ──────────────────────────────
 // Origen de Supabase (REST https + Realtime wss) derivado del env para acotar
 // connect-src sin hardcodear el proyecto. Si falta el env, no se añade nada.
@@ -7,24 +9,7 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseOrigin = supabaseUrl ? new URL(supabaseUrl).origin : "";
 const supabaseWss = supabaseOrigin.replace(/^https:/, "wss:");
 
-// Origen del Frontend API de Clerk. Va DERIVADO de la publishable key (que lo
-// lleva codificado en base64: `pk_live_<base64("clerk.tudominio.com$")>`) y no
-// hardcodeado. Estaba puesto a mano y apuntaba al dominio de OTRO proyecto
-// (clerk.pickpal.…), de modo que el día que la CSP pasara a enforcing habría
-// bloqueado todas las llamadas a Clerk, incluido el cierre de sesión. Derivarlo
-// hace que test y producción salgan correctos sin tocar nada.
-const clerkFapiOrigin = (() => {
-  const pk = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
-  if (!pk) return "";
-  try {
-    const host = Buffer.from(pk.replace(/^pk_(test|live)_/, ""), "base64")
-      .toString("utf8")
-      .replace(/\$$/, "");
-    return /^[a-z0-9.-]+$/i.test(host) ? `https://${host}` : "";
-  } catch {
-    return "";
-  }
-})();
+const clerkFapiOrigin = clerkApiOrigin();
 
 // CSP en modo Report-Only a propósito: una CSP mal calibrada rompe el login de
 // Clerk o el Realtime de Supabase, y aquí no se puede verificar el flujo de auth.

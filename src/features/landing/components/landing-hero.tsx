@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { PageContainer } from "@/components/layout/page-container";
 import { StartListButton } from "@/features/local-list/components/start-list-button";
+import { isSignUpOpen } from "@/lib/sign-up";
 import { cn } from "@/lib/utils";
 import { HeroPreview } from "./hero-preview";
 
@@ -14,7 +15,8 @@ import { HeroPreview } from "./hero-preview";
 const ENTER =
   "motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-4 motion-safe:duration-700 motion-safe:fill-mode-both motion-safe:ease-out";
 
-export function LandingHero() {
+export async function LandingHero() {
+  const signUpOpen = await isSignUpOpen();
   return (
     <section className="w-full">
       <PageContainer className="px-4 pt-8 pb-16 sm:px-6 md:pt-16 md:pb-24 lg:pt-24">
@@ -46,14 +48,16 @@ export function LandingHero() {
               )}
             >
               <StartListButton className="w-full active:scale-[0.98] sm:w-auto" />
-              <Button
-                asChild
-                size="lg"
-                variant="outline"
-                className="w-full active:scale-[0.98] sm:w-auto"
-              >
-                <Link href="/sign-up">Crear cuenta gratis</Link>
-              </Button>
+              {signUpOpen ? (
+                <Button
+                  asChild
+                  size="lg"
+                  variant="outline"
+                  className="w-full active:scale-[0.98] sm:w-auto"
+                >
+                  <Link href="/sign-up">Crear cuenta gratis</Link>
+                </Button>
+              ) : null}
             </div>
             <p
               className={cn(
@@ -62,7 +66,9 @@ export function LandingHero() {
                 "mt-3 text-sm text-pretty text-muted-foreground",
               )}
             >
-              Para la lista no hace falta cuenta: se guarda en este dispositivo.
+              {signUpOpen
+                ? "Para la lista no hace falta cuenta: se guarda en este dispositivo."
+                : "No hace falta cuenta: se guarda en este dispositivo."}
             </p>
           </div>
 

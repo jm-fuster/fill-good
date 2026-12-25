@@ -17,10 +17,14 @@
  *
  * Lo que NO se prueba: que Clerk resuelva los shortcodes del panel (eso solo
  * se ve en un token real) ni las pantallas que usan esto.
+ *
+ * Lo otro que la app le pregunta a Clerk, si se puede crear una cuenta, está en
+ * `sign-up.check.ts`.
  */
 import { getSessionUserClaims } from "@/lib/current-user";
 import { getAiConsentHint } from "@/features/ai-consent/queries";
 import { AI_CONSENT_VERSION } from "@/features/ai-consent/version";
+import { checkSignUp } from "./sign-up.check";
 
 /** El Clerk falso que pone `check-session-claims.mjs`. */
 type FakeClerk = {
@@ -120,9 +124,11 @@ escenario({ sub: "user_x" }, conConsentimiento);
 check("token sin claims → pregunta a Clerk, como antes", (await getAiConsentHint()) === true &&
   clerk.currentUserCalls === 1, { llamadas: clerk.currentUserCalls });
 
+await checkSignUp(check);
+
 console.log(
   fallos === 0
-    ? "\nDatos de usuario del token de sesión: todo correcto.\n"
-    : `\nDatos de usuario del token de sesión: ${fallos} fallo(s).\n`,
+    ? "\nLo que la app le pregunta a Clerk: todo correcto.\n"
+    : `\nLo que la app le pregunta a Clerk: ${fallos} fallo(s).\n`,
 );
 process.exit(fallos === 0 ? 0 : 1);

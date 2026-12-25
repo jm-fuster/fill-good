@@ -25,6 +25,7 @@ import {
 } from "@/features/household/queries";
 import { accountUrl } from "@/lib/account-url";
 import { getSessionUserClaims } from "@/lib/current-user";
+import { isSignUpOpen } from "@/lib/sign-up";
 
 export const dynamic = "force-dynamic";
 
@@ -126,6 +127,21 @@ export default async function UnirsePage(props: Props) {
   }
 
   if (!userId) {
+    if (!(await isSignUpOpen())) {
+      return (
+        <InviteScreen
+          title={inviteTitle(invite)}
+          description={`${WHAT_YOU_SHARE} Para unirte hace falta una cuenta, y por ahora no se pueden crear cuentas nuevas.`}
+        >
+          <Button asChild size="lg">
+            <a href={accountUrl("/sign-in", back)}>Ya tengo cuenta</a>
+          </Button>
+          <Button asChild size="lg" variant="ghost">
+            <Link href="/">Conocer Fill Good</Link>
+          </Button>
+        </InviteScreen>
+      );
+    }
     return (
       <InviteScreen
         title={inviteTitle(invite)}

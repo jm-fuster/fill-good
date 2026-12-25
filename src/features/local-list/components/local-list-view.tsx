@@ -52,7 +52,7 @@ const toItem = (row: SyncedItem): ListItem =>
  * ticket, una despensa. La lista sirve a una persona sola, el primer día y sin haber
  * contado nada de su casa, así que es por donde se puede empezar.
  */
-export function LocalListView() {
+export function LocalListView({ signUpOpen }: { signUpOpen: boolean }) {
   const router = useRouter();
   const { isSignedIn } = useAuth();
   const rows = useLocalRows();
@@ -187,7 +187,7 @@ export function LocalListView() {
         ) : null}
 
         {items.length > 0 || finished ? (
-          <AccountOffer hasItems={items.length > 0} />
+          <AccountOffer signUpOpen={signUpOpen} hasItems={items.length > 0} />
         ) : null}
 
         {editItem ? (

@@ -1,16 +1,21 @@
 import { ChevronDown } from "lucide-react";
 
 import { PageContainer } from "@/components/layout/page-container";
+import { isSignUpOpen } from "@/lib/sign-up";
 import { Reveal } from "./reveal";
 
-const FAQS = [
+const faqs = (signUpOpen: boolean) => [
   {
     q: "¿Cuánto cuesta?",
     a: "Nada. Fill Good es gratis.",
   },
   {
     q: "¿Necesito una cuenta?",
-    a: "Para la lista de la compra, no: se guarda en tu dispositivo y puedes empezar ya. Para compartirla con tu casa, llevar el inventario, leer tickets o planificar menús, sí, y lo que tengas apuntado se pasa a tu hogar.",
+    a: `Para la lista de la compra, no: se guarda en tu dispositivo y puedes empezar ya. Para compartirla con tu casa, llevar el inventario, leer tickets o planificar menús, sí, y ${
+      signUpOpen
+        ? "lo que tengas apuntado se pasa a tu hogar"
+        : "por ahora no se pueden crear cuentas nuevas"
+    }.`,
   },
   {
     q: "¿Funciona con mi supermercado?",
@@ -30,7 +35,8 @@ const FAQS = [
   },
 ];
 
-export function LandingFaq() {
+export async function LandingFaq() {
+  const signUpOpen = await isSignUpOpen();
   return (
     <section className="w-full border-t border-border py-16 md:py-24">
       <PageContainer variant="narrow" className="px-4 sm:px-6">
@@ -42,7 +48,7 @@ export function LandingFaq() {
 
         <Reveal delayMs={80}>
           <div className="mt-8 space-y-3">
-            {FAQS.map((faq) => (
+            {faqs(signUpOpen).map((faq) => (
               <details
                 key={faq.q}
                 className="group rounded-lg border border-border bg-card"

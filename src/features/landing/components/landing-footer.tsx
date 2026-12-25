@@ -1,11 +1,13 @@
 import Link from "next/link";
 
 import { PageContainer } from "@/components/layout/page-container";
+import { isSignUpOpen } from "@/lib/sign-up";
 
 const FOOTER_LINK =
   "inline-flex min-h-11 items-center rounded-sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50";
 
-export function LandingFooter() {
+export async function LandingFooter() {
+  const signUpOpen = await isSignUpOpen();
   const year = new Date().getFullYear();
 
   return (
@@ -59,12 +61,14 @@ export function LandingFooter() {
             >
               Iniciar sesión
             </Link>
-            <Link
-              href="/sign-up"
-              className={FOOTER_LINK}
-            >
-              Crear cuenta gratis
-            </Link>
+            {signUpOpen ? (
+              <Link
+                href="/sign-up"
+                className={FOOTER_LINK}
+              >
+                Crear cuenta gratis
+              </Link>
+            ) : null}
           </nav>
         </div>
 

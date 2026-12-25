@@ -1,17 +1,18 @@
-"use client";
-
+import type { ComponentProps } from "react";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
-import { useLocalRows } from "../use-local-rows";
+import { StartListLabel } from "./start-list-label";
 
 /** A la lista sin cuenta desde la portada: a empezarla o a seguir con ella. */
-export function StartListButton({ className }: { className?: string }) {
-  const started = (useLocalRows()?.length ?? 0) > 0;
+export function StartListButton({
+  size = "lg",
+  ...props
+}: Pick<ComponentProps<typeof Button>, "size" | "variant" | "className">) {
   return (
-    <Button asChild size="lg" className={className}>
+    <Button asChild size={size} {...props}>
       <Link href="/lista-sin-cuenta">
-        {started ? "Seguir con mi lista" : "Empezar mi lista"}
+        <StartListLabel />
       </Link>
     </Button>
   );

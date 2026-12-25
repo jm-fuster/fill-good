@@ -21,9 +21,25 @@ const noChanges = () => () => {};
  * Qué da una cuenta a quien ya está usando la lista. Sale cuando hay algo apuntado y
  * al terminar una compra, nunca antes: a quien acaba de llegar se le ha dicho que no
  * hace falta.
+ *
+ * Con el registro cerrado no hay nada que ofrecer, y queda solo el aviso de Safari.
  */
-export function AccountOffer({ hasItems }: { hasItems: boolean }) {
+export function AccountOffer({
+  signUpOpen,
+  hasItems,
+}: {
+  signUpOpen: boolean;
+  hasItems: boolean;
+}) {
   const mayForget = useSyncExternalStore(noChanges, forgets, () => false);
+  if (!signUpOpen) {
+    return mayForget ? (
+      <p className="mt-4 rounded-xl border p-4 text-sm text-pretty text-muted-foreground print:hidden">
+        Abre la lista al menos una vez por semana: este navegador borra lo que
+        guardan las webs que no visitas.
+      </p>
+    ) : null;
+  }
   return (
     <section className="mt-4 flex flex-col gap-3 rounded-xl border p-4 print:hidden">
       <div className="flex flex-col gap-1">
