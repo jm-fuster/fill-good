@@ -34,6 +34,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",
           "--border-radius": "var(--radius)",
+          // Sonner trae puesta la letra del sistema en su contenedor, y los
+          // avisos salían con otra que el resto de la app.
+          fontFamily: "inherit",
         } as React.CSSProperties
       }
       toastOptions={{
