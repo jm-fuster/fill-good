@@ -108,7 +108,7 @@ export default async function PreciosPage({
                     packSize={r.packSize}
                   />
                 </div>
-                <div className="flex items-center gap-1 text-right">
+                <div className="flex shrink-0 items-center gap-1 text-right">
                   <div>
                     <p className="font-medium tabular-nums">
                       {formatEuro(r.totalSpent)}

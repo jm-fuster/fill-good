@@ -100,6 +100,7 @@ export function RecipesList({
         <ul className="flex flex-col gap-2 lg:grid lg:grid-cols-2 lg:gap-3 xl:grid-cols-3">
           {filtered.map((recipe) => {
             const seasonChoice = seasonsToChoice(recipe.seasons);
+            const SeasonIcon = SEASON_ICONS[seasonChoice];
             const sig = signals?.[recipe.id];
             const hasRating = Boolean(sig && sig.ratingCount > 0 && sig.avgRating != null);
             const hasCooked = Boolean(sig && sig.timesCooked > 0);
@@ -129,7 +130,7 @@ export function RecipesList({
                       </Badge>
                     ))}
                     <Badge variant="outline">
-                      <span aria-hidden>{SEASON_ICONS[seasonChoice]}</span>{" "}
+                      <SeasonIcon aria-hidden />
                       {SEASON_LABELS[seasonChoice]}
                     </Badge>
                     {costs?.[recipe.id] ? (

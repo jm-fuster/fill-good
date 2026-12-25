@@ -60,7 +60,20 @@ type RowContent = {
   destructive?: boolean;
 };
 
-function RowBody({ icon: Icon, label, hint, value, destructive }: RowContent) {
+function RowBody({
+  icon: Icon,
+  label,
+  hint,
+  value,
+  destructive,
+  beside = false,
+}: RowContent & {
+  /**
+   * Al lado va un botón. En el móvil no caben los dos junto al texto, que se quedaba en
+   * una columna de seis líneas: ahí el estado pasa a abrir la explicación.
+   */
+  beside?: boolean;
+}) {
   return (
     <>
       {Icon ? (
@@ -77,7 +90,7 @@ function RowBody({ icon: Icon, label, hint, value, destructive }: RowContent) {
           className={cn(
             // La letra de Nivel es más ancha: ahí el nombre pasa a otra línea antes
             // que cortarse.
-            "block truncate nivel:whitespace-normal",
+            "block truncate nivel:wrap-break-word nivel:whitespace-normal",
             destructive && "text-destructive",
           )}
         >
@@ -85,12 +98,22 @@ function RowBody({ icon: Icon, label, hint, value, destructive }: RowContent) {
         </span>
         {hint ? (
           <span className="block text-xs font-normal text-pretty text-muted-foreground">
+            {beside && value ? (
+              <span className="sm:hidden">{value} · </span>
+            ) : null}
             {hint}
           </span>
         ) : null}
       </span>
       {value ? (
-        <span className="shrink-0 text-sm font-normal text-muted-foreground">
+        <span
+          className={cn(
+            // En el móvil, un estado largo («Según tus tickets») se parte en dos
+            // antes que cortar el nombre de la fila.
+            "shrink-0 text-right text-sm font-normal text-balance text-muted-foreground max-sm:max-w-24",
+            beside && "max-sm:hidden",
+          )}
+        >
           {value}
         </span>
       ) : null}
@@ -136,7 +159,7 @@ export function SettingsControlRow({
 }: RowContent & { control: React.ReactNode }) {
   return (
     <div className={ROW_BASE}>
-      <RowBody {...content} />
+      <RowBody {...content} beside />
       <div className="shrink-0">{control}</div>
     </div>
   );

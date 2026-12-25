@@ -1,3 +1,5 @@
+import { CalendarDays, Snowflake, Sun, type LucideIcon } from "lucide-react";
+
 import type { MealTypeValue, SeasonValue } from "./queries";
 
 /** Etiquetas en español de los tipos de comida (breakfast existe en BD pero
@@ -20,10 +22,10 @@ export const SEASON_LABELS: Record<string, string> = {
   summer: "Verano",
 };
 
-export const SEASON_ICONS: Record<string, string> = {
-  all: "🗓️",
-  winter: "❄️",
-  summer: "☀️",
+export const SEASON_ICONS: Record<string, LucideIcon> = {
+  all: CalendarDays,
+  winter: Snowflake,
+  summer: Sun,
 };
 
 export const SEASON_OPTIONS: { value: SeasonValue; label: string }[] = [

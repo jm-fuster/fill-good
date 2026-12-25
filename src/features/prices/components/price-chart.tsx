@@ -94,11 +94,13 @@ export function PriceChart({
         {/* El eje NO arranca en 0 ("auto"): son céntimos de diferencia sobre un
             euro, y con el cero abajo las líneas salían planas justo en lo que la
             gráfica tiene que enseñar. Es una gráfica de líneas, no de barras: no
-            hay área que el corte del eje deforme. */}
+            hay área que el corte del eje deforme. De ancho, lo que ocupa
+            «100,00 €»: con menos, la cifra se parte en dos y la de arriba sale
+            cortada. */}
         <YAxis
           tickLine={false}
           axisLine={false}
-          width={48}
+          width={60}
           domain={["auto", "auto"]}
           tickFormatter={(v: number) => formatEuro(v)}
         />
