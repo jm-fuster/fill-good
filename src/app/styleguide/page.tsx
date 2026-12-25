@@ -25,6 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { ProductIcon } from "@/components/product-icon";
 
 export const metadata: Metadata = { title: "Guía de estilo" };
@@ -220,7 +221,7 @@ export default function StyleguidePage() {
 
       <Section
         title="Formularios"
-        description="Labels siempre visibles (nunca placeholder como única etiqueta). Inputs de 44px."
+        description="Labels siempre visibles (nunca placeholder como única etiqueta). Inputs de 44px. Una casilla, un campo o un interruptor vacíos solo se reconocen por su borde, así que va a 3:1 (border-input); el de botones y tarjetas es más suave (border-border), porque ahí manda el texto."
       >
         <div className="flex flex-col gap-4 rounded-xl border p-4">
           <div className="flex flex-col gap-2">
@@ -242,6 +243,14 @@ export default function StyleguidePage() {
           <div className="flex items-center gap-3">
             <Checkbox id="sg-check" defaultChecked />
             <Label htmlFor="sg-check">Comprado</Label>
+          </div>
+          <div className="flex items-center gap-3">
+            <Checkbox id="sg-check-empty" />
+            <Label htmlFor="sg-check-empty">Por comprar</Label>
+          </div>
+          <div className="flex items-center gap-3">
+            <Switch id="sg-switch" />
+            <Label htmlFor="sg-switch">Consumir pronto</Label>
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="sg-select">Ubicación</Label>

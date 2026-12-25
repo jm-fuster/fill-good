@@ -71,4 +71,17 @@ export const clerkLocalization = {
   formFieldInput__emailAddress_format: "Ejemplo: nombre@correo.com",
 };
 
-export const clerkAppearance = { theme: shadcn };
+export const clerkAppearance = {
+  theme: shadcn,
+  elements: {
+    // El borde de los campos de la app, que el de Clerk no llega a 3:1. Con el
+    // selector de Clerk: sin él, gana el suyo.
+    input: {
+      '&[data-variant="default"]': {
+        borderWidth: "1px",
+        borderColor: "var(--input-border)",
+        '&[aria-invalid="true"]': { borderColor: "var(--destructive)" },
+      },
+    },
+  },
+};

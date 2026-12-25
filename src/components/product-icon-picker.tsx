@@ -132,7 +132,7 @@ export function ProductIconPickerView({
         className={cn(
           "flex items-center gap-3 rounded-lg border p-3 text-left transition-colors",
           "hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-          value === null ? "border-primary bg-primary/10" : "border-input",
+          value === null && "border-primary bg-primary/10",
         )}
       >
         <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">

@@ -84,6 +84,7 @@ html[data-look="nivel"] {
   --warning-foreground: #ffffff;
   --border: #e0d0ea;
   --input: #967aa6;
+  --input-border: var(--input);
   --ring: #4a1d63;
   --price: #8a5200;
   --chart-1: #4a1d63;

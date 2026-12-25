@@ -35,6 +35,7 @@
   --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
   --color-input: var(--input);
+  --border-color-input: var(--input-border);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
@@ -193,6 +194,14 @@
   --warning-foreground: oklch(0.985 0.005 150);
   --border: oklch(0.92 0.01 150);
   --input: oklch(0.9 0.012 150);
+  /*
+    El borde de una casilla, un campo o un interruptor apagado es lo único que dice
+    dónde están, así que llega a 3:1 (WCAG 1.4.11): 3,6 sobre card y 3,1 sobre
+    accent, la más oscura en la que pueden caer. Es lo que pone `border-input`.
+    El relleno (`bg-input/30`) sigue saliendo de `--input`, y también el fondo de los
+    campos de Clerk, que con este tono saldrían oscuros.
+  */
+  --input-border: oklch(0.62 0.012 150);
   --ring: oklch(0.5 0.13 155);
   /* Charts: series distinguibles (cadenas de supermercado, categorías). chart-3 = acento cálido para precios */
   --chart-1: oklch(0.52 0.13 155);
@@ -265,6 +274,7 @@
   --warning-foreground: oklch(0.18 0.03 70);
   --border: oklch(1 0 0 / 12%);
   --input: oklch(1 0 0 / 16%);
+  --input-border: oklch(1 0 0 / 38%);
   --ring: oklch(0.72 0.14 155);
   --chart-1: oklch(0.7 0.13 155);
   --chart-2: oklch(0.68 0.13 255);
