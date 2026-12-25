@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default function TerminosPage() {
   return (
-    <LegalPage title="Términos de uso" updated="24 de diciembre de 2026">
+    <LegalPage title="Términos de uso" updated="25 de diciembre de 2026">
       <p>
         Estos términos regulan el uso de <strong>Fill Good</strong>, la
         aplicación para gestionar la despensa del hogar, la lista de la
@@ -56,11 +56,16 @@ export default function TerminosPage() {
 
       <LegalSection title="3. Tu cuenta">
         <p>
-          Para usar la app necesitas una cuenta. Debes tener al menos 18
-          años, facilitar información veraz y custodiar tus credenciales: lo
+          Para usar la app necesitas una cuenta, salvo para llevar una lista de
+          la compra en tu propio dispositivo. Para crearla debes tener al menos
+          18 años, facilitar información veraz y custodiar tus credenciales: lo
           que ocurra desde tu sesión se entiende hecho por ti. Si sospechas
           que alguien ha accedido a tu cuenta, cambia la contraseña y
           avísanos.
+        </p>
+        <p>
+          La lista que haces sin cuenta solo está en tu dispositivo: si la borras
+          o lo pierdes, no podemos recuperarla.
         </p>
       </LegalSection>
 

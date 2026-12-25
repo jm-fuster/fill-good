@@ -41,7 +41,7 @@ export function serializeCopy(items: SyncedItem[], at: number): string {
 const isNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
-function isRow(raw: unknown): raw is SyncedItem {
+export function isRow(raw: unknown): raw is SyncedItem {
   if (typeof raw !== "object" || raw === null) return false;
   const r = raw as Record<keyof SyncedItem, unknown>;
   return (

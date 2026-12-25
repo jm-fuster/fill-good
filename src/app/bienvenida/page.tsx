@@ -3,7 +3,12 @@ import { redirect } from "next/navigation";
 
 import { WelcomeShare } from "@/features/household/components/welcome-share";
 import { getMyInvitePath } from "@/features/household/invite-preview";
-import { getCurrentHousehold } from "@/features/household/queries";
+import {
+  getCurrentHousehold,
+  getUserHouseholds,
+} from "@/features/household/queries";
+import { MoveLocalList } from "@/features/local-list/components/move-local-list";
+import { getActiveList } from "@/features/shopping-list/queries";
 
 export const metadata: Metadata = { title: "Tu hogar está listo" };
 export const dynamic = "force-dynamic";
@@ -23,6 +28,11 @@ export const dynamic = "force-dynamic";
 export default async function BienvenidaPage() {
   const household = await getCurrentHousehold();
   if (!household) redirect("/onboarding");
+  const [invitePath, households, list] = await Promise.all([
+    getMyInvitePath(household.inviteCode),
+    getUserHouseholds(),
+    getActiveList(),
+  ]);
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-6 py-10 break-words">
@@ -35,10 +45,12 @@ export default async function BienvenidaPage() {
           la lista se ve y se actualiza en el móvil de cada uno.
         </p>
       </div>
-      <WelcomeShare
-        householdName={household.name}
-        invitePath={await getMyInvitePath(household.inviteCode)}
-      />
+      {/* Lo apuntado antes de tener cuenta. Con otro hogar de antes ya no está
+          claro de cuál es: ahí lo ofrece la lista (`LocalListOffer`). */}
+      {list && households.length === 1 ? (
+        <MoveLocalList listId={list.id} />
+      ) : null}
+      <WelcomeShare householdName={household.name} invitePath={invitePath} />
     </main>
   );
 }

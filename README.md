@@ -44,6 +44,8 @@ lateral y las hojas que suben desde abajo, diálogos centrados.
 - La lista de la compra se comparte con toda la casa y los cambios llegan al
   momento a todos los móviles. Tiene modo compra y sugiere lo que se está
   acabando.
+- Para la lista no hace falta cuenta. Se guarda en el navegador, se ordena por
+  pasillos, se abre sin cobertura y, al crear el hogar, pasa a la suya.
 - Cada compra queda en el historial del producto, súper a súper, y la app señala
   dónde sale más barato. El perfil enseña el gasto del mes frente al presupuesto
   del hogar, y el día 1 un aviso lleva al resumen del mes que acaba de cerrarse.
@@ -68,7 +70,7 @@ lateral y las hojas que suben desde abajo, diálogos centrados.
   <img src="docs/capturas/movil-claro.png" alt="Tres pantallas de la portada en el móvil: el titular con una despensa de ejemplo, las caducidades y los precios por súper, y el historial de precios del aceite de oliva">
 </picture>
 
-<sub>Capturas de la portada pública, con datos de ejemplo. El resto de la app necesita cuenta.</sub>
+<sub>Capturas de la portada pública, con datos de ejemplo. Menos la lista de la compra, el resto de la app necesita cuenta.</sub>
 
 ## Stack
 
@@ -165,6 +167,7 @@ defiende una regla que ni el compilador ni el lint pueden ver:
 | --- | --- |
 | `check:fechas` | El calendario español, ejecutado en tres zonas horarias |
 | `check:lista` | La lista compartida frente a respuestas tardías, cambios cruzados y cobertura que va y viene |
+| `check:sin-cuenta` | La lista de quien no tiene cuenta: que no se pierda nada al guardarla ni al pasarla a un hogar, y que se abra sin cobertura |
 | `check:guardas` | Server Actions reales: no pisan lo ya cocinado ni dan por hecha una escritura que no tocó nada; guardar dos veces lo mismo en la lista no lo duplica, lo comprado hoy no hereda la fecha de lo que se acabó y cada cosa vuelve a entrar donde se guarda |
 | `check:menu` | Lo que sabe la IA antes de planificar y las reglas que reescriben la semana |
 | `check:aguanta` | Cuánto se dice que aguanta lo fresco sin fecha, y que nunca se dé por caducado |

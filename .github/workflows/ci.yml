@@ -80,6 +80,8 @@ jobs:
       - if: ${{ !cancelled() }}
         run: npm run check:lista
       - if: ${{ !cancelled() }}
+        run: npm run check:sin-cuenta
+      - if: ${{ !cancelled() }}
         run: npm run check:cocinado
       - if: ${{ !cancelled() }}
         run: npm run check:cocina

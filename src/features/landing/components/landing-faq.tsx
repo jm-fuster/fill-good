@@ -9,6 +9,10 @@ const FAQS = [
     a: "Nada. Fill Good es gratis.",
   },
   {
+    q: "¿Necesito una cuenta?",
+    a: "Para la lista de la compra, no: se guarda en tu dispositivo y puedes empezar ya. Para compartirla con tu casa, llevar el inventario, leer tickets o planificar menús, sí, y lo que tengas apuntado se pasa a tu hogar.",
+  },
+  {
     q: "¿Funciona con mi supermercado?",
     a: "Sí. La IA lee el ticket (foto o PDF) de cualquier súper; no depende de integraciones.",
   },

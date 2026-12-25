@@ -24,12 +24,12 @@ export default serwist({
   // instalación no hay SW que controle la página: se queda mandando el
   // anterior, o ninguno.
   precachePrerendered: false,
-  additionalPrecacheEntries: [
-    {
-      url: "/offline",
-      // El HTML nombra el js y el css de su compilación, y al actualizar se van
-      // los de la anterior: con cada compilación hay que bajarlo otra vez.
-      revision: readFileSync(".next/BUILD_ID", "utf8").trim(),
-    },
-  ],
+  // La lista sin cuenta está aquí porque en el súper se abre sin cobertura, y no hay
+  // sesión que avise de cuándo guardarla, como la de un hogar (`saved-pages.ts`).
+  additionalPrecacheEntries: ["/offline", "/lista-sin-cuenta"].map((url) => ({
+    url,
+    // El HTML nombra el js y el css de su compilación, y al actualizar se van los
+    // de la anterior: con cada compilación hay que bajarlo otra vez.
+    revision: readFileSync(".next/BUILD_ID", "utf8").trim(),
+  })),
 });

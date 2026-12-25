@@ -9,6 +9,9 @@ const isPublicRoute = createRouteMatcher([
   "/sign-in(.*)",
   "/sign-up(.*)",
   "/offline",
+  // La lista de la compra de quien no tiene cuenta: no lee nada de la base, la
+  // guarda el navegador. También la baja el service worker al instalarse.
+  "/lista-sin-cuenta",
   // Textos legales: públicos por definición (enlazados desde la landing).
   "/privacidad",
   "/terminos",

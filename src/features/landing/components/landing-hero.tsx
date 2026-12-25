@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import { PageContainer } from "@/components/layout/page-container";
+import { StartListButton } from "@/features/local-list/components/start-list-button";
 import { cn } from "@/lib/utils";
 import { HeroPreview } from "./hero-preview";
 
@@ -44,22 +45,25 @@ export function LandingHero() {
                 "mt-8 flex flex-col gap-3 sm:flex-row",
               )}
             >
-              <Button
-                asChild
-                size="lg"
-                className="w-full active:scale-[0.98] sm:w-auto"
-              >
-                <Link href="/sign-up">Crear cuenta gratis</Link>
-              </Button>
+              <StartListButton className="w-full active:scale-[0.98] sm:w-auto" />
               <Button
                 asChild
                 size="lg"
                 variant="outline"
                 className="w-full active:scale-[0.98] sm:w-auto"
               >
-                <Link href="/sign-in">Iniciar sesión</Link>
+                <Link href="/sign-up">Crear cuenta gratis</Link>
               </Button>
             </div>
+            <p
+              className={cn(
+                ENTER,
+                "motion-safe:delay-150",
+                "mt-3 text-sm text-pretty text-muted-foreground",
+              )}
+            >
+              Para la lista no hace falta cuenta: se guarda en este dispositivo.
+            </p>
           </div>
 
           <div className={cn(ENTER, "motion-safe:delay-300", "lg:col-span-5")}>

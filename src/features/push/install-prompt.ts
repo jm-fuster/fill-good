@@ -29,7 +29,7 @@ function isSnoozed(): boolean {
 }
 
 /** Ya se está usando instalada, sin la barra del navegador. */
-function isStandalone(): boolean {
+export function isStandalone(): boolean {
   return (
     window.matchMedia("(display-mode: standalone)").matches ||
     (navigator as { standalone?: boolean }).standalone === true

@@ -25,6 +25,34 @@ function subscribe(callback: () => void) {
   };
 }
 
+/**
+ * Lo que el navegador no ha dejado guardar, que vale mientras la página siga abierta.
+ * Con las cookies bloqueadas falla hasta nombrar `localStorage`, y una preferencia
+ * no puede tirar la pantalla que la lee.
+ */
+const unsaved = new Map<string, string | null>();
+
+function read(key: string): string | null {
+  const value = unsaved.get(key);
+  if (value !== undefined) return value;
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function write(key: string, value: string | null) {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+    unsaved.delete(key);
+  } catch {
+    unsaved.set(key, value);
+  }
+  notify();
+}
+
 export function usePersistedFlag(
   key: string,
   defaultValue = false,
@@ -32,17 +60,14 @@ export function usePersistedFlag(
   const value = React.useSyncExternalStore(
     subscribe,
     () => {
-      const raw = localStorage.getItem(key);
+      const raw = read(key);
       return raw === null ? defaultValue : raw === "1";
     },
     () => defaultValue,
   );
 
   const setValue = React.useCallback(
-    (next: boolean) => {
-      localStorage.setItem(key, next ? "1" : "0");
-      notify();
-    },
+    (next: boolean) => write(key, next ? "1" : "0"),
     [key],
   );
 
@@ -60,18 +85,14 @@ export function usePersistedChoice(
 ): [string | null, (next: string | null) => void] {
   const value = React.useSyncExternalStore(
     subscribe,
-    () => localStorage.getItem(key),
+    () => read(key),
     () => null,
   );
 
   const setValue = React.useCallback(
-    (next: string | null) => {
-      // Se BORRA la clave en vez de guardar "null": así «sin elegir» es un solo
-      // estado (ausencia) y no dos que haya que tratar igual en cada lectura.
-      if (next === null) localStorage.removeItem(key);
-      else localStorage.setItem(key, next);
-      notify();
-    },
+    // Se BORRA la clave en vez de guardar "null": así «sin elegir» es un solo
+    // estado (ausencia) y no dos que haya que tratar igual en cada lectura.
+    (next: string | null) => write(key, next),
     [key],
   );
 

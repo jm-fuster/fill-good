@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default function PrivacidadPage() {
   return (
-    <LegalPage title="Política de privacidad" updated="24 de diciembre de 2026">
+    <LegalPage title="Política de privacidad" updated="25 de diciembre de 2026">
       <p>
         Esta política explica qué datos personales tratamos cuando usas{" "}
         <strong>Fill Good</strong>, con qué finalidad, con qué base legal y qué
@@ -56,6 +56,11 @@ export default function PrivacidadPage() {
           en que entra cada producto, fechas de caducidad, lista de la compra,
           recetas, menús semanales, presupuesto mensual y orden de pasillos de
           tu tienda.
+        </p>
+        <p>
+          <strong>Lista de la compra sin cuenta.</strong> Si la usas sin
+          registrarte, lo que apuntas se queda en tu dispositivo y no nos llega
+          (ver la sección 10).
         </p>
         <p>
           <strong>Tickets de compra.</strong> Cuando escaneas un ticket, el
@@ -397,12 +402,19 @@ export default function PrivacidadPage() {
           usaste la app, y lo que marques o apuntes así, hasta que nos llega.
         </p>
         <p>
+          La lista de la compra que haces sin cuenta se guarda solo en ese
+          almacenamiento. Desaparece cuando quitas los productos, cuando los
+          pasas a tu hogar o cuando borras los datos del navegador. Algunos
+          navegadores, como Safari, la borran también si pasas una semana sin
+          abrirla.
+        </p>
+        <p>
           Al cerrar sesión desde la app borramos esa caché y lo que guardaba de
           tu hogar; se quedan algunas preferencias del dispositivo, como el
-          tema, y el registro técnico de la caché (qué direcciones se guardaron,
-          sin su contenido). Si la sesión caduca sola, lo que hiciste en la lista
-          y no nos había llegado se queda en el dispositivo y se envía cuando
-          vuelves a entrar.
+          tema, la lista que hubieras hecho sin cuenta y el registro técnico de la
+          caché (qué direcciones se guardaron, sin su contenido). Si la sesión
+          caduca sola, lo que hiciste en la lista y no nos había llegado se queda en
+          el dispositivo y se envía cuando vuelves a entrar.
         </p>
         <p>
           No hay cookies de publicidad, de analítica ni de seguimiento: la

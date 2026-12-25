@@ -20,7 +20,7 @@ export function LandingCta() {
           <p className="mt-4 text-lg text-pretty text-primary-foreground/90">
             Crea tu hogar, invita a los tuyos y comprad con cabeza.
           </p>
-          <div className="mt-8 flex justify-center">
+          <div className="mt-8 flex flex-col items-center gap-2">
             <Button
               asChild
               size="lg"
@@ -28,6 +28,13 @@ export function LandingCta() {
               className="w-full active:scale-[0.98] sm:w-auto"
             >
               <Link href="/sign-up">Crear cuenta gratis</Link>
+            </Button>
+            <Button
+              asChild
+              variant="link"
+              className="text-primary-foreground underline"
+            >
+              <Link href="/lista-sin-cuenta">Empezar por la lista, sin cuenta</Link>
             </Button>
           </div>
         </Reveal>

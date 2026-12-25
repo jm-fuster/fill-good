@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { RefreshCw, ShoppingCart } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { useLocalRows } from "@/features/local-list/use-local-rows";
 import { savedListPage } from "@/features/shopping-list/saved-pages";
 
 /**
@@ -12,6 +13,12 @@ import { savedListPage } from "@/features/shopping-list/saved-pages";
  */
 export function OfflineActions() {
   const [hasList, setHasList] = useState(false);
+  const hasLocalList = (useLocalRows()?.length ?? 0) > 0;
+  const listHref = hasList
+    ? "/lista"
+    : hasLocalList
+      ? "/lista-sin-cuenta"
+      : null;
 
   useEffect(() => {
     // Sin acceso a lo guardado (modo privado, sin https) se queda «Reintentar».
@@ -31,16 +38,16 @@ export function OfflineActions() {
 
   return (
     <div className="flex flex-wrap justify-center gap-2">
-      {hasList ? (
+      {listHref ? (
         <Button asChild>
-          <a href="/lista">
+          <a href={listHref}>
             <ShoppingCart aria-hidden />
             Abrir la lista
           </a>
         </Button>
       ) : null}
       <Button
-        variant={hasList ? "outline" : "default"}
+        variant={listHref ? "outline" : "default"}
         onClick={() => window.location.reload()}
       >
         <RefreshCw aria-hidden />

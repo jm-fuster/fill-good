@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowUpDown,
@@ -32,6 +32,7 @@ import { vibrateTick } from "@/lib/haptics";
 import { AisleOrderPanel } from "@/features/categories/components/aisle-order-panel";
 import type { ChainAisleOrders } from "@/features/categories/aisle-order";
 import type { StoreCategory } from "@/features/categories/queries";
+import { LocalListOffer } from "@/features/local-list/components/local-list-offer";
 import { chainLabel } from "@/features/prices/chains";
 import { ScanTicketNudge } from "@/features/receipts/components/scan-ticket-nudge";
 import {
@@ -131,6 +132,7 @@ export function ShoppingListView({
   // Tienda elegida, compartida con el modo compra (`ACTIVE_CHAIN_KEY`).
   const [storedChain, setStoredChain] = usePersistedChoice(ACTIVE_CHAIN_KEY);
   const storeLabelId = useId();
+  const listRef = useRef<HTMLDivElement>(null);
 
   function toggle(id: string, checked: boolean) {
     if (checked) vibrateTick();
@@ -296,107 +298,119 @@ export function ShoppingListView({
 
       {pendingTicket ? <ScanTicketNudge trip={pendingTicket} /> : null}
 
-      {allItems.length === 0 ? (
-        <EmptyState
-          icon={ShoppingCart}
-          title="La lista está vacía"
-          description="Escribe arriba lo que necesites o elige varios productos de una vez. Al terminar la compra, lo que marques pasará a tu inventario."
-          action={
-            <Button
-              size="lg"
-              variant="outline"
-              onClick={() => setAdding(true)}
-            >
-              <Plus aria-hidden />
-              Añadir varios
-            </Button>
-          }
-        />
-      ) : (
-        <>
-          {/* Reordenar y Agrupar a 44 px: esta barra se toca con el pulgar
-              (h-9 / `sm` es solo para contextos densos no táctiles). */}
-          <div className="flex items-center justify-between gap-1">
-            <p className="text-xs font-medium text-muted-foreground">
-              {allItems.length} producto{allItems.length === 1 ? "" : "s"}
-            </p>
-            <div className="flex items-center gap-1">
-              {pending.length >= 2 ? (
-                <Button variant="ghost" onClick={() => setReordering(true)}>
-                  <ArrowUpDown aria-hidden />
-                  Reordenar
-                </Button>
-              ) : null}
-              <Button
-                variant="ghost"
-                onClick={() => setGrouped(!grouped)}
-                aria-pressed={grouped}
-              >
-                {grouped ? <List aria-hidden /> : <Layers aria-hidden />}
-                {grouped ? "Sin agrupar" : "Agrupar"}
-              </Button>
-            </div>
-          </div>
+      <LocalListOffer
+        catalog={catalog}
+        onAdd={(inputs) => addAllToList(list, catalog, inputs)}
+        onAnswered={() => listRef.current?.focus({ preventScroll: true })}
+      />
 
-          {/* Mismo patrón que el panel de Ajustes (rótulo + chips): lo que se
-              elige aquí es con qué tienda se miran los pasillos, y viaja al modo
-              compra. "General" = el orden del hogar, sin tienda concreta. */}
-          {showStorePicker ? (
-            <div className="flex flex-col gap-2">
-              <p
-                id={storeLabelId}
-                className="text-xs font-medium text-muted-foreground"
+      <div
+        ref={listRef}
+        tabIndex={-1}
+        className="flex flex-col gap-4 outline-none"
+      >
+        {allItems.length === 0 ? (
+          <EmptyState
+            icon={ShoppingCart}
+            title="La lista está vacía"
+            description="Escribe arriba lo que necesites o elige varios productos de una vez. Al terminar la compra, lo que marques pasará a tu inventario."
+            action={
+              <Button
+                size="lg"
+                variant="outline"
+                onClick={() => setAdding(true)}
               >
-                Orden de los pasillos
+                <Plus aria-hidden />
+                Añadir varios
+              </Button>
+            }
+          />
+        ) : (
+          <>
+            {/* Reordenar y Agrupar a 44 px: esta barra se toca con el pulgar
+                (h-9 / `sm` es solo para contextos densos no táctiles). */}
+            <div className="flex items-center justify-between gap-1">
+              <p className="text-xs font-medium text-muted-foreground">
+                {allItems.length} producto{allItems.length === 1 ? "" : "s"}
               </p>
-              <div
-                className="flex gap-2 overflow-x-auto pb-1"
-                role="group"
-                aria-labelledby={storeLabelId}
-              >
-                <ChainChip
-                  label="General"
-                  active={activeChain === null}
-                  onClick={() => setStoredChain(null)}
-                />
-                {storeOptions.map((chain) => (
-                  <ChainChip
-                    key={chain}
-                    label={chainLabel(chain)}
-                    active={activeChain === chain}
-                    onClick={() => setStoredChain(chain)}
-                  />
-                ))}
+              <div className="flex items-center gap-1">
+                {pending.length >= 2 ? (
+                  <Button variant="ghost" onClick={() => setReordering(true)}>
+                    <ArrowUpDown aria-hidden />
+                    Reordenar
+                  </Button>
+                ) : null}
+                <Button
+                  variant="ghost"
+                  onClick={() => setGrouped(!grouped)}
+                  aria-pressed={grouped}
+                >
+                  {grouped ? <List aria-hidden /> : <Layers aria-hidden />}
+                  {grouped ? "Sin agrupar" : "Agrupar"}
+                </Button>
               </div>
             </div>
-          ) : null}
 
-          {pending.length > 0 ? (
-            <Button
-              asChild
-              variant="outline"
-              size="lg"
-              className="print:hidden"
-            >
-              <Link href="/lista/compra">
-                <Store aria-hidden />
-                Modo compra
-              </Link>
-            </Button>
-          ) : null}
+            {/* Mismo patrón que el panel de Ajustes (rótulo + chips): lo que se
+                elige aquí es con qué tienda se miran los pasillos, y viaja al modo
+                compra. "General" = el orden del hogar, sin tienda concreta. */}
+            {showStorePicker ? (
+              <div className="flex flex-col gap-2">
+                <p
+                  id={storeLabelId}
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  Orden de los pasillos
+                </p>
+                <div
+                  className="flex gap-2 overflow-x-auto pb-1"
+                  role="group"
+                  aria-labelledby={storeLabelId}
+                >
+                  <ChainChip
+                    label="General"
+                    active={activeChain === null}
+                    onClick={() => setStoredChain(null)}
+                  />
+                  {storeOptions.map((chain) => (
+                    <ChainChip
+                      key={chain}
+                      label={chainLabel(chain)}
+                      active={activeChain === chain}
+                      onClick={() => setStoredChain(chain)}
+                    />
+                  ))}
+                </div>
+              </div>
+            ) : null}
 
-          <ListRows
-            pending={pending}
-            done={done}
-            grouped={grouped}
-            chainOrder={chainOrder}
-            onToggle={toggle}
-            onEdit={setEditItem}
-            onRemove={removeItem}
-            onStep={list.step}
-          />
-        </>
-      )}
+            {pending.length > 0 ? (
+              <Button
+                asChild
+                variant="outline"
+                size="lg"
+                className="print:hidden"
+              >
+                <Link href="/lista/compra">
+                  <Store aria-hidden />
+                  Modo compra
+                </Link>
+              </Button>
+            ) : null}
+
+            <ListRows
+              pending={pending}
+              done={done}
+              grouped={grouped}
+              chainOrder={chainOrder}
+              onToggle={toggle}
+              onEdit={setEditItem}
+              onRemove={removeItem}
+              onStep={list.step}
+            />
+          </>
+        )}
+      </div>
 
       {visibleSuggestions.length > 0 ? (
         <Suggestions

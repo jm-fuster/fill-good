@@ -23,6 +23,7 @@ import {
   getCurrentHousehold,
   getUserHouseholds,
 } from "@/features/household/queries";
+import { accountUrl } from "@/lib/account-url";
 import { getSessionUserClaims } from "@/lib/current-user";
 
 export const dynamic = "force-dynamic";
@@ -159,14 +160,6 @@ export default async function UnirsePage(props: Props) {
     </InviteScreen>
   );
 }
-
-/**
- * Va en un `<a>` y no en un `<Link>`: el router recuerda 30 s lo que has visitado
- * (`staleTimes`), así que quien crea la cuenta deprisa volvería a la invitación de
- * antes de tenerla, la que pide crearla.
- */
-const accountUrl = (page: "/sign-in" | "/sign-up", back: string) =>
-  `${page}?redirect_url=${encodeURIComponent(back)}`;
 
 function InviteScreen({
   title,

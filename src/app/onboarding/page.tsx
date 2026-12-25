@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { DeleteAccountRow } from "@/features/account/components/delete-account-row";
 import { OnboardingForm } from "@/features/household/components/onboarding-form";
 import { getCurrentHousehold } from "@/features/household/queries";
+import { LocalListNote } from "@/features/local-list/components/local-list-note";
 
 export const metadata: Metadata = { title: "Bienvenido" };
 export const dynamic = "force-dynamic";
@@ -23,6 +24,7 @@ export default async function OnboardingPage() {
           compra, o únete al de un familiar con su código de invitación.
         </p>
       </div>
+      <LocalListNote />
       <OnboardingForm />
       {/* Sin hogar no se llega a Ajustes (el layout de la app redirige aquí),
           así que borrar la cuenta tiene que estar también en esta pantalla:

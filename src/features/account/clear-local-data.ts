@@ -34,7 +34,8 @@ const PRESERVED_CACHE_SUBSTRING = "precache";
  * limpiarse. `theme` (next-themes) queda fuera a propósito: es una preferencia
  * del dispositivo, no un dato del hogar. Y `inventario:collapsed:*` también:
  * qué secciones tienes plegadas no dice nada de nadie. Ni `instalar:`, que solo
- * guarda hasta cuándo no volver a ofrecer la instalación.
+ * guarda hasta cuándo no volver a ofrecer la instalación. Ni `sin-cuenta:`, que es
+ * la lista de quien no ha entrado: no es de ningún hogar ni está en otro sitio.
  *
  * Una pantalla nueva que guarde algo del hogar en el dispositivo tiene que
  * añadir aquí su prefijo, porque `/privacidad` §10 promete que al cerrar sesión
