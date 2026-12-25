@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
 
   const fd = new FormData();
   fd.set("file", file);
-  const result = await scanReceiptAction({}, fd);
+  const result = await scanReceiptAction(crypto.randomUUID(), fd);
 
   if (result.error || !result.receiptId) {
     return volverConError(result.error ?? "No se pudo leer el ticket compartido.");

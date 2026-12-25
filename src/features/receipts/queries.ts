@@ -1,5 +1,8 @@
 import "server-only";
 
+import { auth } from "@clerk/nextjs/server";
+
+import type { AiLook } from "@/lib/ask-ai";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
   getActiveHouseholdId,
@@ -9,6 +12,7 @@ import { loadHouseholdMatchData, suggestForReceiptLine } from "@/lib/matching";
 import type { AliasSighting } from "@/lib/alias-rename";
 import { findPendingTrip } from "@/features/shopping-list/trips";
 import type { UnitType } from "@/lib/supabase/types";
+import type { ScanState } from "./actions";
 
 export type ReceiptHeader = {
   id: string;
@@ -17,6 +21,8 @@ export type ReceiptHeader = {
   purchasedAt: string | null;
   total: number | null;
   status: string;
+  /** Lo que la IA ha visto raro al leerlo. Al confirmarlo ya no queda. */
+  warnings: string[];
 };
 
 export type ReceiptItem = {
@@ -90,6 +96,57 @@ export async function getPendingReceipts(): Promise<PendingReceipt[]> {
   });
 }
 
+/**
+ * Lo que tarda como mucho en leerse un ticket (`maxDuration` de su ruta). Si pasado
+ * esto sigue sin leer, quien lo leía murió a medias y ya no lo está leyendo nadie.
+ */
+const READING_MAX_MS = 90_000;
+
+/** Cómo va la lectura de un ticket que se acaba de mandar. */
+export async function getTicketProgress(
+  receiptId: string,
+): Promise<AiLook<ScanState>> {
+  const householdId = await getActiveHouseholdId();
+  if (!householdId) return { working: false };
+  const { data, error } = await createServerSupabaseClient()
+    .from("receipts")
+    .select("status, store_name, created_at")
+    .eq("household_id", householdId)
+    .eq("id", receiptId)
+    .maybeSingle();
+  if (error) throw error;
+  if (data?.status === "needs_review" || data?.status === "confirmed") {
+    return { done: { receiptId, store: data.store_name } };
+  }
+  const age = data ? Date.now() - Date.parse(data.created_at) : Infinity;
+  return { working: age < READING_MAX_MS };
+}
+
+/**
+ * El ticket que mandaste y se está leyendo ahora mismo, si lo hay. Con esto
+ * /escanear sigue esperándolo aunque se recargue la página o el móvil haya cerrado
+ * la app entre medias.
+ */
+export async function getTicketBeingRead(): Promise<string | null> {
+  const [householdId, { userId }] = await Promise.all([
+    getActiveHouseholdId(),
+    auth(),
+  ]);
+  if (!householdId || !userId) return null;
+  const { data, error } = await createServerSupabaseClient()
+    .from("receipts")
+    .select("id")
+    .eq("household_id", householdId)
+    .eq("uploaded_by", userId)
+    .eq("status", "processing")
+    .gt("created_at", new Date(Date.now() - READING_MAX_MS).toISOString())
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return data?.id ?? null;
+}
+
 export async function getReceipt(
   receiptId: string,
 ): Promise<ReceiptHeader | null> {
@@ -98,12 +155,15 @@ export async function getReceipt(
   const supabase = createServerSupabaseClient();
   const { data, error } = await supabase
     .from("receipts")
-    .select("id, store_name, store_chain, purchased_at, total_amount, status")
+    .select(
+      "id, store_name, store_chain, purchased_at, total_amount, status, raw_extraction",
+    )
     .eq("household_id", householdId)
     .eq("id", receiptId)
     .maybeSingle();
   if (error) throw error;
   if (!data) return null;
+  const read = data.raw_extraction as { warnings?: unknown } | null;
   return {
     id: data.id,
     storeName: data.store_name,
@@ -111,6 +171,9 @@ export async function getReceipt(
     purchasedAt: data.purchased_at,
     total: data.total_amount === null ? null : Number(data.total_amount),
     status: data.status,
+    warnings: Array.isArray(read?.warnings)
+      ? read.warnings.filter((w): w is string => typeof w === "string" && w !== "")
+      : [],
   };
 }
 

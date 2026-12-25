@@ -24,12 +24,15 @@ const STEP_MS = 1800;
  * "Generando…" mudo no dice si la app está pensando o colgada, y un progreso
  * inventado sería una animación que miente. Si algún día cambia lo que se
  * mira antes del prompt, estos textos cambian con él.
+ *
+ * Cortos, que quepan en una línea en un móvil de 390: si uno pasa a dos, la ruedecita
+ * salta de sitio.
  */
 export const MENU_GENERATION_STEPS = [
   "Mirando lo que tienes en casa…",
-  "Contando lo que ya está en la lista…",
-  "Repasando qué habéis cocinado hace poco…",
-  "Cuadrando el presupuesto de la semana…",
+  "Leyendo la lista de la compra…",
+  "Viendo qué habéis cocinado…",
+  "Cuadrando el presupuesto…",
   "Escribiendo la semana…",
 ] as const;
 
@@ -43,8 +46,8 @@ export const MENU_GENERATION_STEPS = [
  */
 export const SLOT_GENERATION_STEPS = [
   "Mirando lo que tienes en casa…",
-  "Contando lo que ya está en la lista…",
-  "Esquivando lo que ya hay esta semana…",
+  "Leyendo la lista de la compra…",
+  "Evitando repetir platos…",
   "Buscando el plato…",
 ] as const;
 
@@ -71,7 +74,11 @@ function GenerationStep({ steps }: { steps: readonly string[] }) {
     return () => clearInterval(id);
   }, [steps.length]);
 
-  return <span aria-hidden>{steps[Math.min(index, steps.length - 1)]}</span>;
+  return (
+    <span aria-hidden className="text-sm leading-tight text-balance">
+      {steps[Math.min(index, steps.length - 1)]}
+    </span>
+  );
 }
 
 /**
@@ -83,7 +90,10 @@ function GenerationStep({ steps }: { steps: readonly string[] }) {
  *     Es la única animación permanente del repo, justificada en `globals.css`.
  *  2. **Generando** el latido se queda fijo —el movimiento pasa al spinner de
  *     `Button loading`— y el texto cuenta por dónde va (`MENU_GENERATION_STEPS`
- *     para la semana, `SLOT_GENERATION_STEPS` para un hueco).
+ *     para la semana, `SLOT_GENERATION_STEPS` para un hueco). Es lo que se lee
+ *     durante la espera, así que no se atenúa como los demás botones ocupados. Y se
+ *     parte en dos líneas si no cabe: sin eso, en un móvil estrecho empujaba fuera de
+ *     la pantalla el icono de los ajustes.
  *  3. **Al terminar** la recompensa la da la semana, no el botón: los días
  *     entran en cascada (ver `revealKey` en `menu-view.tsx`).
  *
@@ -142,6 +152,7 @@ export function AiGenerateButton({
         "relative isolate",
         "before:absolute before:inset-0 before:-z-10 before:rounded-[inherit] before:bg-[image:var(--ai-fill)] before:content-['']",
         breathing ? "before:animate-ai-breathe" : "before:opacity-100",
+        loading && "shrink whitespace-normal disabled:opacity-100",
         className,
       )}
       {...props}

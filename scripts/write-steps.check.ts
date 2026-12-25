@@ -2,14 +2,15 @@
  * Pedirle a la IA los pasos de una receta que no los tiene: la ruta
  * `/api/recetas/[recipeId]/pasos` y lo que guarda (`fillRecipeDetailsAction`). Lo
  * ejecuta `npm run check:guardas`, que es quien sustituye Supabase y Clerk; la base
- * con memoria es la de `list-server.check.ts`, y por Google contesta este archivo.
+ * con memoria es la de `list-server.check.ts`, y por Google contesta este archivo,
+ * también para `slow-ai.check.ts`.
  *
  * Aquí nadie revisa nada antes de guardarlo, y el modelo tarda hasta 45 segundos. Lo
  * que más se vigila es lo que haya pasado en ese rato: que no se pisen unos pasos
  * escritos a mano, que no se apunten dos veces los mismos ingredientes y que, si
  * algo falla, lo que se enseñe sea lo que hay guardado.
  */
-import { POST } from "@/app/api/recetas/[recipeId]/pasos/route";
+import { GET, POST } from "@/app/api/recetas/[recipeId]/pasos/route";
 import type { RecipeStepsState } from "@/features/recipes/actions";
 import { normalizeName } from "@/lib/normalize";
 import { enMemoria, uuid, type Fila } from "./list-server.check";
@@ -89,30 +90,54 @@ function casa(recetas: Fila[] = [receta(MERLUZA)]) {
   return { ...base, cuota: () => cuota };
 }
 
-export async function checkWriteSteps(check: Check): Promise<void> {
+/**
+ * Google contesta `contesta` cuando acabe `mientras`; un número es un error HTTP.
+ * Devuelve las llamadas.
+ */
+export function google(contesta: unknown, mientras?: () => unknown) {
+  let llamadas = 0;
+  globalThis.fetch = (async (a: unknown) => {
+    // La cuota que se devuelve cuando Google no ha podido va a la base.
+    if (!String(a).includes("googleapis")) return new Response(null, { status: 204 });
+    llamadas += 1;
+    await mientras?.();
+    if (typeof contesta === "number") {
+      return Response.json(
+        { error: { code: contesta, message: "no", status: "NO" } },
+        // Sin esto el SDK espera segundos de verdad entre reintentos.
+        { status: contesta, headers: { "retry-after-ms": "1" } },
+      );
+    }
+    return Response.json({
+      candidates: [
+        {
+          content: { role: "model", parts: [{ text: JSON.stringify(contesta) }] },
+          finishReason: "STOP",
+        },
+      ],
+      usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 },
+    });
+  }) as typeof fetch;
+  return () => llamadas;
+}
+
+/** Lo que hay que poner para llamar a Google, y devolver al acabar. */
+export async function conClaveDeGoogle(casos: () => Promise<void>): Promise<void> {
   const fetchReal = globalThis.fetch;
   const claveReal = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
   process.env.GOOGLE_GENERATIVE_AI_API_KEY = "clave-de-prueba";
-
-  /** Google contesta `contesta` cuando acabe `mientras`. Devuelve las llamadas. */
-  function google(contesta: unknown, mientras?: () => unknown) {
-    let llamadas = 0;
-    globalThis.fetch = (async () => {
-      llamadas += 1;
-      await mientras?.();
-      return Response.json({
-        candidates: [
-          {
-            content: { role: "model", parts: [{ text: JSON.stringify(contesta) }] },
-            finishReason: "STOP",
-          },
-        ],
-        usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 },
-      });
-    }) as typeof fetch;
-    return () => llamadas;
+  try {
+    await casos();
+  } finally {
+    globalThis.fetch = fetchReal;
+    if (claveReal === undefined) delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+    else process.env.GOOGLE_GENERATIVE_AI_API_KEY = claveReal;
   }
+}
 
+export const checkWriteSteps = (check: Check) => conClaveDeGoogle(() => casos(check));
+
+async function casos(check: Check): Promise<void> {
   const ruta = (id: string, desde = "same-origin") =>
     POST(
       new Request(`http://app.prueba/api/recetas/${id}/pasos`, {
@@ -121,6 +146,14 @@ export async function checkWriteSteps(check: Check): Promise<void> {
       }),
       { params: Promise.resolve({ recipeId: id }) },
     );
+
+  /** Lo que contesta el GET: si ya están. */
+  const mira = async (id = MERLUZA) => {
+    const respuesta = await GET(new Request("http://app.prueba"), {
+      params: Promise.resolve({ recipeId: id }),
+    });
+    return (await respuesta.json()) as { done?: RecipeStepsState };
+  };
 
   async function pide(
     id = MERLUZA,
@@ -148,6 +181,14 @@ export async function checkWriteSteps(check: Check): Promise<void> {
     check("el que ya la tenía se queda como estaba", ings[1].quantity === 2 && ings[1].unit === "ud" && ings[1].product_id === PATATAS, ings);
     check("y lo que faltaba se añade detrás", ings.length === 3 && ings[2].name === "Aceite de oliva" && ings[2].position === 2, ings);
     check("gasta una sola petición de la cuota", cuota() === 1, cuota());
+    const { done } = await mira();
+    check("y a quien pregunte después se le dan, sin volver a pedirlos", JSON.stringify(done?.recipe?.steps) === JSON.stringify(PASOS) && cuota() === 1, done);
+  }
+  {
+    casa();
+    check("a quien pregunta antes de que estén no se le da nada", !(await mira()).done);
+    casa([receta(AJENA, { household_id: "h2", steps: PASOS })]);
+    check("ni a quien pregunta por la receta de otra casa", !(await mira(AJENA)).done);
   }
   {
     const suyos = ["Como la hace mi madre."];
@@ -243,8 +284,4 @@ export async function checkWriteSteps(check: Check): Promise<void> {
     const { status, llamadas } = await pide(MERLUZA, { desde: "cross-site" });
     check("desde otra web no se puede gastar la cuota de nadie", status === 403 && llamadas === 0 && cuota() === 0 && JSON.stringify(tablas.recipes[0].steps) === "[]", status);
   }
-
-  globalThis.fetch = fetchReal;
-  if (claveReal === undefined) delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
-  else process.env.GOOGLE_GENERATIVE_AI_API_KEY = claveReal;
 }

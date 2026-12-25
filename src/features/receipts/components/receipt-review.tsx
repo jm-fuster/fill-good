@@ -12,7 +12,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
-import { Check, PackageCheck, ScanLine } from "lucide-react";
+import { Check, PackageCheck, ScanLine, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 
 import { CollapsibleFields } from "@/components/collapsible-fields";
@@ -350,6 +350,26 @@ export function ReceiptReview({
           </div>
         </div>
       </CollapsibleFields>
+
+      {/* Lo que la IA vio raro al leerlo («la suma no cuadra con el total»). Hasta
+          dic-2026 salía en un aviso que se iba en unos segundos, justo antes de
+          empezar a revisar, que es cuando hace falta. */}
+      {receipt.warnings.length > 0 ? (
+        <div className="flex items-start gap-2 rounded-lg bg-muted p-3 text-sm">
+          <TriangleAlert
+            className="mt-0.5 size-4 shrink-0 text-warning"
+            aria-hidden
+          />
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="font-medium">Compruébalo antes de confirmar</p>
+            {receipt.warnings.map((warning) => (
+              <p key={warning} className="break-words text-muted-foreground">
+                {warning}
+              </p>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       {/* Por qué parte del ticket no suma: se explica una vez arriba y se recuerda en
           cada línea, porque sin contarlo parece que el ticket «no hace nada». */}

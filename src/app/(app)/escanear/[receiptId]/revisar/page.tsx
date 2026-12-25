@@ -23,8 +23,8 @@ export default async function RevisarPage({
 }) {
   const { receiptId } = await params;
   const receipt = await getReceipt(receiptId);
-  // Se descartó, o es de otro hogar: a los tickets que sí hay.
-  if (!receipt) redirect("/escanear");
+  // Se descartó, es de otro hogar o aún se está leyendo: a los tickets que sí hay.
+  if (!receipt || receipt.status === "processing") redirect("/escanear");
 
   const [
     items,

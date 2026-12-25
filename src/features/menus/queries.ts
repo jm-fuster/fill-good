@@ -2,11 +2,13 @@ import "server-only";
 
 import { cache } from "react";
 
+import type { AiLook } from "@/lib/ask-ai";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getActiveHouseholdId } from "@/features/household/queries";
 import type { DishRecipe } from "@/features/recipes/cookable";
 import { shiftDays, todayLocalISO } from "@/lib/dates";
 import type { UnitType } from "@/lib/supabase/types";
+import type { MenuState } from "./actions";
 import type { MenuRuleKind } from "./rules";
 
 export type MenuEntry = {
@@ -111,6 +113,27 @@ export async function getMenuEntries(menuId: string): Promise<MenuEntry[]> {
 
   const rows = (data ?? []) as unknown as EntryRow[];
   return rows.map(mapEntryRow);
+}
+
+/**
+ * ¿Está ya lo que se le pidió a la IA? Lo último que escribe cada petición es un plato
+ * con el id de la petición, así que verlo quiere decir que lo demás también está.
+ */
+export async function getMenuRequestAnswer(
+  requestId: string,
+): Promise<AiLook<MenuState>> {
+  const householdId = await getActiveHouseholdId();
+  if (!householdId) return {};
+  const { data, error } = await createServerSupabaseClient()
+    .from("menu_entries")
+    .select("menu_id, recipe:recipes(name)")
+    .eq("household_id", householdId)
+    .eq("id", requestId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return {};
+  const { recipe } = data as unknown as { recipe: { name: string } | null };
+  return { done: { ok: true, menuId: data.menu_id, dish: recipe?.name } };
 }
 
 /** Las recetas que ya están en el menú de hoy, sin las que se descartaron. */

@@ -17,6 +17,7 @@ import {
   CircleCheck,
   Copy,
   Lightbulb,
+  LoaderCircle,
   MoveRight,
   Pin,
   PinOff,
@@ -31,6 +32,7 @@ import { format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 import { toast } from "sonner";
 
+import { AiWaitHint } from "@/components/ai-wait-hint";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -46,7 +48,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getWeekDays, shiftWeek, todayLocalISO } from "@/lib/dates";
-import { actionErrorMessage, safeAction } from "@/lib/action-error";
+import { safeAction } from "@/lib/action-error";
 import { formatEuro } from "@/lib/money";
 import { normalizeName } from "@/lib/normalize";
 import { cn } from "@/lib/utils";
@@ -70,6 +72,12 @@ import type {
   MenuRule,
   PendingCheckinEntry,
 } from "../queries";
+import {
+  slotKey,
+  useAskMenu,
+  useMenuBeingMade,
+  WHOLE_WEEK,
+} from "../menu-asking";
 import type { SlotDef } from "../slots";
 import type { WeekBudgetWarning } from "../week-budget";
 import type { MissingCandidate } from "../missing";
@@ -101,11 +109,8 @@ import {
   confirmMissingToListAction,
   copyPreviousWeekAction,
   duplicateMenuEntryAction,
-  generateMenuAction,
-  generateSlotEntryAction,
   moveMenuEntryAction,
   removeMenuEntryAction,
-  rerollMenuEntryAction,
   setEntrySkippedReasonAction,
   toggleEntryPinnedAction,
   toggleEntrySkippedAction,
@@ -129,6 +134,10 @@ type Editing = {
   /** La receta enlazada la inventó la IA al generar el menú (`recipes.source`). */
   recipeFromAi: boolean;
 };
+
+/** La parte de la semana que tiene abierta el panel, como la nombra `menu-asking`. */
+const partBeingEdited = ({ entryId, date, slot }: Editing) =>
+  entryId ?? slotKey(date, slot);
 
 export function MenuView({
   weekStart,
@@ -197,13 +206,19 @@ export function MenuView({
   rules: MenuRule[];
 }) {
   const router = useRouter();
-  const [generating, startGenerate] = useTransition();
   const [addingList, startAddList] = useTransition();
-  const [editing, setEditing] = useState<Editing | null>(null);
+  const [editingState, setEditing] = useState<Editing | null>(null);
+  // Un plato puede irse con su panel abierto: lo cambia la IA, o lo quita tu pareja.
+  // Entonces el panel se cierra, porque nada de lo que ofrece existe ya.
+  const editing =
+    editingState?.entryId &&
+    !entries.some((e) => e.id === editingState.entryId)
+      ? null
+      : editingState;
   /*
     Candidatos a añadir a la lista, con el menú al que pertenecen. El id viaja
     JUNTO a ellos en vez de leerse del prop al confirmar porque el repaso se abre
-    también desde el toast de «Menú generado», y ahí el menú puede acabar de
+    también desde el toast de la semana generada, y ahí el menú puede acabar de
     crearse: el prop seguiría en null hasta que aterrice el `router.refresh()` y
     confirmar no habría escrito nada (sin error, además: la guarda `if (!menuId)`
     del drawer se limitaba a no hacer nada).
@@ -341,6 +356,37 @@ export function MenuView({
   // Acción de IA a reintentar tras aceptar el consentimiento (null ⇒ modal cerrado).
   const [aiConsentRetry, setAiConsentRetry] = useState<null | (() => void)>(null);
 
+  const askMenu = useAskMenu(weekStart);
+  const isBeingMade = useMenuBeingMade(weekStart, (part, answer) => {
+    // El panel desde el que se pidió ya ha cumplido.
+    setEditing((prev) => (prev && partBeingEdited(prev) === part ? null : prev));
+    if (part !== WHOLE_WEEK || answer.already) return;
+    setRevealKey((k) => k + 1);
+    toast.success("Ya tienes el menú de la semana", {
+      /*
+        El siguiente paso de una semana recién generada es comprar lo que
+        falta, y su botón vive al final de la página, debajo de los siete
+        días: mientras hay huecos el generador está ARRIBA (`ctaOnTop`), así
+        que se genera desde arriba y la acción que viene después queda a una
+        semana entera de scroll. Aquí llega a un toque, en el momento exacto
+        en que sirve de algo. El botón de abajo se queda donde está: esto es
+        un atajo mientras el toast vive, no su sitio.
+
+        Lo que NO hacemos es abrir el repaso solo: la recompensa de generar
+        es ver la semana entrar en cascada (`revealKey`) y un modal encima la
+        taparía justo cuando se pinta. Por lo mismo el toast no se alarga más
+        allá de los 5 s que ya usan los de deshacer: se queda encima de la
+        semana que celebra, y quien no lo coja tiene el botón abajo.
+      */
+      duration: 5000,
+      action: {
+        label: "Añadir lo que falte",
+        onClick: () => reviewMissing(answer.menuId ?? menuId),
+      },
+    });
+  });
+  const generating = isBeingMade(WHOLE_WEEK);
+
   function copyPrevious() {
     startCopy(async () => {
       const r = await safeAction(
@@ -356,65 +402,36 @@ export function MenuView({
     });
   }
 
-  function generate(mode: "fill" | "replace") {
+  async function generate(mode: "fill" | "replace") {
     setConfirmReplace(false);
-    startGenerate(async () => {
-      /*
-        Toda acción de IA de esta vista va envuelta, y no es celo: una que lanza
-        dentro de una transición sube hasta la barrera de error y **se lleva la
-        pantalla entera** — la semana desaparece y en su sitio queda «No se pudo
-        cargar», que ni nombra lo que fallaba ni deja reintentar solo eso. Un
-        aviso dice más y no cuesta el contexto. `actionErrorMessage` es el mismo
-        texto honrado que usa el resto de la app (y trae la referencia del log).
-      */
-      let r: Awaited<ReturnType<typeof generateMenuAction>>;
-      try {
-        r = await generateMenuAction(weekStart, mode);
-      } catch (err) {
-        toast.error(actionErrorMessage("No se pudo generar el menú.", err));
-        return;
-      }
-      if (r.needsAiConsent) {
-        // Sin consentimiento de IA: pedimos aceptar y reintentamos al aceptar.
-        // El botón de generar no vive dentro de otro modal, así que abrir este
-        // no anida ResponsiveModal.
-        setAiConsentRetry(() => () => generate(mode));
-        return;
-      }
-      if (r.error) toast.error(r.error);
-      else {
-        toast.success(mode === "replace" ? "Menú rehecho" : "Menú generado", {
-          /*
-            El siguiente paso de una semana recién generada es comprar lo que
-            falta, y su botón vive al final de la página, debajo de los siete
-            días: mientras hay huecos el generador está ARRIBA (`ctaOnTop`), así
-            que se genera desde arriba y la acción que viene después queda a una
-            semana entera de scroll. Aquí llega a un toque, en el momento exacto
-            en que sirve de algo. El botón de abajo se queda donde está: esto es
-            un atajo mientras el toast vive, no su sitio.
+    const { needsAiConsent } = await askMenu({ kind: "week", mode });
+    // Sin consentimiento de IA: pedimos aceptar y reintentamos al aceptar.
+    // El botón de generar no vive dentro de otro modal, así que abrir este
+    // no anida ResponsiveModal.
+    if (needsAiConsent) setAiConsentRetry(() => () => void generate(mode));
+  }
 
-            Lo que NO hacemos es abrir el repaso solo: la recompensa de generar
-            es ver la semana entrar en cascada (`revealKey`) y un modal encima la
-            taparía justo cuando se pinta. Por lo mismo el toast no se alarga más
-            allá de los 5 s que ya usan los de deshacer: se queda encima de la
-            semana que celebra, y quien no lo coja tiene el botón abajo.
-          */
-          duration: 5000,
-          action: {
-            label: "Añadir lo que falte",
-            onClick: () => reviewMissing(r.menuId ?? menuId),
-          },
-        });
-        setRevealKey((k) => k + 1);
-        router.refresh();
-      }
-    });
+  /**
+   * Pide a la IA el plato del panel abierto: uno para el hueco, u otra idea para el
+   * que hay. Sin consentimiento de IA nos quedamos en el aviso por toast: abrir aquí
+   * el modal de consentimiento encadenaría dos ResponsiveModal y el segundo se
+   * cerraría solo.
+   */
+  async function generateDish() {
+    if (!editing) return;
+    const { entryId, current: name, date, slot } = editing;
+    const { needsAiConsent } = await askMenu(
+      entryId
+        ? { kind: "dish", entryId, name, date, slot }
+        : { kind: "slot", date, slot },
+    );
+    if (needsAiConsent) toast.error(AI_CONSENT_REQUIRED_ERROR);
   }
 
   /**
    * Calcula lo que falta para el menú y abre el repaso. Recibe el id en vez de
-   * tomarlo del prop porque se llama también desde el toast de «Menú generado»,
-   * donde el menú puede acabar de nacer (ver `MenuState.menuId`).
+   * tomarlo del prop porque se llama también desde el toast de la semana recién
+   * generada, donde el menú puede acabar de nacer (ver `MenuState.menuId`).
    */
   function reviewMissing(id: string | null = menuId) {
     if (!id) return;
@@ -495,7 +512,7 @@ export function MenuView({
       ) : (
         <div className="flex items-center gap-2">
           <AiGenerateButton
-            onClick={() => generate("fill")}
+            onClick={() => void generate("fill")}
             loading={generating}
             busyLabel={
               hasPreservable
@@ -523,6 +540,7 @@ export function MenuView({
           />
         </div>
       )}
+      {generating ? <AiWaitHint className="text-center" /> : null}
       {/*
         Solo existe en semanas vacías (`canCopyPrevious` lo exige), así que
         nunca compite con un menú ya puesto: ahí es la alternativa natural a
@@ -681,7 +699,7 @@ export function MenuView({
               type="button"
               variant="destructive"
               size="lg"
-              onClick={() => generate("replace")}
+              onClick={() => void generate("replace")}
               loading={generating}
             >
               <Sparkles aria-hidden />
@@ -772,6 +790,12 @@ export function MenuView({
                 const notPlanned =
                   slotEntries.length === 0 &&
                   skipped.has(`${dayIndex}|${slot.key}`);
+                const slotAndDay = `${slot.label} del ${format(
+                  parseISO(date),
+                  "EEEE d",
+                  { locale: es },
+                )}`;
+                const addingWithAi = isBeingMade(slotKey(date, slot.key));
                 return (
                   <div
                     key={slot.key}
@@ -845,6 +869,12 @@ export function MenuView({
                                 />
                                 <span className="sr-only">Sin marcar</span>
                               </span>
+                            ) : null}
+                            {isBeingMade(entry.id) ? (
+                              <LoaderCircle
+                                className="mt-0.5 size-3.5 shrink-0 animate-spin text-muted-foreground print:hidden"
+                                aria-label="Pensando otra idea"
+                              />
                             ) : null}
                             {entry.pinned ? (
                               <Pin
@@ -921,19 +951,17 @@ export function MenuView({
                       type="button"
                       onClick={() => openAdd(date, slot)}
                       aria-label={
-                        notPlanned
-                          ? `${slot.label} del ${format(parseISO(date), "EEEE d", {
-                              locale: es,
-                            })}: no se planifica. Añadir plato igualmente`
-                          : `Añadir plato · ${slot.label} del ${format(
-                              parseISO(date),
-                              "EEEE d",
-                              { locale: es },
-                            )}`
+                        addingWithAi
+                          ? `Buscando un plato con IA · ${slotAndDay}`
+                          : notPlanned
+                            ? `${slotAndDay}: no se planifica. Añadir plato igualmente`
+                            : `Añadir plato · ${slotAndDay}`
                       }
                       className="flex min-h-11 items-center justify-center rounded-lg border border-dashed text-muted-foreground transition-colors hover:bg-muted hover:text-foreground print:hidden"
                     >
-                      {notPlanned ? (
+                      {addingWithAi ? (
+                        <LoaderCircle className="size-4 animate-spin" aria-hidden />
+                      ) : notPlanned ? (
                         <span className="px-2 text-center text-xs text-balance">
                           No se planifica
                         </span>
@@ -1045,6 +1073,8 @@ export function MenuView({
         weekStart={weekStart}
         slots={slots}
         recipes={recipes}
+        generating={editing !== null && isBeingMade(partBeingEdited(editing))}
+        onGenerate={() => void generateDish()}
         onClose={() => setEditing(null)}
         onSaved={() => {
           setEditing(null);
@@ -1126,6 +1156,8 @@ function EditEntryDrawer({
   weekStart,
   slots,
   recipes,
+  generating,
+  onGenerate,
   onClose,
   onSaved,
   onCookedChange,
@@ -1136,6 +1168,9 @@ function EditEntryDrawer({
   weekStart: string;
   slots: SlotDef[];
   recipes: SavedRecipe[];
+  /** La IA está con este plato: el del hueco, o la otra idea para el que hay. */
+  generating: boolean;
+  onGenerate: () => void;
   onClose: () => void;
   onSaved: () => void;
   onCookedChange: (cookedAt: string | null) => void;
@@ -1223,8 +1258,6 @@ function EditEntryDrawer({
   const [savingReason, startReason] = useTransition();
   const [picking, startPicking] = useTransition();
   const [pinningPending, startPinning] = useTransition();
-  const [rerolling, startReroll] = useTransition();
-  const [generatingSlot, startGenerateSlot] = useTransition();
   const [addingRecipe, startAddRecipe] = useTransition();
   const [addingRecipeId, setAddingRecipeId] = useState<string | null>(null);
   /*
@@ -1322,7 +1355,7 @@ function EditEntryDrawer({
         : recipes
   ).slice(0, 6);
   // Cualquier escritura en curso bloquea el resto de vías de añadir el plato.
-  const addBusy = pending || generatingSlot || addingRecipe;
+  const addBusy = pending || generating || addingRecipe;
 
   function save(text: string) {
     if (!editing) return;
@@ -1352,31 +1385,6 @@ function EditEntryDrawer({
           );
       if (r.error) toast.error(r.error);
       else onSaved();
-    });
-  }
-
-  /**
-   * Genera con IA el plato de este hueco (solo al añadir). Sin consentimiento de
-   * IA nos quedamos en el aviso por toast: abrir aquí el modal de consentimiento
-   * encadenaría dos ResponsiveModal y el segundo se cerraría solo. Es lo mismo
-   * que hace «Otra idea» en un plato ya puesto.
-   */
-  function generateSlot() {
-    if (!editing) return;
-    const { date, slot } = editing;
-    startGenerateSlot(async () => {
-      let r: Awaited<ReturnType<typeof generateSlotEntryAction>>;
-      try {
-        r = await generateSlotEntryAction(weekStart, date, slot);
-      } catch (err) {
-        toast.error(actionErrorMessage("No se pudo generar el plato.", err));
-        return;
-      }
-      if (r.error) toast.error(r.error);
-      else {
-        toast.success("Plato generado");
-        onSaved();
-      }
     });
   }
 
@@ -1561,25 +1569,6 @@ function EditEntryDrawer({
       if (r.error) toast.error(r.error);
       else {
         toast.success(next ? "Plato fijado" : "Plato desfijado");
-        onSaved();
-      }
-    });
-  }
-
-  function reroll() {
-    if (!editing?.entryId) return;
-    const entryId = editing.entryId;
-    startReroll(async () => {
-      let r: Awaited<ReturnType<typeof rerollMenuEntryAction>>;
-      try {
-        r = await rerollMenuEntryAction(entryId);
-      } catch (err) {
-        toast.error(actionErrorMessage("No se pudo pensar otra idea.", err));
-        return;
-      }
-      if (r.error) toast.error(r.error);
-      else {
-        toast.success("Nueva idea lista");
         onSaved();
       }
     });
@@ -1893,17 +1882,20 @@ function EditEntryDrawer({
             resto de la semana). Es la vía rápida; debajo quedan las manuales.
           */}
           {isNew && !isPastDay ? (
-            <AiGenerateButton
-              type="button"
-              size="lg"
-              onClick={generateSlot}
-              loading={generatingSlot}
-              disabled={addBusy && !generatingSlot}
-              steps={SLOT_GENERATION_STEPS}
-              busyLabel="Generando el plato con IA"
-            >
-              Generar este hueco con IA
-            </AiGenerateButton>
+            <div className="flex flex-col gap-2">
+              <AiGenerateButton
+                type="button"
+                size="lg"
+                onClick={onGenerate}
+                loading={generating}
+                disabled={addBusy && !generating}
+                steps={SLOT_GENERATION_STEPS}
+                busyLabel="Generando el plato con IA"
+              >
+                Generar este hueco con IA
+              </AiGenerateButton>
+              {generating ? <AiWaitHint className="text-center" /> : null}
+            </div>
           ) : null}
 
           <div className="flex flex-col gap-2">
@@ -2031,9 +2023,9 @@ function EditEntryDrawer({
               {canReroll ? (
                 <EntryActionTile
                   icon={RefreshCw}
-                  label={rerolling ? "Pensando…" : "Otra idea"}
-                  onClick={reroll}
-                  loading={rerolling}
+                  label={generating ? "Pensando…" : "Otra idea"}
+                  onClick={onGenerate}
+                  loading={generating}
                 />
               ) : null}
               <EntryActionTile
@@ -2075,6 +2067,7 @@ function EditEntryDrawer({
               />
             </div>
           ) : null}
+          {!isNew && canReroll && generating ? <AiWaitHint /> : null}
 
           {/*
             El motivo solo existe si el plato está descartado, y aparece DESPUÉS

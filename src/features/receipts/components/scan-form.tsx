@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Camera, LoaderCircle, ScanLine, Upload } from "lucide-react";
@@ -14,7 +14,14 @@ import {
   SHARE_ERROR_COOKIE,
   SHARE_KEY,
 } from "@/lib/share-target";
-import { scanReceiptAction } from "../actions";
+import { MAX_TICKET_BYTES, TICKET_TOO_BIG } from "../limits";
+import {
+  reviewHref,
+  useReadTicket,
+  useResumeTicket,
+  useTicketPhase,
+  useTicketRead,
+} from "../ticket-reading";
 
 // El escáner solo se descarga cuando alguien lo abre: arrastra el visor, la
 // detección de bordes y la rectificación, que no hacen falta para subir un PDF.
@@ -28,62 +35,61 @@ function isSupported(file: File) {
   return file.type.startsWith("image/") || file.type === "application/pdf";
 }
 
-export function ScanForm() {
+export function ScanForm({
+  reading,
+}: {
+  /** El ticket que ya se estaba leyendo al abrir la página, si lo hay. */
+  reading: string | null;
+}) {
   const router = useRouter();
   const cameraRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const [pending, setPending] = useState(false);
+  const readTicket = useReadTicket();
+  const resuming = useResumeTicket(reading);
+  const phase = useTicketPhase();
+  /** Comprimiendo la foto, antes de mandarla. */
+  const [preparing, setPreparing] = useState(false);
+  /** Ya leído, camino de la revisión. */
+  const [leaving, setLeaving] = useState(false);
+  const pending = preparing || leaving || resuming || phase !== null;
   const [dragActive, setDragActive] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   /** El botón principal del móvil: el foco vuelve a él al cerrar el escáner. */
   const primaryRef = useRef<HTMLButtonElement>(null);
   // Tras el cierre: el botón puede ser otro («Hacer foto al ticket» si falló la
   // cámara), así que se espera a que React lo pinte antes de enfocarlo.
-  const restoreFocus = useCallback(() => {
+  function restoreFocus() {
     requestAnimationFrame(() => primaryRef.current?.focus());
-  }, []);
+  }
   // La cámara falló (permiso denegado, sin cámara…): se ofrece la foto normal.
   const [cameraBlocked, setCameraBlocked] = useState(false);
 
-  const submit = useCallback(
-    async (payload: Blob, filename: string, type: string) => {
-      setPending(true);
-      try {
-        const fd = new FormData();
-        fd.append("file", new File([payload], filename, { type }));
-        const result = await scanReceiptAction({}, fd);
-        if (result.error) {
-          toast.error(result.error);
-          setPending(false);
-          return;
-        }
-        result.warnings?.forEach((w) => toast.warning(w));
-        router.push(`/escanear/${result.receiptId}/revisar`);
-      } catch {
-        toast.error("No se pudo procesar el archivo.");
-        setPending(false);
-      }
-    },
-    [router],
-  );
+  useTicketRead((receiptId) => {
+    setLeaving(true);
+    router.push(reviewHref(receiptId));
+  });
 
-  const handleFile = useCallback(
-    async (file: File) => {
-      setPending(true);
-      try {
-        if (file.type.startsWith("image/")) {
-          const compressed = await compressImage(file);
-          await submit(compressed, "ticket.jpg", compressed.type || file.type);
-          return;
-        }
-        await submit(file, file.name || "ticket", file.type);
-      } catch {
-        toast.error("No se pudo procesar el archivo.");
-        setPending(false);
-      }
-    },
-    [submit],
-  );
+  function send(ticket: File) {
+    if (ticket.size > MAX_TICKET_BYTES) toast.error(TICKET_TOO_BIG);
+    else void readTicket(ticket);
+  }
+
+  async function handleFile(file: File) {
+    setPreparing(true);
+    try {
+      send(
+        file.type.startsWith("image/")
+          ? new File([await compressImage(file)], "ticket.jpg", {
+              type: "image/jpeg",
+            })
+          : file,
+      );
+    } catch {
+      toast.error("No se pudo procesar el archivo.");
+    } finally {
+      setPreparing(false);
+    }
+  }
 
   /*
     Ticket compartido desde otra app (Web Share Target). El service worker lo
@@ -144,17 +150,18 @@ export function ScanForm() {
   // Pegar (Ctrl/Cmd+V) una imagen del portapapeles: en escritorio es lo natural
   // cuando el ticket llega por email y se hace una captura. Solo actúa si hay un
   // archivo válido y no hay ya un análisis en curso.
+  const pasted = useEffectEvent((event: ClipboardEvent) => {
+    if (pending) return;
+    const file = Array.from(event.clipboardData?.files ?? []).find(isSupported);
+    if (!file) return;
+    event.preventDefault();
+    void handleFile(file);
+  });
   useEffect(() => {
-    function onPaste(event: ClipboardEvent) {
-      if (pending) return;
-      const file = Array.from(event.clipboardData?.files ?? []).find(isSupported);
-      if (!file) return;
-      event.preventDefault();
-      void handleFile(file);
-    }
+    const onPaste = (event: ClipboardEvent) => pasted(event);
     document.addEventListener("paste", onPaste);
     return () => document.removeEventListener("paste", onPaste);
-  }, [pending, handleFile]);
+  }, []);
 
   function handleDrop(event: React.DragEvent) {
     event.preventDefault();
@@ -167,38 +174,30 @@ export function ScanForm() {
       toast.error("Formato no válido. Arrastra una imagen o un PDF.");
   }
 
-  const handleScannerCapture = useCallback(
-    (file: File) => {
-      setScannerOpen(false);
-      // El recorte ya sale enderezado y con el lado mayor a 1600 px, igual que
-      // `compressImage`. Pasarlo otra vez por ahí solo añadiría una segunda
-      // compresión JPEG, y lo que se pierde son los bordes del texto — justo lo
-      // que la IA tiene que leer.
-      void submit(file, file.name, file.type);
-    },
-    [submit],
-  );
+  function handleScannerCapture(file: File) {
+    setScannerOpen(false);
+    // El recorte ya sale enderezado y con el lado mayor a 1600 px, igual que
+    // `compressImage`. Pasarlo otra vez por ahí solo añadiría una segunda
+    // compresión JPEG, y lo que se pierde son los bordes del texto — justo lo
+    // que la IA tiene que leer.
+    send(file);
+  }
 
-  const handleScannerUnavailable = useCallback(
-    (reason: string) => {
-      setScannerOpen(false);
-      setCameraBlocked(true);
-      toast.info(reason);
-      restoreFocus();
-    },
-    [restoreFocus],
-  );
+  function handleScannerUnavailable(reason: string) {
+    setScannerOpen(false);
+    setCameraBlocked(true);
+    toast.info(reason);
+    restoreFocus();
+  }
 
-  const handleScannerError = useCallback((message: string) => {
-    toast.error(message);
-  }, []);
-
-  const handleScannerCancel = useCallback(() => {
+  function handleScannerCancel() {
     setScannerOpen(false);
     restoreFocus();
-  }, [restoreFocus]);
+  }
 
   if (pending) {
+    // Hasta que no ha salido entero, irse lo corta. Después, ya no.
+    const sending = preparing || phase === "sending";
     return (
       // role="status": el formulario desaparece y esto ocupa su sitio; sin él el
       // lector de pantalla no se enteraba de que el ticket ya se está leyendo.
@@ -207,10 +206,13 @@ export function ScanForm() {
         className="flex flex-col items-center justify-center rounded-xl border border-dashed px-6 py-16 text-center"
       >
         <LoaderCircle className="size-8 animate-spin text-primary" aria-hidden />
-        <p className="mt-4 font-medium">Analizando el ticket…</p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          La IA está leyendo los productos y precios. Puede tardar unos
-          segundos.
+        <p className="mt-4 font-medium">
+          {sending ? "Subiendo el ticket…" : "Leyendo el ticket…"}
+        </p>
+        <p className="mt-1 max-w-xs text-sm text-balance text-muted-foreground">
+          {sending
+            ? "No cierres la app hasta que termine de subir."
+            : "Puede tardar medio minuto. Mientras, puedes seguir usando la app: te avisamos al acabar."}
         </p>
       </div>
     );
@@ -307,7 +309,7 @@ export function ScanForm() {
           onCapture={handleScannerCapture}
           onCancel={handleScannerCancel}
           onUnavailable={handleScannerUnavailable}
-          onError={handleScannerError}
+          onError={(message) => toast.error(message)}
         />
       ) : null}
     </div>

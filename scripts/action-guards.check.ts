@@ -29,15 +29,16 @@
  * de la invitación a un hogar, en `invite.check.ts`; lo de los botones de «Qué
  * puedes cocinar», en `cookable-actions.check.ts`; el día en que entra cada cosa en
  * casa, en `stock-day.check.ts`, y poner al día la despensa, en
- * `catch-up-actions.check.ts`.
+ * `catch-up-actions.check.ts`. Lo que se le pide a la IA y tarda: un ticket y los
+ * platos, en `slow-ai.check.ts`; los pasos, en `write-steps.check.ts`, y lo que hace
+ * el móvil mientras espera, en `ask-ai.check.ts`.
  *
  * Lo que NO cubre: el cliente falso entiende `.eq()`/`.is()`/`.gte()` sobre
  * listas y da una fila única por tabla para `maybeSingle()` (que puede
  * depender de los filtros: así se prueba copiar la semana, que lee dos menús
  * distintos de la misma tabla), pero no es un motor de SQL. No se prueba el
- * reparto FIFO, ni la carrera de «Otra idea» (su escritura va detrás de la
- * IA), ni nada que dependa de lo que devolvería Postgres de verdad. Se prueban
- * las DECISIONES de las actions.
+ * reparto FIFO ni nada que dependa de lo que devolvería Postgres de verdad. Se
+ * prueban las DECISIONES de las actions.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -66,10 +67,12 @@ import {
   todayLocalISO,
 } from "@/lib/dates";
 import type { Database } from "@/lib/supabase/types";
+import { checkAskAi } from "./ask-ai.check";
 import { checkCatchUpActions } from "./catch-up-actions.check";
 import { checkCookableActions } from "./cookable-actions.check";
 import { checkInvite } from "./invite.check";
 import { checkListServer } from "./list-server.check";
+import { checkSlowAi } from "./slow-ai.check";
 import { checkStockDay } from "./stock-day.check";
 import { checkWriteSteps } from "./write-steps.check";
 
@@ -277,6 +280,8 @@ const DIA_DE_OTRA_SEMANA = getWeekDays(shiftWeek(SEMANA, 1))[0]!;
 const ENTRADA_ID = "11111111-1111-4111-8111-111111111111";
 /** Id de ticket, por el mismo motivo que `ENTRADA_ID`. */
 const TICKET_ID = "22222222-2222-4222-8222-222222222222";
+/** El que le pone el móvil a cada cosa que le pide a la IA para el menú. */
+const PETICION = "33333333-3333-4333-8333-333333333333";
 
 const RESUELTO = "Ese plato ya está resuelto: para cambiarlo, deshaz la marca.";
 const LIMITE =
@@ -349,8 +354,9 @@ function entrada(extra: Record<string, unknown>) {
 
 {
   const cliente = usar({ menu_entries: entrada({ cooked_at: SEMANA }) });
-  const r = await rerollMenuEntryAction(ENTRADA_ID);
+  const r = await rerollMenuEntryAction(ENTRADA_ID, PETICION);
   check("un plato cocinado no se cambia por otra idea", r.error === RESUELTO, r);
+  check("y la pantalla, que no lo sabía, relee la semana", r.outdated === true, r);
   check(
     "y no se toca la entrada",
     escriturasEn(cliente, "menu_entries").length === 0,
@@ -359,7 +365,7 @@ function entrada(extra: Record<string, unknown>) {
 
 {
   const cliente = usar({ menu_entries: entrada({ skipped_at: SEMANA }) });
-  const r = await rerollMenuEntryAction(ENTRADA_ID);
+  const r = await rerollMenuEntryAction(ENTRADA_ID, PETICION);
   check("un plato marcado «no se hizo» tampoco", r.error === RESUELTO, r);
   check(
     "y tampoco se toca",
@@ -374,16 +380,16 @@ function entrada(extra: Record<string, unknown>) {
 */
 {
   usar({ menu_entries: entrada({ cooked_at: SEMANA }) }, { rateLimited: true });
-  const r = await rerollMenuEntryAction(ENTRADA_ID);
+  const r = await rerollMenuEntryAction(ENTRADA_ID, PETICION);
   check("la guarda habla ANTES del rate limit (no gasta cuota)", r.error === RESUELTO, r);
 }
 
 {
   usar({ menu_entries: entrada({}) }, { rateLimited: true });
-  const r = await rerollMenuEntryAction(ENTRADA_ID);
+  const r = await rerollMenuEntryAction(ENTRADA_ID, PETICION);
   check(
     "y un plato sin resolver la pasa (llega al rate limit)",
-    r.error === LIMITE,
+    r.error === LIMITE && r.outdated === undefined,
     r,
   );
 }
@@ -732,7 +738,7 @@ function plato(extra: Record<string, unknown>) {
     { menu_entries: entrada({ date: getWeekDays(SEMANA_PASADA)[2] }) },
     { rateLimited: true },
   );
-  const r = await rerollMenuEntryAction(ENTRADA_ID);
+  const r = await rerollMenuEntryAction(ENTRADA_ID, PETICION);
   check(
     "«Otra idea» en un día vivido se niega antes del rate limit",
     (r.error ?? "").includes("ya ha pasado"),
@@ -746,6 +752,7 @@ function plato(extra: Record<string, unknown>) {
     SEMANA_PASADA,
     getWeekDays(SEMANA_PASADA)[2]!,
     "dinner",
+    PETICION,
   );
   check(
     "generar un hueco de un día vivido se niega antes del rate limit",
@@ -1070,7 +1077,7 @@ console.log("\nEl relevo de modelo de las recetas");
   for (const codigo of [503, 429] as const) {
     usar({});
     const c = await conGoogle({ [RELEVO]: codigo }, () => ({}), () =>
-      scanReceiptAction({}, foto()),
+      scanReceiptAction(TICKET_ID, foto()),
     );
     check(`un ${codigo} al leer un ticket se cuenta como saturación`, (c.r.error ?? "").includes("saturado"), c);
     check("y devuelve el intento", c.devueltas === 1, c);
@@ -1121,7 +1128,7 @@ console.log("\nEl relevo de modelo de las recetas");
           match_confidence: null,
         })),
       }),
-      () => scanReceiptAction({}, foto()),
+      () => scanReceiptAction(TICKET_ID, foto()),
     );
     const filas = escriturasEn(cliente, "receipt_items").flatMap(
       (e) => e.datos as unknown as { product_id: string | null; match_status: string }[],
@@ -1196,16 +1203,18 @@ console.log("\nEl relevo de modelo de las recetas");
   const puestos = (cliente: SupabaseClient<Database>) =>
     escriturasEn(cliente, "menu_entries")
       .filter((e) => e.op === "insert")
-      .map((e) => e.datos.recipe_id);
+      // La semana entera va en una sola escritura, con todas sus filas.
+      .flatMap((e) => [e.datos].flat())
+      .map((fila) => fila.recipe_id);
 
   const puertas = {
     "la semana entera": {
       contenido: { days: [{ day_index: 6, meals: [{ slot: "dinner", dishes: [plato] }] }] },
-      accion: () => generateMenuAction(PROXIMA),
+      accion: () => generateMenuAction(PROXIMA, "fill", PETICION),
     },
     "un hueco suelto": {
       contenido: plato,
-      accion: () => generateSlotEntryAction(PROXIMA, getWeekDays(PROXIMA)[6]!, "dinner"),
+      accion: () => generateSlotEntryAction(PROXIMA, getWeekDays(PROXIMA)[6]!, "dinner", PETICION),
     },
   };
   for (const [nombre, puerta] of Object.entries(puertas)) {
@@ -1259,6 +1268,18 @@ await checkCatchUpActions(check);
 // ---------------------------------------------------------------------------
 
 await checkWriteSteps(check);
+
+// ---------------------------------------------------------------------------
+// 18. Leer un ticket y pedirle platos a la IA
+// ---------------------------------------------------------------------------
+
+await checkSlowAi(check);
+
+// ---------------------------------------------------------------------------
+// 19. Lo que hace el móvil mientras espera a la IA
+// ---------------------------------------------------------------------------
+
+await checkAskAi(check);
 
 console.log(
   fallos === 0

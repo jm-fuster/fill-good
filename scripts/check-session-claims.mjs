@@ -1,13 +1,16 @@
 /**
  * Ejecuta las comprobaciones de los datos de usuario del token de sesión
- * (`scripts/session-claims.check.ts`) y de si se ofrece crear una cuenta
- * (`scripts/sign-up.check.ts`, que recorre también el código: de ahí la ruta del repo).
+ * (`scripts/session-claims.check.ts`), de con qué token se entra en la base cuando la
+ * IA tarda más de lo que dura (`scripts/session-token.check.ts`) y de si se ofrece
+ * crear una cuenta (`scripts/sign-up.check.ts`, que recorre también el código: de ahí
+ * la ruta del repo).
  *
  * Mismo envoltorio que `check-rotulos.mjs` (TypeScript con el alias `@/`,
  * empaquetado al vuelo con esbuild), con un cambio: `getSessionUserClaims` y
  * `getAiConsent` llaman a Clerk, así que `@clerk/nextjs/server` se sustituye
  * por un módulo falso que lee los claims y el usuario de `globalThis` y cuenta
- * las llamadas a `currentUser()` (que en la app real son llamadas de red).
+ * las llamadas a `currentUser()` y a la renovación (que en la app real son llamadas
+ * de red).
  * `server-only` se queda vacío, como fuera de Next. Sin base ni credenciales.
  */
 import { build } from "esbuild";
@@ -23,9 +26,19 @@ const clerk = (globalThis.__fakeClerk ??= {
   claims: null,
   user: null,
   currentUserCalls: 0,
+  sessionId: "sess_x",
+  renew: null,
 });
 export async function auth() {
-  return { userId: "user_x", sessionClaims: clerk.claims };
+  return {
+    userId: "user_x",
+    sessionId: clerk.sessionId,
+    sessionClaims: clerk.claims,
+    getToken: async () => "el de la petición",
+  };
+}
+export async function clerkClient() {
+  return { sessions: { getToken: async (id) => ({ jwt: await clerk.renew(id) }) } };
 }
 export async function currentUser() {
   clerk.currentUserCalls += 1;

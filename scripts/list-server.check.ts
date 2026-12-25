@@ -7,7 +7,8 @@
  * Aquí la base sí tiene memoria, al revés que en `action-guards.check.ts`: lo que
  * se comprueba es cómo QUEDA la lista después de varios envíos, y la mitad de los
  * casos son el mismo envío dos veces, que es lo que pasa cuando se pierde una
- * respuesta. No es Postgres: ni permisos, ni claves foráneas, ni carreras.
+ * respuesta. No es Postgres: ni permisos ni carreras, y de las tablas solo sabe lo
+ * que dicen `UNICAS`, `DE_SERIE` e `HIJAS`.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -41,12 +42,28 @@ export const uuid = (n: number) => `${String(n).padStart(8, "0")}-0000-4000-8000
 
 type Escritura = { tabla: string; op: string; filtros: string[] };
 
+/** Lo que no se puede repetir en cada tabla, además del id. */
+const UNICAS: Record<string, string[]> = {
+  weekly_menus: ["household_id", "week_start"],
+  menu_entries: ["menu_id", "date", "meal_slot", "position"],
+};
+/** Lo que pone la base cuando no se dice nada. */
+const DE_SERIE: Record<string, Fila> = {
+  menu_entries: { source: "manual", pinned: false, cooked_at: null, skipped_at: null },
+  recipes: { is_saved: false },
+};
+/** Lo que se va detrás de una fila al borrarla. */
+const HIJAS: Record<string, [tabla: string, columna: string]> = {
+  receipts: ["receipt_items", "receipt_id"],
+  recipes: ["recipe_ingredients", "recipe_id"],
+};
+
 /**
  * Lo justo de PostgREST para las consultas de la lista. La usan también los
  * botones de «Qué puedes cocinar» (`cookable-actions.check.ts`), quien escribe el
  * día en que entra cada cosa (`stock-day.check.ts`), quien pone al día la despensa
- * (`catch-up-actions.check.ts`) y la ruta que escribe los pasos de una receta
- * (`write-steps.check.ts`).
+ * (`catch-up-actions.check.ts`) y las rutas que le piden algo a la IA
+ * (`write-steps.check.ts` y `slow-ai.check.ts`).
  *
  * @param rpc Lo que contesta cada función de la base; sin decirlo, nada.
  */
@@ -55,8 +72,11 @@ export function enMemoria(
   rpc: Record<string, (args: Fila) => unknown> = {},
 ) {
   const escrituras: Escritura[] = [];
-  /** Tabla cuyas consultas fallan, para ver qué se contesta entonces; con `op`, solo esas. */
-  const averia: { tabla: string | null; op?: string } = { tabla: null };
+  /**
+   * Tabla cuyas consultas fallan, para ver qué se contesta entonces; con `op`, solo
+   * esas, y con `veces`, solo las primeras.
+   */
+  const averia: { tabla: string | null; op?: string; veces?: number } = { tabla: null };
   const from = (tabla: string): unknown => {
     const filtros: [string, (valor: unknown) => boolean][] = [];
     let op = "select";
@@ -71,6 +91,7 @@ export function enMemoria(
         const enteras = nuevas.map((d) => ({
           id: crypto.randomUUID(),
           created_at: new Date().toISOString(),
+          ...DE_SERIE[tabla],
           ...d,
         }));
         filas.push(...enteras);
@@ -78,7 +99,14 @@ export function enMemoria(
       }
       const casan = filas.filter((f) => filtros.every(([c, pasa]) => pasa(f[c])));
       if (op === "update") for (const f of casan) Object.assign(f, datos[0]);
-      if (op === "delete") tablas[tabla] = filas.filter((f) => !casan.includes(f));
+      if (op === "delete") {
+        tablas[tabla] = filas.filter((f) => !casan.includes(f));
+        const [hija, columna] = HIJAS[tabla] ?? [];
+        if (hija && columna) {
+          const idos = casan.map((f) => f.id);
+          tablas[hija] = (tablas[hija] ?? []).filter((f) => !idos.includes(f[columna]));
+        }
+      }
       if (orden) {
         const { columna, sentido } = orden;
         casan.sort((a, b) => sentido * (Number(a[columna]) - Number(b[columna])));
@@ -88,13 +116,36 @@ export function enMemoria(
     const resultado = () => {
       const filas = ejecuta();
       if (op !== "select") escrituras.push({ tabla, op, filtros: filtros.map(([c]) => c) });
-      // El nombre vivo sale del embed `product:products(…)`.
+      // Los embeds: `product:products(…)`, `recipe:recipes(…)` y `menu:weekly_menus(…)`.
+      const embebe = (f: Fila, clave: string, nombre: string, otra: string) =>
+        f[clave]
+          ? { [nombre]: (tablas[otra] ?? []).find((o) => o.id === f[clave]) ?? null }
+          : {};
       return filas.map((f) => ({
         ...f,
-        ...(f.product_id
-          ? { product: (tablas.products ?? []).find((p) => p.id === f.product_id) ?? null }
-          : {}),
+        ...embebe(f, "product_id", "product", "products"),
+        ...embebe(f, "recipe_id", "recipe", "recipes"),
+        ...embebe(f, "menu_id", "menu", "weekly_menus"),
       }));
+    };
+    /** ¿Ya hay una fila con ese id, o con lo que en esta tabla no se repite? */
+    const choca = () => {
+      if (op !== "insert") return false;
+      const claves = [["id"], UNICAS[tabla] ?? []].filter((c) => c.length > 0);
+      const vistas = [...(tablas[tabla] ?? [])];
+      return datos.some((d) => {
+        const choque = vistas.some((f) =>
+          claves.some((c) => c.every((k) => d[k] !== undefined && d[k] === f[k])),
+        );
+        vistas.push(d);
+        return choque;
+      });
+    };
+    const falla = () => {
+      if (averia.tabla !== tabla || (averia.op ?? op) !== op) return false;
+      if (averia.veces === undefined) return true;
+      averia.veces -= 1;
+      return averia.veces >= 0;
     };
 
     const escribe =
@@ -106,10 +157,11 @@ export function enMemoria(
         datos = JSON.parse(JSON.stringify([valor ?? {}].flat())) as Fila[];
         return cadena;
       };
-    const contesta = (elige: (filas: Fila[]) => unknown) =>
-      averia.tabla === tabla && (averia.op ?? op) === op
-        ? { data: null, error: new Error("la base no contesta") }
-        : { data: elige(resultado()), error: null };
+    const contesta = (elige: (filas: Fila[]) => unknown) => {
+      if (falla()) return { data: null, error: new Error("la base no contesta") };
+      if (choca()) return { data: null, error: { code: "23505", message: "repetida" } };
+      return { data: elige(resultado()), error: null };
+    };
     const metodos: Record<string, unknown> = {
       then: (listo: (r: unknown) => void) => listo(contesta((filas) => filas)),
       maybeSingle: async () => contesta((filas) => filas[0] ?? null),
@@ -118,13 +170,17 @@ export function enMemoria(
       neq: (c: string, v: unknown) => (filtros.push([c, (x) => x !== v]), cadena),
       is: (c: string, v: unknown) => (filtros.push([c, (x) => (x ?? null) === v]), cadena),
       in: (c: string, vs: unknown[]) => (filtros.push([c, (x) => vs.includes(x)]), cadena),
-      // Solo para «esta lista sigue vacía», que en PostgREST se escribe `eq.{}`.
       filter: (c: string, op: string, v: unknown) => {
-        if (op !== "eq" || v !== "{}") throw new Error(`Filtro sin imitar: ${c} ${op} ${String(v)}`);
-        filtros.push([c, (x) => Array.isArray(x) && x.length === 0]);
+        if (op === "is") filtros.push([c, (x) => (x ?? null) === v]);
+        // «Esta lista sigue vacía», que en PostgREST se escribe `eq.{}`.
+        else if (op === "eq" && v === "{}") filtros.push([c, (x) => Array.isArray(x) && x.length === 0]);
+        else if (op === "eq") filtros.push([c, (x) => x === v]);
+        else throw new Error(`Filtro sin imitar: ${c} ${op} ${String(v)}`);
         return cadena;
       },
-      gt: (c: string, v: number) => (filtros.push([c, (x) => Number(x) > v]), cadena),
+      gt: (c: string, v: number | string) =>
+        (filtros.push([c, (x) => (typeof v === "string" ? String(x) > v : Number(x) > v)]), cadena),
+      lt: (c: string, v: string) => (filtros.push([c, (x) => String(x) < v]), cadena),
       lte: (c: string, v: string) => (filtros.push([c, (x) => String(x) <= v]), cadena),
       // Solo por `position`, que es la única que decide algo aquí (la siguiente).
       order: (columna: string, opciones?: { ascending?: boolean }) => {

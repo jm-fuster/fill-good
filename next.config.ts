@@ -114,11 +114,6 @@ const nextConfig: NextConfig = {
     // Subir de versión lo decide una persona; los fallos de seguridad los avisa
     // Dependabot.
     agentUpgrade: false,
-    // Tickets: imágenes comprimidas + PDFs pueden pasar de 1 MB (límite por
-    // defecto de los Server Actions).
-    serverActions: {
-      bodySizeLimit: "10mb",
-    },
     // Router Cache (cliente): mantiene el segmento de página cacheado 30 s. En
     // Next 16 el default de `dynamic` es 0 (nada de caché), así que cada toque en
     // la bottom nav re-renderiza la página en el servidor. Con 30 s, volver a una

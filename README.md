@@ -89,10 +89,10 @@ lateral y las hojas que suben desde abajo, diálogos centrados.
   el resumen mensual.
 
 Las lecturas van en Server Components y las escrituras en Server Actions, menos
-las de la lista de la compra, que tienen que aguantar sin cobertura. Toda
-consulta a una tabla con `household_id` filtra además por el hogar activo: la
-RLS solo comprueba que eres miembro, y quien está en dos hogares vería las filas
-de los dos mezcladas.
+las de la lista de la compra, que tienen que aguantar sin cobertura, y lo que
+escribe la IA, que tarda hasta un minuto. Toda consulta a una tabla con
+`household_id` filtra además por el hogar activo: la RLS solo comprueba que eres
+miembro, y quien está en dos hogares vería las filas de los dos mezcladas.
 
 ## Algunas decisiones
 
@@ -126,6 +126,13 @@ envía cuando se puede. Sin red no hay forma de saber si un envío llegó, así 
 repetirlo no puede cambiar nada: se manda «cantidad 3» y no «suma 1», y el id de
 cada fila nueva lo pone el móvil. Va por una ruta propia y no por Server Actions,
 porque Next las pone en cola y una que no contesta retiene a las demás.
+
+**Bloquear el móvil no estropea lo que está haciendo la IA.** Leer un ticket o
+montar la semana puede tardar un minuto. Bastaba con apagar la pantalla para que
+la app dijera «No se pudo leer el ticket» de uno que el servidor estaba acabando,
+y quien lo repetía lo tenía dos veces. Ahora el id lo pone el móvil y, si se
+corta la conexión, pregunta por él hasta que está. Mientras tanto se puede seguir
+usando la app.
 
 **Un cambio de modelo se mide antes de hacerlo.** `npm run compare:menu` genera
 semanas reales con varios modelos, con el mismo prompt y el schema de
@@ -168,8 +175,8 @@ defiende una regla que ni el compilador ni el lint pueden ver:
 | `check:fechas` | El calendario español, ejecutado en tres zonas horarias |
 | `check:lista` | La lista compartida frente a respuestas tardías, cambios cruzados y cobertura que va y viene |
 | `check:sin-cuenta` | La lista de quien no tiene cuenta: que no se pierda nada al guardarla ni al pasarla a un hogar, y que se abra sin cobertura |
-| `check:sesion` | Lo que se le pregunta a Clerk: cuándo vale el dato que ya va en el token, y que solo se ofrezca crear una cuenta, o dejar el correo en la lista de espera, si se puede |
-| `check:guardas` | Server Actions reales: no pisan lo ya cocinado ni dan por hecha una escritura que no tocó nada; guardar dos veces lo mismo en la lista no lo duplica, lo comprado hoy no hereda la fecha de lo que se acabó y cada cosa vuelve a entrar donde se guarda; los pasos que escribe la IA no pisan los que haya escrito alguien mientras tanto |
+| `check:sesion` | Lo que se le pregunta a Clerk: cuándo vale el dato que ya va en el token, que ese token se renueve si la IA tarda más de lo que dura, y que solo se ofrezca crear una cuenta, o dejar el correo en la lista de espera, si se puede |
+| `check:guardas` | Server Actions reales: no pisan lo ya cocinado ni dan por hecha una escritura que no tocó nada; guardar dos veces lo mismo en la lista no lo duplica, lo comprado hoy no hereda la fecha de lo que se acabó y cada cosa vuelve a entrar donde se guarda; lo que hace la IA no pisa lo que alguien haya cambiado mientras tanto, y si se corta la conexión ni se da por perdido ni se hace dos veces |
 | `check:menu` | Lo que sabe la IA antes de planificar y las reglas que reescriben la semana |
 | `check:aguanta` | Cuánto se dice que aguanta lo fresco sin fecha, y que nunca se dé por caducado |
 | `check:platos` | Qué platos salen con la despensa y qué producto vale por otro, que el botón prometa lo que luego enseña la pantalla y que las recetas del pack digan cómo se hacen |

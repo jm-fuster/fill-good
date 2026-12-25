@@ -38,3 +38,16 @@ export function slotLabel(key: string): string {
     [BREAKFAST, LUNCH, DINNER].find((s) => s.key === key)?.label ?? key
   );
 }
+
+/**
+ * «la cena del jueves», para nombrar un hueco dentro de una frase. Sin date-fns: este
+ * módulo lo carga el layout de la app, y con ella pesaban más todas las pantallas.
+ */
+export function slotOfDay(date: string, slot: string): string {
+  const article = slot === BREAKFAST.key ? "el" : "la";
+  const weekday = new Date(date).toLocaleDateString("es-ES", {
+    weekday: "long",
+    timeZone: "UTC",
+  });
+  return `${article} ${slotLabel(slot).toLowerCase()} del ${weekday}`;
+}

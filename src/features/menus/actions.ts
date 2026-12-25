@@ -9,7 +9,11 @@ import { format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 
 import { getModel } from "@/lib/ai/models";
-import { aiErrorForLog, classifyAiError } from "@/lib/ai/errors";
+import {
+  aiErrorForLog,
+  aiFailureMessage,
+  classifyAiError,
+} from "@/lib/ai/errors";
 import { serverFailureMessage } from "@/lib/server-failure";
 import { menuSchema, singleDishSchema } from "@/lib/ai/menu-schema";
 import {
@@ -47,6 +51,7 @@ import {
   getRestockCandidates,
   type RestockCandidate,
 } from "@/features/shopping-list/queries";
+import { sanitizeQuantity, trimIngredientName } from "@/features/recipes/ai-draft";
 import {
   getRecipeCostsForIds,
   getRecipeSignals,
@@ -62,7 +67,7 @@ import {
   type MenuPrefs,
   type MenuRule,
 } from "./queries";
-import { activeSlots, currentMealSlot, slotLabel } from "./slots";
+import { activeSlots, currentMealSlot, slotLabel, slotOfDay } from "./slots";
 import {
   buildCatalogIndex,
   collectRecentDishes,
@@ -113,8 +118,9 @@ export type MenuState = {
   /**
    * Lo pedido YA estaba hecho y no se ha escrito nada: el plato ya estaba
    * cocinado (`toggleEntryCookedAction`, y quien llama no debe volver a proponer
-   * el descuento de la despensa) o ya estaba en el menú de hoy
-   * (`addRecipeToMenuAction`).
+   * el descuento de la despensa), ya estaba en el menú de hoy
+   * (`addRecipeToMenuAction`) o no quedaba ningún hueco que generar
+   * (`generateMenuAction`).
    */
   already?: boolean;
   /** En qué hueco de hoy ha quedado el plato (`addRecipeToMenuAction`). */
@@ -127,6 +133,10 @@ export type MenuState = {
    * de éxito no tenía a qué menú apuntar durante esa ventana.
    */
   menuId?: string;
+  /** El plato que ha puesto la IA, para poder nombrarlo desde otra pantalla. */
+  dish?: string;
+  /** No se ha hecho porque el plato ya no es el que se ve: hay que releer la semana. */
+  outdated?: boolean;
   /** true si falta el consentimiento de IA: la UI debe pedirlo antes de reintentar. */
   needsAiConsent?: boolean;
 };
@@ -138,20 +148,24 @@ async function ensureMenu(
 ): Promise<string | null> {
   // La unicidad de `week_start` es POR hogar: sin el filtro, un usuario con dos
   // hogares con menú esa semana recibía dos filas y `.maybeSingle()` fallaba.
-  const { data: existing } = await supabase
-    .from("weekly_menus")
-    .select("id")
-    .eq("household_id", householdId)
-    .eq("week_start", weekStart)
-    .maybeSingle();
+  const find = () =>
+    supabase
+      .from("weekly_menus")
+      .select("id")
+      .eq("household_id", householdId)
+      .eq("week_start", weekStart)
+      .maybeSingle();
+  const { data: existing } = await find();
   if (existing) return existing.id;
 
-  const { data: created } = await supabase
+  const { data: created, error } = await supabase
     .from("weekly_menus")
     .insert({ household_id: householdId, week_start: weekStart })
     .select("id")
     .single();
-  return created?.id ?? null;
+  if (created) return created.id;
+  // Alguien la ha creado entre medias: vale igual.
+  return error?.code === "23505" ? ((await find()).data?.id ?? null) : null;
 }
 
 /**
@@ -185,6 +199,96 @@ type DishPayload = {
   ingredients: { name: string; quantity: number | null; unit: UnitType | null }[];
 };
 
+/** Un plato que se ha inventado la IA, con el id que tendrá su receta. */
+type InventedDish = DishPayload & { id: string; name: string; slot: string };
+
+/** Lo que cabe en `recipes`, que es algo que un modelo no sabe. */
+const MAX_DISH_NAME = 160;
+const MAX_DISH_DESCRIPTION = 5000;
+
+/** El nombre que le ha puesto la IA a un plato, listo para guardar. */
+function cleanDishName(name: string): string {
+  return name.trim().slice(0, MAX_DISH_NAME).trim();
+}
+
+/**
+ * Guarda como recetas los platos que se ha inventado la IA, fuera del recetario
+ * (`is_saved = false`). Dice si ha podido; si no, no deja nada a medias.
+ *
+ * Van todos en la misma escritura, así que uno solo que no cupiera en la base se
+ * llevaría por delante la semana entera: por eso se ajusta antes lo que venga largo o
+ * con cantidades imposibles.
+ */
+async function saveInventedDishes(
+  supabase: SupabaseClient<Database>,
+  dishes: InventedDish[],
+  recipe: { householdId: string; userId: string | null; servings: number },
+): Promise<boolean> {
+  if (dishes.length === 0) return true;
+  const { error } = await supabase.from("recipes").insert(
+    dishes.map((dish) => ({
+      id: dish.id,
+      household_id: recipe.householdId,
+      name: dish.name,
+      normalized_name: normalizeName(dish.name),
+      description: dish.description?.slice(0, MAX_DISH_DESCRIPTION) ?? null,
+      servings: recipe.servings,
+      meal_types: [dish.slot],
+      source: "ai",
+      created_by: recipe.userId,
+    })),
+  );
+  if (error) {
+    console.error("Error al guardar los platos inventados:", error);
+    return false;
+  }
+
+  const ingredients = dishes.flatMap((dish) =>
+    dish.ingredients.map((ing, position) => ({
+      recipe_id: dish.id,
+      household_id: recipe.householdId,
+      name: trimIngredientName(ing.name),
+      quantity: sanitizeQuantity(ing.quantity),
+      unit: ing.unit,
+      position,
+    })),
+  );
+  if (ingredients.length === 0) return true;
+  const { error: ingredientsErr } = await supabase
+    .from("recipe_ingredients")
+    .insert(ingredients);
+  if (!ingredientsErr) return true;
+  console.error("Error al guardar sus ingredientes:", ingredientsErr);
+  await discardInventedDishes(
+    supabase,
+    recipe.householdId,
+    dishes.map((dish) => dish.id),
+  );
+  return false;
+}
+
+/** Quita unas recetas inventadas que al final no van a ningún plato. */
+async function discardInventedDishes(
+  supabase: SupabaseClient<Database>,
+  householdId: string,
+  recipeIds: string[],
+): Promise<void> {
+  if (recipeIds.length === 0) return;
+  const { error } = await supabase
+    .from("recipes")
+    .delete()
+    .eq("household_id", householdId)
+    .eq("is_saved", false)
+    .in("id", recipeIds);
+  if (error) console.error("Error al quitar platos inventados:", error);
+}
+
+/**
+ * Las recetas con menos tiempo que esto no se limpian aunque no estén en ningún menú:
+ * puede ser otra petición que aún no ha puesto las suyas en su sitio.
+ */
+const ORPHAN_AFTER_MS = 10 * 60_000;
+
 /**
  * Housekeeping: borra las recetas efímeras (is_saved = false) del hogar que ya
  * no referencia ninguna entrada de menú. Se ejecuta tras regenerar para que la
@@ -198,7 +302,8 @@ async function cleanupOrphanEphemeralRecipes(
     .from("recipes")
     .select("id")
     .eq("household_id", householdId)
-    .eq("is_saved", false);
+    .eq("is_saved", false)
+    .lt("created_at", new Date(Date.now() - ORPHAN_AFTER_MS).toISOString());
   const ephemeralIds = (ephemeral ?? []).map((r) => r.id);
   if (ephemeralIds.length === 0) return;
 
@@ -504,21 +609,31 @@ function makeSavedRecipeResolver(savedRecipes: SavedRecipeForMenu[]) {
  *     variedad) y se cuentan en la validación de reglas.
  *   - "replace": rehace TODA la semana (comportamiento destructivo original),
  *     borrando también lo manual y lo fijado. La UI lo pide con confirmación.
+ *
+ * Las tres acciones que le piden platos a la IA las llama
+ * `/api/menus/generar/[requestId]` y no el navegador: tardan hasta un minuto y como
+ * Server Actions retendrían a las demás (`lib/ai/slow-answer.ts`). El id de la
+ * petición acaba siendo el de un plato, y es lo último que se escribe
+ * (`getMenuRequestAnswer`).
  */
 export async function generateMenuAction(
   weekStart: string,
-  mode: "fill" | "replace" = "fill",
+  mode: "fill" | "replace",
+  requestId: string,
 ): Promise<MenuState> {
   try {
-    return await generateMenu(weekStart, mode);
+    return await generateMenu(weekStart, mode, requestId);
   } catch (err) {
-    return { error: serverFailureMessage("generateMenuAction", err) };
+    return {
+      error: `No se pudo generar el menú. ${serverFailureMessage("generateMenuAction", err)}`,
+    };
   }
 }
 
 async function generateMenu(
   weekStart: string,
-  mode: "fill" | "replace" = "fill",
+  mode: "fill" | "replace",
+  requestId: string,
 ): Promise<MenuState> {
   const household = await getCurrentHousehold();
   if (!household) return { error: "No perteneces a ningún hogar." };
@@ -577,27 +692,25 @@ async function generateMenu(
     };
   }
 
-  const supabase = createServerSupabaseClient();
-
-  const rateError = await enforceAiRateLimit(supabase, "menu", household.id);
-  if (rateError) return { error: rateError };
-
-  const menuId = await ensureMenu(supabase, household.id, weekStart);
-  if (!menuId) return { error: "No se pudo crear el menú." };
-
   // Entradas que la regeneración conserva: las de días pasados y las ya
   // resueltas SIEMPRE, y en modo "fill" además las fijadas y las manuales. Se
   // cuentan para las reglas y se listan en el prompt para que la IA no las
   // repita.
-  const existingEntries = await getMenuEntries(menuId);
-  const preserved = existingEntries.filter(
-    (e) =>
-      isPast(e.date) ||
-      isResolved(e) ||
-      (mode === "fill" && (e.pinned || e.source === "manual")),
-  );
-  const occupiedSlots = new Set(preserved.map((e) => `${e.date}|${e.slot}`));
-  const pinnedLines: MenuPinnedLine[] = preserved
+  const isKept = (e: MenuEntry) =>
+    isPast(e.date) ||
+    isResolved(e) ||
+    (mode === "fill" && (e.pinned || e.source === "manual"));
+
+  const supabase = createServerSupabaseClient();
+  const menuId = await ensureMenu(supabase, household.id, weekStart);
+  if (!menuId) return { error: "No se pudo crear el menú." };
+
+  const [before, context] = await Promise.all([
+    getMenuEntries(menuId),
+    loadHouseholdMenuContext(household.id, weekStart),
+  ]);
+  const pinnedLines: MenuPinnedLine[] = before
+    .filter(isKept)
     .map((e): MenuPinnedLine | null => {
       if (!weekDays.includes(e.date)) return null;
       return {
@@ -611,7 +724,6 @@ async function generateMenu(
     })
     .filter((l): l is MenuPinnedLine => l !== null && l.name !== "");
 
-  const context = await loadHouseholdMenuContext(household.id, weekStart);
   const { prefs, savedRecipes, activeRules } = context;
   const slotKeys = activeSlots(prefs.planBreakfast).map((s) => s.key);
 
@@ -636,6 +748,26 @@ async function generateMenu(
           ).toLowerCase()}`,
       ),
   );
+
+  /** Los huecos que le tocan a la IA si se conservan esas entradas. */
+  const slotsToFill = (kept: MenuEntry[]) => {
+    const taken = new Set(kept.map((e) => `${e.date}|${e.slot}`));
+    return new Set(
+      weekDays.flatMap((date, dayIndex) =>
+        slotKeys
+          .filter((slot) => !isPast(date) && !isSkipped(dayIndex, slot))
+          .map((slot) => `${date}|${slot}`)
+          .filter((key) => !taken.has(key)),
+      ),
+    );
+  };
+  // Va antes del rate limit: no se gasta una petición en una semana sin huecos.
+  if (slotsToFill(before.filter(isKept)).size === 0) {
+    return { ok: true, already: true, menuId };
+  }
+
+  const rateError = await enforceAiRateLimit(supabase, "menu", household.id);
+  if (rateError) return { error: rateError };
 
   let generated;
   try {
@@ -669,17 +801,16 @@ async function generateMenu(
     // Cuota devuelta si Google no llegó a generar (ver `refundAiUsage`).
     const kind = classifyAiError(err);
     await refundAiUsage("menu", household.id, kind);
-    return {
-      error:
-        kind === "rate_limit"
-          ? "El servicio de IA está saturado ahora mismo. Espera un minuto y vuelve a intentarlo."
-          : kind === "timeout"
-            ? "La generación del menú tardó demasiado. Vuelve a intentarlo."
-            : kind === "config"
-              ? "La generación con IA no está bien configurada. Repetirlo no lo va a arreglar: hay que revisar la configuración de la app."
-              : "No se pudo generar el menú. Inténtalo de nuevo.",
-    };
+    return { error: aiFailureMessage("generar el menú", kind) };
   }
+
+  // La semana se vuelve a leer porque la IA puede tardar un minuto, y mientras tanto
+  // la app se sigue usando. Lo que haya aparecido lo ha puesto alguien, y se queda.
+  const known = new Set(before.map((e) => e.id));
+  const now = await getMenuEntries(menuId);
+  const preserved = now.filter((e) => isKept(e) || !known.has(e.id));
+  const toFill = slotsToFill(preserved);
+  if (toFill.size === 0) return { ok: true, already: true, menuId };
 
   // --- Construir la estructura para validar reglas ---
   const savedResolver = makeSavedRecipeResolver(savedRecipes);
@@ -695,23 +826,19 @@ async function generateMenu(
   // marcado `locked`, que además cierra los que quedaron vacíos.
   const generatedByIndex = new Map(generated.days.map((d) => [d.day_index, d]));
   const structDays: MenuDay[] = [];
-  // Huecos que la IA tenía que rellenar y platos que puso en ellos. El schema ya
+  // Platos que ha puesto la IA en los huecos que le tocaban. El schema ya
   // no exige platos por hueco (ver `menu-schema.ts`: un hueco vacío es una
   // respuesta legítima y rechazar la respuesta entera por eso dejaba sin menú a
   // los hogares con un hueco cerrado), así que el «no ha generado nada» se
   // detecta aquí, que es donde se le puede decir al usuario que reintente.
-  let openSlots = 0;
   let aiDishes = 0;
   for (let dayIndex = 0; dayIndex < weekDays.length; dayIndex += 1) {
     const date = weekDays[dayIndex];
-    const locked = isPast(date);
     const genDay = generatedByIndex.get(dayIndex);
     const meals: MenuMeal[] = slotKeys.map((slot) => {
-      // Cerrado por pasado o porque el hogar no quiere que se planifique.
-      const closed = locked || isSkipped(dayIndex, slot);
       // Hueco conservado o cerrado: sus platos son inmutables; ignoramos la
       // propuesta de la IA para ese hueco.
-      if (closed || occupiedSlots.has(`${date}|${slot}`)) {
+      if (!toFill.has(`${date}|${slot}`)) {
         const dishes: MenuDish[] = preserved
           .filter((e) => e.date === date && e.slot === slot)
           .map((e) => ({
@@ -719,33 +846,36 @@ async function generateMenu(
             name: e.recipeName ?? e.freeText ?? "",
             immutable: true,
           }));
-        return { slot, dishes, locked: closed };
+        // Cerrado por pasado o porque el hogar no quiere que se planifique.
+        return { slot, dishes, locked: isPast(date) || isSkipped(dayIndex, slot) };
       }
-      openSlots += 1;
       const m = genDay?.meals.find((x) => x.slot === slot);
-      const dishes: MenuDish[] = (m?.dishes ?? []).slice(0, MAX_DISHES_PER_SLOT).map((dish) => {
-        const payload: DishPayload = {
-          description: dish.description,
-          ingredients: dish.ingredients.map((ing) => ({
-            name: ing.name,
-            quantity: ing.quantity,
-            unit: ing.unit,
-          })),
-        };
-        const savedRecipeId = savedResolver.resolve(
-          dish.saved_recipe_id,
-          dish.recipe_name,
-        );
-        return {
-          savedRecipeId,
-          // El nombre de la RECETA si la hay: es el que llevan los platos de las
-          // semanas anteriores, contra los que se compara para no repetir.
-          name:
-            (savedRecipeId && savedResolver.byId.get(savedRecipeId)?.name) ||
+      const dishes: MenuDish[] = (m?.dishes ?? [])
+        .map((dish) => {
+          const payload: DishPayload = {
+            description: dish.description,
+            ingredients: dish.ingredients.map((ing) => ({
+              name: ing.name,
+              quantity: ing.quantity,
+              unit: ing.unit,
+            })),
+          };
+          const savedRecipeId = savedResolver.resolve(
+            dish.saved_recipe_id,
             dish.recipe_name,
-          payload,
-        };
-      });
+          );
+          return {
+            savedRecipeId,
+            // El nombre de la RECETA si la hay: es el que llevan los platos de
+            // las semanas anteriores, contra los que se compara para no repetir.
+            name:
+              (savedRecipeId && savedResolver.byId.get(savedRecipeId)?.name) ||
+              cleanDishName(dish.recipe_name),
+            payload,
+          };
+        })
+        .filter((dish) => dish.name !== "")
+        .slice(0, MAX_DISHES_PER_SLOT);
       aiDishes += dishes.length;
       return { slot, dishes };
     });
@@ -754,12 +884,10 @@ async function generateMenu(
 
   // Ni un solo plato para toda una semana por rellenar: eso no es un menú con
   // huecos, es una generación que no ha salido. Se dice y se puede reintentar,
-  // en vez de dejar al hogar mirando catorce huecos vacíos sin explicación. Con
-  // `openSlots` a cero no hay nada que reprochar: en modo "fill" puede estar
-  // todo conservado o cerrado, y entonces no había nada que generar.
-  if (openSlots > 0 && aiDishes === 0) {
+  // en vez de dejar al hogar mirando catorce huecos vacíos sin explicación.
+  if (aiDishes === 0) {
     console.error("La IA no propuso ningún plato para la semana", { weekStart });
-    return { error: "No se pudo generar el menú. Inténtalo de nuevo." };
+    return { error: aiFailureMessage("generar el menú", "other") };
   }
 
   // Reglas de frecuencia enriquecidas con los metadatos de su receta.
@@ -778,113 +906,77 @@ async function generateMenu(
     validatable,
   );
 
-  // --- Inserción sin contaminar la tabla recipes ---
-  // "replace" arrasa el resto de la semana; "fill" borra solo lo generado por IA
-  // que no esté fijado y deja intactas las entradas conservadas. El `gte` de la
-  // fecha es lo que salva los días ya vividos —y el "lo cocinamos" que llevan
-  // dentro— del borrado de las dos ramas; los dos `is` salvan lo de HOY que ya
-  // se resolvió, que por fecha sí entraría (mismo motivo que `isResolved`, y
-  // aquí es donde se ejecuta de verdad: el filtro de `preserved` decide qué
-  // cuenta para las reglas, este decide qué sobrevive).
-  const deleteFromToday = supabase
-    .from("menu_entries")
-    .delete()
-    .eq("household_id", household.id)
-    .eq("menu_id", menuId)
-    .gte("date", today)
-    .is("cooked_at", null)
-    .is("skipped_at", null);
-  if (mode === "replace") {
-    await deleteFromToday;
-  } else {
-    await deleteFromToday.eq("source", "ai").eq("pinned", false);
-  }
-
-  for (const day of patched.days) {
+  // --- Guardar la semana ---
+  const inventedDishes: InventedDish[] = [];
+  const newEntries = patched.days.flatMap((day) => {
     const date = weekDays[day.dayIndex];
-    if (!date) continue;
-    // Un día pasado no recibe platos nuevos. El validador ya no coloca nada en
-    // él (`locked`), así que esto es el cinturón sobre los tirantes.
-    if (isPast(date)) continue;
-    for (const meal of day.meals) {
-      // Los huecos conservados ya están en la BD: no se tocan.
-      if (occupiedSlots.has(`${date}|${meal.slot}`)) continue;
-      let position = 0;
-      for (const dish of meal.dishes) {
-        // Los platos inmutables (conservados) no se reinsertan.
-        if (dish.immutable) continue;
-        // Receta guardada: enlace directo, sin crear fila nueva.
-        if (dish.savedRecipeId) {
-          await supabase.from("menu_entries").insert({
-            menu_id: menuId,
-            household_id: household.id,
-            date,
-            meal_slot: meal.slot,
-            recipe_id: dish.savedRecipeId,
-            position,
-            source: "ai",
-          });
-          position += 1;
-          continue;
-        }
-        // Marcador de exceso recortado: texto libre "(elegir plato)".
-        if (dish.placeholder) {
-          await supabase.from("menu_entries").insert({
-            menu_id: menuId,
-            household_id: household.id,
-            date,
-            meal_slot: meal.slot,
-            free_text: dish.name,
-            position,
-            source: "ai",
-          });
-          position += 1;
-          continue;
-        }
-        // Plato inventado: receta efímera (is_saved = false) desde el payload.
-        const payload = (dish.payload ?? null) as DishPayload | null;
-        const { data: recipe } = await supabase
-          .from("recipes")
-          .insert({
-            household_id: household.id,
+    if (!date) return [];
+    return day.meals.flatMap((meal) => {
+      // Los huecos conservados ya están en la BD, y un día pasado o cerrado no recibe
+      // platos nuevos. El validador ya no coloca nada en ellos (`immutable`,
+      // `locked`), así que esto es el cinturón sobre los tirantes.
+      if (!toFill.has(`${date}|${meal.slot}`)) return [];
+      // Dos platos no pueden compartir posición, y los que hay ahora en el hueco no
+      // salen hasta que entran estos.
+      const used = new Set(
+        now
+          .filter((e) => e.date === date && e.slot === meal.slot)
+          .map((e) => e.position),
+      );
+      return meal.dishes.map((dish) => {
+        let position = 0;
+        while (used.has(position)) position += 1;
+        used.add(position);
+        let recipeId = dish.savedRecipeId;
+        // Plato inventado: receta efímera (is_saved = false) desde el payload. Un
+        // marcador de exceso recortado no lo es: va como texto, «(elegir plato)».
+        if (!recipeId && !dish.placeholder) {
+          recipeId = crypto.randomUUID();
+          const { description = null, ingredients = [] } = (dish.payload ??
+            {}) as Partial<DishPayload>;
+          inventedDishes.push({
+            id: recipeId,
             name: dish.name,
-            normalized_name: normalizeName(dish.name),
-            description: payload?.description ?? null,
-            servings: prefs.servings,
-            meal_types: [meal.slot],
-            source: "ai",
-            created_by: userId,
-          })
-          .select("id")
-          .single();
-        if (!recipe) continue;
-
-        const ings = payload?.ingredients ?? [];
-        if (ings.length > 0) {
-          await supabase.from("recipe_ingredients").insert(
-            ings.map((ing, position) => ({
-              recipe_id: recipe.id,
-              household_id: household.id,
-              name: ing.name,
-              quantity: ing.quantity,
-              unit: ing.unit,
-              position,
-            })),
-          );
+            slot: meal.slot,
+            description,
+            ingredients,
+          });
         }
-
-        await supabase.from("menu_entries").insert({
+        return {
+          id: crypto.randomUUID(),
           menu_id: menuId,
           household_id: household.id,
           date,
           meal_slot: meal.slot,
-          recipe_id: recipe.id,
+          recipe_id: recipeId,
+          free_text: recipeId ? null : dish.name,
           position,
           source: "ai",
-        });
-        position += 1;
-      }
-    }
+        };
+      });
+    });
+  });
+
+  const notSaved = { error: "No se pudo guardar el menú. Vuelve a intentarlo." };
+  const invented = await saveInventedDishes(supabase, inventedDishes, {
+    householdId: household.id,
+    userId,
+    servings: prefs.servings,
+  });
+  if (!invented) return notSaved;
+
+  const swapped = await swapEntries(supabase, household.id, {
+    newEntries,
+    old: now.filter((e) => !preserved.includes(e)),
+    mode,
+  });
+  if (!swapped) {
+    await discardInventedDishes(
+      supabase,
+      household.id,
+      inventedDishes.map((dish) => dish.id),
+    );
+    return notSaved;
   }
 
   await supabase
@@ -893,11 +985,80 @@ async function generateMenu(
     .eq("household_id", household.id)
     .eq("id", menuId);
 
+  // Con esto se da por hecha la petición (`getMenuRequestAnswer`), así que va detrás de
+  // todo lo que hay que ver al abrir la semana.
+  const { error: markErr } = await supabase
+    .from("menu_entries")
+    .update({ id: requestId })
+    .eq("household_id", household.id)
+    .eq("id", newEntries[0].id);
+  if (markErr) console.error("Error al marcar el menú como hecho:", markErr);
+
   // Limpia recetas efímeras huérfanas de generaciones anteriores.
   await cleanupOrphanEphemeralRecipes(supabase, household.id);
-
-  revalidatePath("/menus");
   return { ok: true, menuId };
+}
+
+/**
+ * Cambia unos platos por otros. Dice si ha podido; si no, la semana se queda como
+ * estaba.
+ *
+ * Primero entran los nuevos, de una vez, y después salen los viejos. Al revés, que es
+ * como se hacía, un fallo entre lo uno y lo otro dejaba al hogar sin ninguna semana.
+ */
+async function swapEntries(
+  supabase: SupabaseClient<Database>,
+  householdId: string,
+  {
+    newEntries,
+    old,
+    mode,
+  }: {
+    newEntries: (Database["public"]["Tables"]["menu_entries"]["Insert"] & {
+      id: string;
+    })[];
+    old: MenuEntry[];
+    mode: "fill" | "replace";
+  },
+): Promise<boolean> {
+  const { error: insertErr } = await supabase
+    .from("menu_entries")
+    .insert(newEntries);
+  if (insertErr) {
+    console.error("Error al guardar el menú:", insertErr);
+    return false;
+  }
+  if (old.length === 0) return true;
+
+  // "replace" arrasa el resto de la semana; "fill" borra solo lo generado por IA que
+  // no esté fijado. Lo que se conserva ya no viene en `old`, pero se acaba de leer y
+  // aquí se exige otra vez: los dos `is` son los que salvan un «Lo cocinamos» que
+  // haya entrado justo en medio.
+  const deleteOld = supabase
+    .from("menu_entries")
+    .delete()
+    .eq("household_id", householdId)
+    .in(
+      "id",
+      old.map((e) => e.id),
+    )
+    .is("cooked_at", null)
+    .is("skipped_at", null);
+  const { error: deleteErr } = await (mode === "replace"
+    ? deleteOld
+    : deleteOld.eq("source", "ai").eq("pinned", false));
+  if (!deleteErr) return true;
+
+  console.error("Error al quitar el menú anterior:", deleteErr);
+  await supabase
+    .from("menu_entries")
+    .delete()
+    .eq("household_id", householdId)
+    .in(
+      "id",
+      newEntries.map((e) => e.id),
+    );
+  return false;
 }
 
 /**
@@ -1330,10 +1491,11 @@ export async function toggleEntryPinnedAction(
 }
 
 /**
- * Pide UN plato a la IA para un hueco concreto y lo materializa, devolviendo el
- * `recipe_id` con el que enlazar la entrada: la receta del recetario que el
- * modelo haya elegido o una receta efímera nueva (`is_saved = false`) creada a
- * partir de su payload.
+ * Pide UN plato a la IA para un hueco concreto y lo materializa, devolviendo la
+ * receta con la que enlazar la entrada: la del recetario que el modelo haya elegido
+ * o una efímera nueva (`is_saved = false`) creada a partir de su payload. Si después
+ * no se puede enlazar, quien llama la quita (`discardInventedDishes`, que con las del
+ * recetario no hace nada).
  *
  * Lo comparten los dos gestos de "un solo plato" —1 llamada pequeña a Gemini,
  * aceptable en free tier—: «Otra idea» (N2), que sustituye una entrada, y
@@ -1363,9 +1525,9 @@ async function generateDishForSlot({
   slot: string;
   /** Entrada que se va a sustituir, o null si el hueco está vacío. */
   currentEntryId: string | null;
-  /** Qué se genera, para el mensaje de error ("otra idea", "el plato"). */
+  /** Qué se hace, para el mensaje de error («generar la cena del jueves»). */
   what: string;
-}): Promise<{ recipeId?: string; error?: string }> {
+}): Promise<{ recipe?: { id: string; name: string }; error?: string }> {
   const [context, menuEntries] = await Promise.all([
     loadHouseholdMenuContext(householdId, weekStart),
     getMenuEntries(menuId),
@@ -1419,68 +1581,45 @@ async function generateDishForSlot({
     // habían apuntado antes de llamar.
     const kind = classifyAiError(err);
     await refundAiUsage("menu", householdId, kind);
-    return {
-      error:
-        kind === "rate_limit"
-          ? "El servicio de IA está saturado ahora mismo. Espera un minuto y vuelve a intentarlo."
-          : kind === "timeout"
-            ? "La generación tardó demasiado. Vuelve a intentarlo."
-            : kind === "config"
-              ? "La generación con IA no está bien configurada. Repetirlo no lo va a arreglar: hay que revisar la configuración de la app."
-              : `No se pudo generar ${what}. Inténtalo de nuevo.`,
-    };
+    return { error: aiFailureMessage(what, kind) };
   }
 
   const resolver = makeSavedRecipeResolver(savedRecipes);
   const savedId = resolver.resolve(dish.saved_recipe_id, dish.recipe_name);
+  const name =
+    (savedId && resolver.byId.get(savedId)?.name) ||
+    cleanDishName(dish.recipe_name);
 
   // La misma red que la semana entera: si repite un plato de las dos semanas
   // anteriores, se cambia por una receta que no esté ya en esta ni sea la que se
   // quería cambiar.
   const fresh = freshAlternative(
-    {
-      savedRecipeId: savedId,
-      name: (savedId && resolver.byId.get(savedId)?.name) || dish.recipe_name,
-    },
+    { savedRecipeId: savedId, name },
     slot,
     currentDish ? [...otherDishes, currentDish] : otherDishes,
     repeatContext(context),
   );
-  if (fresh) return { recipeId: fresh.id };
+  if (fresh) return { recipe: { id: fresh.id, name: fresh.name } };
 
-  // Determina el recipe_id destino: receta guardada o receta efímera nueva.
-  if (savedId) return { recipeId: savedId };
+  // Determina la receta destino: una guardada o una efímera nueva.
+  if (savedId) return { recipe: { id: savedId, name } };
 
-  const { data: recipe } = await supabase
-    .from("recipes")
-    .insert({
-      household_id: householdId,
-      name: dish.recipe_name,
-      normalized_name: normalizeName(dish.recipe_name),
-      description: dish.description ?? null,
-      servings: prefs.servings,
-      meal_types: [slot],
-      source: "ai",
-      created_by: userId,
-    })
-    .select("id")
-    .single();
-  if (!recipe) return { error: "No se pudo crear el plato." };
-
-  if (dish.ingredients.length > 0) {
-    await supabase.from("recipe_ingredients").insert(
-      dish.ingredients.map((ing, position) => ({
-        recipe_id: recipe.id,
-        household_id: householdId,
-        name: ing.name,
-        quantity: ing.quantity,
-        unit: ing.unit,
-        position,
-      })),
-    );
-  }
-
-  return { recipeId: recipe.id };
+  const recipe = { id: crypto.randomUUID(), name };
+  const saved =
+    name !== "" &&
+    (await saveInventedDishes(
+      supabase,
+      [
+        {
+          ...recipe,
+          slot,
+          description: dish.description,
+          ingredients: dish.ingredients,
+        },
+      ],
+      { householdId, userId, servings: prefs.servings },
+    ));
+  return saved ? { recipe } : { error: aiFailureMessage(what, "other") };
 }
 
 /**
@@ -1491,16 +1630,20 @@ async function generateDishForSlot({
  */
 export async function rerollMenuEntryAction(
   entryId: string,
+  requestId: string,
 ): Promise<MenuState> {
   try {
-    return await rerollMenuEntry(entryId);
+    return await rerollMenuEntry(entryId, requestId);
   } catch (err) {
-    return { error: serverFailureMessage("rerollMenuEntryAction", err) };
+    return {
+      error: `No se pudo cambiar el plato. ${serverFailureMessage("rerollMenuEntryAction", err)}`,
+    };
   }
 }
 
 async function rerollMenuEntry(
   entryId: string,
+  requestId: string,
 ): Promise<MenuState> {
   const household = await getCurrentHousehold();
   if (!household) return { error: "No perteneces a ningún hogar." };
@@ -1520,12 +1663,14 @@ async function rerollMenuEntry(
   const { data: entry } = await supabase
     .from("menu_entries")
     .select(
-      "menu_id, date, meal_slot, cooked_at, skipped_at, menu:weekly_menus(week_start)",
+      "menu_id, date, meal_slot, cooked_at, skipped_at, recipe_id, free_text, recipe:recipes(name), menu:weekly_menus(week_start)",
     )
     .eq("household_id", household.id)
     .eq("id", entryId)
     .maybeSingle();
-  if (!entry) return { error: "No se encontró la entrada del menú." };
+  if (!entry) {
+    return { error: "Ese plato ya no está en el menú.", outdated: true };
+  }
 
   /*
     Un plato ya RESUELTO —cocinado o «no se hizo»— no se cambia por otra idea:
@@ -1547,6 +1692,7 @@ async function rerollMenuEntry(
   if (entry.cooked_at || entry.skipped_at) {
     return {
       error: "Ese plato ya está resuelto: para cambiarlo, deshaz la marca.",
+      outdated: true,
     };
   }
 
@@ -1564,21 +1710,23 @@ async function rerollMenuEntry(
   const rateError = await enforceAiRateLimit(supabase, "menu", household.id);
   if (rateError) return { error: rateError };
 
-  const dish = await generateDishForSlot({
+  const { recipe: current, menu } = entry as unknown as {
+    recipe: { name: string } | null;
+    menu: { week_start: string } | null;
+  };
+  const was = current?.name ?? entry.free_text;
+  const dishName = was ? `«${was}»` : "el plato";
+  const { recipe, error: aiErr } = await generateDishForSlot({
     supabase,
     householdId: household.id,
     userId,
     menuId: entry.menu_id,
-    weekStart:
-      (entry as { menu: { week_start: string } | null }).menu?.week_start ??
-      getWeekStart(),
+    weekStart: menu?.week_start ?? getWeekStart(),
     slot: entry.meal_slot,
     currentEntryId: entryId,
-    what: "otra idea",
+    what: `cambiar ${dishName}`,
   });
-  if (!dish.recipeId) {
-    return { error: dish.error ?? "No se pudo cambiar el plato." };
-  }
+  if (!recipe) return { error: aiErr };
 
   // Reemplaza la entrada en su sitio: nueva receta, sin texto libre, source 'ai'
   // y sin cocinar. Con el veto de arriba `cooked_at` ya llega a null; se deja
@@ -1589,11 +1737,14 @@ async function rerollMenuEntry(
   // piensa, o de la pareja desde su móvil—. Por eso se vuelve a exigir en la
   // escritura (`.is(…, null)`) y se cuentan las filas: sin eso, el update
   // borraba el `cooked_at` recién puesto y el descuento de la despensa se
-  // quedaba pagando un plato retirado.
+  // quedaba pagando un plato retirado. Y por lo mismo se exige que el plato siga
+  // siendo el que se pidió cambiar: puede haberlo cambiado alguien a mano.
   const { data: tocadas, error } = await supabase
     .from("menu_entries")
     .update({
-      recipe_id: dish.recipeId,
+      // Con el id de la petición: así se sabe que está hecha (`getMenuRequestAnswer`).
+      id: requestId,
+      recipe_id: recipe.id,
       free_text: null,
       source: "ai",
       cooked_at: null,
@@ -1602,22 +1753,23 @@ async function rerollMenuEntry(
     .eq("id", entryId)
     .is("cooked_at", null)
     .is("skipped_at", null)
+    .filter("recipe_id", entry.recipe_id === null ? "is" : "eq", entry.recipe_id)
+    .filter("free_text", entry.free_text === null ? "is" : "eq", entry.free_text)
     .select("id");
-  if (error) return { error: "No se pudo cambiar el plato." };
-  if (!tocadas || tocadas.length === 0) {
+  if (error || tocadas.length === 0) {
+    if (error) console.error("Error al cambiar el plato:", error);
     // La receta efímera recién generada se queda sin entrada: fuera.
-    await cleanupOrphanEphemeralRecipes(supabase, household.id);
+    await discardInventedDishes(supabase, household.id, [recipe.id]);
+    if (error) return { error: aiFailureMessage(`cambiar ${dishName}`, "other") };
     return {
-      error:
-        "Mientras pensaba, ese plato se ha marcado o ya no está: no lo he cambiado.",
+      error: `No se ha tocado ${dishName}: ha cambiado mientras tanto o ya no está en el menú.`,
+      outdated: true,
     };
   }
 
   // La receta efímera anterior puede haber quedado huérfana.
   await cleanupOrphanEphemeralRecipes(supabase, household.id);
-
-  revalidatePath("/menus");
-  return { ok: true };
+  return { ok: true, menuId: entry.menu_id, dish: recipe.name };
 }
 
 /**
@@ -1632,11 +1784,14 @@ export async function generateSlotEntryAction(
   weekStart: string,
   date: string,
   slot: string,
+  requestId: string,
 ): Promise<MenuState> {
   try {
-    return await generateSlotEntry(weekStart, date, slot);
+    return await generateSlotEntry(weekStart, date, slot, requestId);
   } catch (err) {
-    return { error: serverFailureMessage("generateSlotEntryAction", err) };
+    return {
+      error: `No se pudo generar el plato. ${serverFailureMessage("generateSlotEntryAction", err)}`,
+    };
   }
 }
 
@@ -1644,6 +1799,7 @@ async function generateSlotEntry(
   weekStart: string,
   date: string,
   slot: string,
+  requestId: string,
 ): Promise<MenuState> {
   const household = await getCurrentHousehold();
   if (!household) return { error: "No perteneces a ningún hogar." };
@@ -1676,7 +1832,8 @@ async function generateSlotEntry(
   const menuId = await ensureMenu(supabase, household.id, weekStart);
   if (!menuId) return { error: "No se pudo crear el menú." };
 
-  const dish = await generateDishForSlot({
+  const what = `generar ${slotOfDay(date, slot)}`;
+  const { recipe, error: aiErr } = await generateDishForSlot({
     supabase,
     householdId: household.id,
     userId,
@@ -1684,11 +1841,9 @@ async function generateSlotEntry(
     weekStart,
     slot,
     currentEntryId: null,
-    what: "el plato",
+    what,
   });
-  if (!dish.recipeId) {
-    return { error: dish.error ?? "No se pudo añadir el plato." };
-  }
+  if (!recipe) return { error: aiErr };
 
   const position = await nextPosition(
     supabase,
@@ -1699,18 +1854,23 @@ async function generateSlotEntry(
   );
 
   const { error } = await supabase.from("menu_entries").insert({
+    // Con el id de la petición: así se sabe que está hecha (`getMenuRequestAnswer`).
+    id: requestId,
     menu_id: menuId,
     household_id: household.id,
     date,
     meal_slot: slot,
-    recipe_id: dish.recipeId,
+    recipe_id: recipe.id,
     position,
     source: "ai",
   });
-  if (error) return { error: "No se pudo añadir el plato." };
+  if (error) {
+    console.error("Error al guardar el plato:", error);
+    await discardInventedDishes(supabase, household.id, [recipe.id]);
+    return { error: aiFailureMessage(what, "other") };
+  }
 
-  revalidatePath("/menus");
-  return { ok: true };
+  return { ok: true, menuId, dish: recipe.name };
 }
 
 /**

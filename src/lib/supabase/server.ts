@@ -1,10 +1,10 @@
 import "server-only";
 
-import { auth } from "@clerk/nextjs/server";
 import { createClient } from "@supabase/supabase-js";
 
 import type { Database } from "./types";
 import { fetchWithJwtRetry } from "./jwt-retry";
+import { sessionToken } from "./session-token";
 
 // Clave pública (segura en cliente). Supabase renombró la anon key a
 // "publishable key"; aceptamos ambos nombres según lo que copie el usuario.
@@ -30,9 +30,7 @@ export function createServerSupabaseClient() {
   }
 
   return createClient<Database>(SUPABASE_URL, SUPABASE_KEY, {
-    async accessToken() {
-      return (await auth()).getToken();
-    },
+    accessToken: sessionToken,
     // Reintenta rechazos PGRST303 ("JWT not yet valid") por desfase de reloj.
     global: { fetch: fetchWithJwtRetry },
   });

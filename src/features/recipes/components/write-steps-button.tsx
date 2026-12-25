@@ -1,7 +1,7 @@
 import { Sparkles } from "lucide-react";
 
+import { AiWaitHint } from "@/components/ai-wait-hint";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 
 /**
  * Pedirle a la IA los pasos que le faltan a una receta, y lo que se ve mientras los
@@ -32,15 +32,7 @@ export function WriteStepsButton({
         <Sparkles aria-hidden />
         {writing ? "Escribiendo…" : "Escribir los pasos con IA"}
       </Button>
-      {writing ? (
-        <p
-          role="status"
-          className={cn("text-xs text-muted-foreground", hintClassName)}
-        >
-          Suele tardar menos de medio minuto. Puedes seguir usando la app mientras
-          tanto.
-        </p>
-      ) : null}
+      {writing ? <AiWaitHint className={hintClassName} /> : null}
     </>
   );
 }

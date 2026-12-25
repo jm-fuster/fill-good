@@ -7,6 +7,7 @@ import {
   CacheableResponsePlugin,
   ExpirationPlugin,
   NetworkFirst,
+  NetworkOnly,
   Serwist,
   StaleWhileRevalidate,
   Strategy,
@@ -244,6 +245,17 @@ const serwist = new Serwist({
         sameOrigin && /^\/_next\/static\/.+\.(js|css|svg)$/.test(url.pathname),
       handler: async ({ request, url }) =>
         (await savedListAsset(url.pathname)) ?? fetch(request),
+    },
+    // Preguntarle al servidor cómo va algo (`fetchWithSession`) no puede contestarse
+    // con lo que dijo hace un rato, y la `defaultCache` guarda las lecturas de `/api/`
+    // y da la guardada cuando no hay red. La foto del menú se pide sin `no-store` y
+    // sigue como estaba.
+    {
+      matcher: ({ request, url, sameOrigin }) =>
+        sameOrigin &&
+        url.pathname.startsWith("/api/") &&
+        request.cache === "no-store",
+      handler: new NetworkOnly(),
     },
     ...defaultCache,
   ],

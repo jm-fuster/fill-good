@@ -106,6 +106,26 @@ export const slotTargetSchema = z.object({
   slot: mealSlot,
 });
 
+/**
+ * Lo que se le pide a la IA para el menú (`POST /api/menus/generar/[requestId]`): la
+ * semana, el plato de un hueco u otra idea para uno que ya está puesto.
+ */
+export const menuRequestSchema = z.object({
+  // Se mira aquí porque la base no lo ve hasta el final, con la IA ya gastada.
+  id: z.string().uuid(),
+  asked: z.discriminatedUnion("kind", [
+    z.object({
+      kind: z.literal("week"),
+      weekStart: isoDate,
+      mode: z.enum(["fill", "replace"]),
+    }),
+    slotTargetSchema.extend({ kind: z.literal("slot") }),
+    z.object({ kind: z.literal("dish"), entryId: z.string().uuid() }),
+  ]),
+});
+
+export type MenuRequest = z.infer<typeof menuRequestSchema>;
+
 /** Alta de una receta del recetario en un hueco del menú. */
 export const addRecipeToSlotSchema = slotTargetSchema.extend({
   recipeId: z.string().uuid("Elige una receta de tu recetario."),

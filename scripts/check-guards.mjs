@@ -49,11 +49,16 @@ const SUSTITUTOS = {
     `after()` aplaza trabajo a después de la respuesta (lo usa la confirmación de
     tickets para rematerializar señales sin hacer esperar al usuario). Aquí se
     ejecuta EN EL SITIO: el check no tiene ciclo de respuesta que esperar, y lo
-    que aplaza también son escrituras que un caso podría querer mirar. Sustituirlo
+    que aplaza también son escrituras que un caso podría querer mirar. Se cuentan
+    las veces porque es lo único que se puede ver aquí de ese encargo: en Vercel, sin
+    él, la función se para en cuanto deja de haber quien escuche. Sustituirlo
     además es obligado, no cosmético: importar `next/server` de verdad arrastra
     `ua-parser-js` y el bundle ni arranca (ERR_AMBIGUOUS_MODULE_SYNTAX).
   */
-  "next/server": "export function after(fn) {\n  return fn();\n}",
+  "next/server":
+    "export function after(fn) {\n  globalThis.__checkDespues = (globalThis.__checkDespues ?? 0) + 1;\n  return fn();\n}",
+  // En el móvil: nadie prueba aquí a renovar una sesión caducada.
+  "@clerk/nextjs": "export async function getToken() {\n  return null;\n}",
   "@clerk/nextjs/server": `
     export async function auth() {
       // Sin decir nada, «u1»; null es «sin sesión».

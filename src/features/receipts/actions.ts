@@ -6,7 +6,11 @@ import { after } from "next/server";
 import { generateObject } from "ai";
 
 import { getModel } from "@/lib/ai/models";
-import { aiErrorForLog, classifyAiError } from "@/lib/ai/errors";
+import {
+  aiErrorForLog,
+  aiFailureMessage,
+  classifyAiError,
+} from "@/lib/ai/errors";
 import { serverFailureMessage } from "@/lib/server-failure";
 import { buildReceiptSchema } from "@/lib/ai/receipt-schema";
 import type { ReceiptItemExtraction } from "@/lib/ai/receipt-schema";
@@ -53,22 +57,26 @@ import {
 import { aiConsentError, getAiConsent } from "@/features/ai-consent/queries";
 import { getPlaceFinder } from "@/features/inventory/queries";
 import { restocked } from "@/features/inventory/shelf-life";
+import { MAX_TICKET_BYTES, TICKET_TOO_BIG } from "./limits";
+import { getTicketProgress } from "./queries";
 import { confirmPayloadSchema } from "./schemas";
 import type { ConfirmPayload } from "./schemas";
 
 export type ScanState = {
   error?: string;
+  /** El archivo está bien y lo que falló fue el servicio: repetirlo puede ir bien. */
+  retry?: boolean;
+  /** Leído y guardado: falta revisarlo. */
   receiptId?: string;
-  warnings?: string[];
+  /** La tienda del ticket, para nombrarlo desde otra pantalla. */
+  store?: string | null;
   /** true si falta el consentimiento de IA: la UI debe pedirlo antes de reintentar. */
   needsAiConsent?: boolean;
+  /** Este ticket ya había llegado y se está leyendo: no se lee dos veces. */
+  working?: boolean;
 };
 
 const ACCEPTED = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
-
-/** Tope de tamaño del fichero de ticket. Por debajo del bodySizeLimit (10 MB) de
- *  los Server Actions; acota memoria y coste de IA por petición. */
-const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 
 /** Tope del catálogo embebido en el prompt (los más habituales); el resto lo
  *  cubre el fuzzy de la revisión (E6). Evita prompts enormes si el catálogo crece. */
@@ -95,19 +103,37 @@ async function inChunks<T, R>(
   return results;
 }
 
+/**
+ * Lee un ticket con la IA y lo deja pendiente de revisar.
+ *
+ * El id lo pone quien lo manda, y es lo que hace que cada ticket se lea una sola vez:
+ * se apunta antes de leerlo, así que si se corta la conexión se puede preguntar cómo
+ * va (`getTicketProgress`), y volver a mandarlo devuelve lo que ya hay.
+ *
+ * La llaman `/api/tickets/[receiptId]` y la entrada de reserva para compartir. El
+ * navegador no la usa como Server Action: tarda hasta un minuto y retendría a las
+ * demás (`lib/ai/slow-answer.ts`).
+ */
 export async function scanReceiptAction(
-  _prev: ScanState,
+  receiptId: string,
   formData: FormData,
 ): Promise<ScanState> {
   try {
-    return await scanReceipt(_prev, formData);
+    return await scanReceipt(receiptId, formData);
   } catch (err) {
-    return { error: serverFailureMessage("scanReceiptAction", err) };
+    return unexpectedScanError(err);
   }
 }
 
+function unexpectedScanError(err: unknown): ScanState {
+  return {
+    error: `No se pudo leer el ticket. ${serverFailureMessage("scanReceiptAction", err)}`,
+    retry: true,
+  };
+}
+
 async function scanReceipt(
-  _prev: ScanState,
+  receiptId: string,
   formData: FormData,
 ): Promise<ScanState> {
   const household = await getCurrentHousehold();
@@ -130,9 +156,7 @@ async function scanReceipt(
   if (!ACCEPTED.includes(file.type)) {
     return { error: "Formato no admitido. Usa una imagen o un PDF." };
   }
-  if (file.size > MAX_UPLOAD_BYTES) {
-    return { error: "El archivo es demasiado grande (máx. 8 MB)." };
-  }
+  if (file.size > MAX_TICKET_BYTES) return { error: TICKET_TOO_BIG };
 
   const bytes = new Uint8Array(await file.arrayBuffer());
   // Comprobamos el tipo REAL por los magic bytes, no el que declara el cliente:
@@ -146,9 +170,81 @@ async function scanReceipt(
   const safeBytes = stripImageMetadata(bytes, detectedType);
   const supabase = createServerSupabaseClient();
 
+  const taken = await claimTicket(supabase, household.id, receiptId, userId);
+  if (taken) return taken;
+
+  const read = await readTicket(
+    supabase,
+    household.id,
+    receiptId,
+    safeBytes,
+    detectedType,
+  ).catch(unexpectedScanError);
+  // Sin leer no hay nada que revisar, y volver a mandarlo necesita el id libre.
+  if (read.error) await dropUnreadTicket(supabase, household.id, receiptId);
+  return read;
+}
+
+/**
+ * Apunta el ticket antes de leerlo. Devuelve lo que hay que contestar si ya estaba
+ * apuntado, o null si toca leerlo.
+ */
+async function claimTicket(
+  supabase: ReturnType<typeof createServerSupabaseClient>,
+  householdId: string,
+  receiptId: string,
+  userId: string | null,
+): Promise<ScanState | null> {
+  const claim = () =>
+    supabase.from("receipts").insert({
+      id: receiptId,
+      household_id: householdId,
+      uploaded_by: userId,
+      status: "processing",
+    });
+
+  let { error } = await claim();
+  if (error?.code === "23505") {
+    const { done, working } = await getTicketProgress(receiptId);
+    if (done) return done;
+    if (working) return { working };
+    // Se quedó a medias: quien lo leía murió sin poder quitarlo.
+    await dropUnreadTicket(supabase, householdId, receiptId);
+    ({ error } = await claim());
+  }
+  if (!error) return null;
+  console.error("Error al apuntar el ticket:", error);
+  return {
+    error: "No se pudo guardar el ticket. Vuelve a intentarlo.",
+    retry: true,
+  };
+}
+
+/** Quita un ticket que no se ha llegado a leer. Con uno ya leído no hace nada. */
+async function dropUnreadTicket(
+  supabase: ReturnType<typeof createServerSupabaseClient>,
+  householdId: string,
+  receiptId: string,
+): Promise<void> {
+  const { error } = await supabase
+    .from("receipts")
+    .delete()
+    .eq("id", receiptId)
+    .eq("household_id", householdId)
+    .eq("status", "processing");
+  if (error) console.error("Error al quitar el ticket sin leer:", error);
+}
+
+async function readTicket(
+  supabase: ReturnType<typeof createServerSupabaseClient>,
+  householdId: string,
+  receiptId: string,
+  file: Uint8Array,
+  mediaType: string,
+): Promise<ScanState> {
   // Rate-limit: protege la cuota free-tier de Gemini frente al abuso de una sola
   // cuenta (una lectura de visión por escaneo).
-  const rateError = await enforceAiRateLimit(supabase, "receipt", household.id);
+  const rateError = await enforceAiRateLimit(supabase, "receipt", householdId);
   if (rateError) return { error: rateError };
 
   // Catálogo del hogar para la sugerencia de la IA (E7, coste cero: va en la
@@ -156,7 +252,7 @@ async function scanReceipt(
   const { data: catalogRows } = await supabase
     .from("products")
     .select("id, name")
-    .eq("household_id", household.id)
+    .eq("household_id", householdId)
     .order("purchase_count", { ascending: false })
     .order("name", { ascending: true })
     .limit(MAX_CATALOG_FOR_PROMPT);
@@ -203,7 +299,7 @@ async function scanReceipt(
                 knownChains,
               ),
             },
-            { type: "file", data: safeBytes, mediaType: detectedType },
+            { type: "file", data: file, mediaType },
           ],
         },
       ],
@@ -216,16 +312,14 @@ async function scanReceipt(
     // veinte veces acababa acusando al usuario de escanear demasiados tickets.
     // Un timeout NO se devuelve: el modelo ya trabajó (ver `refundAiUsage`).
     const kind = classifyAiError(err);
-    await refundAiUsage("receipt", household.id, kind);
+    await refundAiUsage("receipt", householdId, kind);
     return {
-      error:
-        kind === "rate_limit"
-          ? "El servicio de IA está saturado ahora mismo. Espera un minuto y vuelve a intentarlo."
-          : kind === "timeout"
-            ? "La lectura del ticket tardó demasiado. Vuelve a intentarlo."
-            : kind === "config"
-              ? "La lectura con IA no está bien configurada. Repetir el escaneo no lo va a arreglar: hay que revisar la configuración de la app."
-              : "No se pudo leer el ticket. Prueba con una foto más nítida o vuelve a intentarlo.",
+      retry: kind !== "config",
+      error: aiFailureMessage(
+        "leer el ticket",
+        kind,
+        "Prueba con una foto más nítida o vuelve a intentarlo.",
+      ),
     };
   }
 
@@ -238,29 +332,11 @@ async function scanReceipt(
       ? extraction.purchase_date
       : null;
 
-  const { data: receipt, error: recErr } = await supabase
-    .from("receipts")
-    .insert({
-      household_id: household.id,
-      uploaded_by: userId,
-      store_name: extraction.store_name,
-      store_chain: extraction.store_chain,
-      purchased_at: purchaseDate,
-      total_amount: extraction.total,
-      status: "needs_review",
-      raw_extraction: extraction,
-    })
-    .select("id")
-    .single();
-  if (recErr || !receipt) {
-    return { error: "No se pudo guardar el ticket." };
-  }
-
   // Líneas de producto (ignorando descuentos), con su producto si el nombre es el
   // mismo. El catálogo + aliases del hogar se cargan una sola vez por ticket (antes:
   // 2 queries por línea). El fuzzy no se aplica aquí: solo sugiere en la revisión (E6).
   const products = extraction.items.filter((it) => !it.is_discount);
-  const matchData = await loadHouseholdMatchData(supabase, household.id);
+  const matchData = await loadHouseholdMatchData(supabase, householdId);
   // El matching es síncrono en memoria: se construye el array completo y
   // se inserta en UNA sola llamada (antes: un insert por línea). `position` es el
   // índice del array.
@@ -276,8 +352,8 @@ async function scanReceipt(
         ? item.suggested_product_id
         : null;
     return {
-      receipt_id: receipt.id,
-      household_id: household.id,
+      receipt_id: receiptId,
+      household_id: householdId,
       raw_text: item.raw_text,
       description: item.description,
       // El `|| 1` corregía el 0 pero dejaba pasar negativos del modelo.
@@ -298,18 +374,39 @@ async function scanReceipt(
       .from("receipt_items")
       .insert(lineRows);
     if (itemsErr) {
-      // Sin líneas, el ticket es un cascarón «Productos (0 de 0)» inservible:
-      // se borra el recién creado para no dejar tickets huérfanos imposibles de usar.
       console.error("Error al guardar las líneas del ticket:", itemsErr);
-      await supabase.from("receipts").delete().eq("id", receipt.id);
       return {
         error:
           "No se pudieron guardar las líneas del ticket. Vuelve a intentarlo.",
+        retry: true,
       };
     }
   }
 
-  return { receiptId: receipt.id, warnings: extraction.warnings ?? [] };
+  // Lo último, cuando ya tiene sus líneas: desde aquí sale como pendiente de revisar.
+  const { data: saved, error: saveErr } = await supabase
+    .from("receipts")
+    .update({
+      store_name: extraction.store_name,
+      store_chain: extraction.store_chain,
+      purchased_at: purchaseDate,
+      total_amount: extraction.total,
+      status: "needs_review",
+      raw_extraction: extraction,
+    })
+    .eq("id", receiptId)
+    .eq("household_id", householdId)
+    .eq("status", "processing")
+    .select("id");
+  if (saveErr || !saved?.length) {
+    console.error("Error al guardar el ticket:", saveErr);
+    return {
+      error: "No se pudo guardar el ticket. Vuelve a intentarlo.",
+      retry: true,
+    };
+  }
+
+  return { receiptId, store: extraction.store_name };
 }
 
 /**
@@ -483,6 +580,10 @@ export async function confirmReceiptAction(
   // revisión obsoleta (router cache, o dos dispositivos con el mismo ticket).
   if (receipt.status === "confirmed") {
     return { error: "Este ticket ya está confirmado." };
+  }
+  // Aún sin líneas: confirmarlo lo cerraría vacío.
+  if (receipt.status !== "needs_review") {
+    return { error: "Este ticket todavía se está leyendo." };
   }
 
   // Nunca sin fecha: los agregados mensuales (gasto, hucha, resumen) filtran

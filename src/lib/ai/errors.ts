@@ -48,6 +48,28 @@ export function classifyAiError(err: unknown): AiErrorKind {
 }
 
 /**
+ * Lo que se le dice a quien pidió algo a la IA y no ha salido. `what` completa «No
+ * se pudo…» («leer el ticket», «generar la cena del jueves») y va siempre: nadie se
+ * queda mirando, así que el aviso puede salir en otra pantalla y un minuto después.
+ */
+export function aiFailureMessage(
+  what: string,
+  kind: AiErrorKind,
+  otherwise = "Vuelve a intentarlo.",
+): string {
+  switch (kind) {
+    case "rate_limit":
+      return `No se pudo ${what}: el servicio de IA está saturado. Espera un minuto y vuelve a intentarlo.`;
+    case "timeout":
+      return `No se pudo ${what}: la IA ha tardado demasiado. Vuelve a intentarlo.`;
+    case "config":
+      return `No se pudo ${what}: la IA no está bien configurada. Repetirlo no lo va a arreglar: hay que revisar la configuración de la app.`;
+    case "other":
+      return `No se pudo ${what}. ${otherwise}`;
+  }
+}
+
+/**
  * ¿Google ha rechazado la petición por saturación, sin llegar a generar?
  *
  * El 429 es la cuota de la app; el 503, que Google no da abasto («This model is

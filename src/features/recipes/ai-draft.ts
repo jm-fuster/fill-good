@@ -138,7 +138,7 @@ export function sanitizePrepMinutes(minutes: number | null): number | null {
  * arregla en dos toques; uno que desaparece de una receta que dijiste que
  * querías cocinar no se ve hasta que falta en la sartén.
  */
-function trimIngredientName(name: string): string {
+export function trimIngredientName(name: string): string {
   const clean = name.trim().replace(/\s+/g, " ");
   if (clean.length <= MAX_RECIPE_INGREDIENT_NAME) return clean;
   const cut = clean.slice(0, MAX_RECIPE_INGREDIENT_NAME);
