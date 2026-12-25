@@ -34,22 +34,35 @@ import {
 } from "@/lib/units";
 import { actionErrorMessage } from "@/lib/action-error";
 import type { UnitType } from "@/lib/supabase/types";
-import type { ListStore } from "../list-store";
+import type { EditableList } from "../list-store";
 import { MAX_QUANTITY } from "../outbox";
 import type { ListItem } from "../queries";
-import { updateListItemAction } from "../actions";
+
+/** Cómo queda una línea a la que se le ha cambiado el nombre. */
+export type RenamedLine = {
+  id: string;
+  name: string;
+  quantity: number | null;
+  unit: UnitType;
+};
 
 export function EditListItemDrawer({
   list,
   item,
   open,
   onOpenChange,
+  onRename,
+  nameHint,
   onRemove,
 }: {
-  list: ListStore<ListItem>;
+  list: Pick<EditableList, "items" | "change">;
   item: ListItem;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Guarda un nombre nuevo. Devuelve por qué no se ha podido, si no se ha podido. */
+  onRename: (line: RenamedLine) => Promise<string | null>;
+  /** Qué más cambia al cambiar el nombre, si cambia algo más que esta línea. */
+  nameHint?: string;
   /** Quitar de la lista con ventana de "Deshacer" (L6). */
   onRemove: (id: string) => void;
 }) {
@@ -124,9 +137,10 @@ export function EditListItemDrawer({
       setError("Cantidad no válida.");
       return;
     }
+    const name = String(formData.get("name")).trim();
     // La cantidad y la unidad son de esta línea: se guardan como el resto de la
     // lista, al instante y aunque no haya cobertura.
-    if (String(formData.get("name")).trim() === item.name) {
+    if (name === item.name) {
       if (!list.items().some((i) => i.id === item.id)) {
         setError("Ese artículo ya no está en la lista.");
         return;
@@ -139,25 +153,16 @@ export function EditListItemDrawer({
       return;
     }
 
-    // El nombre es el del producto en todo el hogar y puede chocar con otro, así
-    // que eso lo decide el servidor. Antes tiene que conocer la fila tal como se
-    // ve: puede haberse apuntado aquí hace un momento.
     setPending(true);
     try {
-      if (!(await list.flush())) {
-        setError(
-          "Sin conexión no se puede cambiar el nombre. La cantidad y la unidad, sí.",
-        );
-        return;
-      }
-      const result = await updateListItemAction({}, formData);
-      if (result.error) {
-        setError(result.error);
-        return;
-      }
-      // Sin `router.refresh()`: la acción ya revalida `/lista` y devuelve la
-      // página con el nombre nuevo.
-      saved();
+      const problem = await onRename({
+        id: item.id,
+        name,
+        quantity: amount,
+        unit,
+      });
+      if (problem) setError(problem);
+      else saved();
     } catch (err) {
       setError(actionErrorMessage("No se pudieron guardar los cambios.", err));
     } finally {
@@ -193,8 +198,6 @@ export function EditListItemDrawer({
         </ResponsiveModalHeader>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4 px-4">
-          <input type="hidden" name="itemId" value={item.id} />
-
           <div className="flex flex-col gap-2">
             <Label htmlFor="edit-list-name">Producto</Label>
             <Input
@@ -204,19 +207,14 @@ export function EditListItemDrawer({
               maxLength={120}
               autoComplete="off"
               defaultValue={item.name}
-              aria-describedby={
-                item.productId ? "edit-list-name-hint" : undefined
-              }
+              aria-describedby={nameHint ? "edit-list-name-hint" : undefined}
             />
-            {/* El ítem vinculado muestra el nombre del producto, así que
-                editarlo aquí lo renombra en todo el hogar. Decirlo evita la
-                sorpresa de ver cambiado el inventario sin haber entrado. */}
-            {item.productId ? (
+            {nameHint ? (
               <p
                 id="edit-list-name-hint"
                 className="text-xs text-muted-foreground"
               >
-                Cambiarlo renombra el producto también en el inventario.
+                {nameHint}
               </p>
             ) : null}
           </div>

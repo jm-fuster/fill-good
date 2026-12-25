@@ -6,7 +6,14 @@ import { Check, Plus, Search, ShoppingCart, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ResponsiveModalFooter } from "@/components/ui/responsive-modal";
+import {
+  ResponsiveModal,
+  ResponsiveModalContent,
+  ResponsiveModalDescription,
+  ResponsiveModalFooter,
+  ResponsiveModalHeader,
+  ResponsiveModalTitle,
+} from "@/components/ui/responsive-modal";
 import { ProductIcon } from "@/components/product-icon";
 import { cn } from "@/lib/utils";
 import { normalizeName } from "@/lib/normalize";
@@ -45,12 +52,41 @@ const RESULTS_GROUP = "__resultados__";
  *
  * Nada se apunta hasta «Añadir»: hasta entonces todo es selección.
  */
-export function AddItemsPicker({
-  catalog,
-  suggestions,
-  onListProductIds,
+export function AddItemsModal({
+  open,
+  onOpenChange,
+  overScreen = false,
   onAdd,
-}: {
+  ...picker
+}: PickerProps & {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Se abre desde una pantalla que ya tapa la app (el modo compra, z-[60]). */
+  overScreen?: boolean;
+}) {
+  const above = overScreen ? "z-[70]" : undefined;
+  return (
+    <ResponsiveModal open={open} onOpenChange={onOpenChange}>
+      <ResponsiveModalContent className={above} overlayClassName={above}>
+        <ResponsiveModalHeader>
+          <ResponsiveModalTitle>Añadir a la lista</ResponsiveModalTitle>
+          <ResponsiveModalDescription>
+            Marca todo lo que necesites y entra de una vez.
+          </ResponsiveModalDescription>
+        </ResponsiveModalHeader>
+        <AddItemsPicker
+          {...picker}
+          onAdd={(inputs) => {
+            onAdd(inputs);
+            onOpenChange(false);
+          }}
+        />
+      </ResponsiveModalContent>
+    </ResponsiveModal>
+  );
+}
+
+type PickerProps = {
   catalog: CatalogProduct[];
   suggestions: Suggestion[];
   /**
@@ -58,9 +94,16 @@ export function AddItemsPicker({
    * no como Set porque cruza la frontera servidor→cliente.
    */
   onListProductIds: string[];
-  /** Apunta todo lo marcado; quien lo abre lo cierra. */
+  /** Apunta todo lo marcado. */
   onAdd: (inputs: AddInput[]) => void;
-}) {
+};
+
+function AddItemsPicker({
+  catalog,
+  suggestions,
+  onListProductIds,
+  onAdd,
+}: PickerProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   // Lo marcado, por id de producto, con la cantidad si se escribió: «2 yogures»

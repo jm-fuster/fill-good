@@ -56,7 +56,8 @@ import { useSyncedList } from "../use-synced-list";
 import { lineCostOf } from "../line-cost";
 import type { CatalogProduct, ShoppingModeItem, Suggestion } from "../queries";
 import { itemFromRow } from "../quick-add";
-import { AddItemsPicker } from "./add-items-picker";
+import { GROUPED_KEY } from "../storage-keys";
+import { AddItemsModal } from "./add-items-picker";
 import { addAllToList, addToList, removeFromList } from "./change-list";
 import { ListSyncNotice } from "./list-sync-notice";
 import { QuantityStepper } from "./quantity-stepper";
@@ -146,7 +147,7 @@ export function ShoppingMode({
   // comportado siempre las dos pantallas. En cuanto el usuario elige en `/lista`
   // (se escribe el valor), manda su elección también aquí: reordenar a mano y
   // que el modo compra lo ignorase dejaba ese trabajo en nada.
-  const [grouped] = usePersistedFlag("lista:grouped", true);
+  const [grouped] = usePersistedFlag(GROUPED_KEY, true);
   // Tienda de esta compra (null = "Todas", sin decidir). Empezó siendo solo un
   // filtro (L15) y ahora manda también en el ORDEN de los pasillos: es la misma
   // pregunta ("¿dónde estás?") y tener dos controles para responderla dos veces
@@ -663,28 +664,16 @@ export function ShoppingMode({
       {/* L12/L17 — Alta desde el modo compra: el MISMO selector que `/lista`, que
           aquí sirve para las dos cosas que pasan en el pasillo —lo que se te
           olvidó apuntar (buscar y crear) y lo que ves y decides llevarte (marcar
-          varios)—. El modo compra es un overlay a pantalla completa (z-[60]); el
-          modal debe elevarse por encima (overlay y contenido) para no quedar
-          oculto detrás. */}
-      <ResponsiveModal open={adding} onOpenChange={setAdding}>
-        <ResponsiveModalContent className="z-[70]" overlayClassName="z-[70]">
-          <ResponsiveModalHeader>
-            <ResponsiveModalTitle>Añadir a la lista</ResponsiveModalTitle>
-            <ResponsiveModalDescription>
-              Marca todo lo que necesites y entra de una vez.
-            </ResponsiveModalDescription>
-          </ResponsiveModalHeader>
-          <AddItemsPicker
-            catalog={catalog}
-            suggestions={visibleSuggestions}
-            onListProductIds={onListProductIds}
-            onAdd={(inputs) => {
-              addAllToList(list, catalog, inputs);
-              setAdding(false);
-            }}
-          />
-        </ResponsiveModalContent>
-      </ResponsiveModal>
+          varios)—. */}
+      <AddItemsModal
+        overScreen
+        open={adding}
+        onOpenChange={setAdding}
+        catalog={catalog}
+        suggestions={visibleSuggestions}
+        onListProductIds={onListProductIds}
+        onAdd={(inputs) => addAllToList(list, catalog, inputs)}
+      />
 
       {/* Orden de pasillos sin salir de la compra: al guardar, el servidor
           revalida esta ruta y los grupos de detrás se reordenan solos. `noDrag`

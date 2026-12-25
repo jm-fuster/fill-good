@@ -3,22 +3,22 @@
 import { toast } from "sonner";
 
 import { formatPurchaseQuantity } from "@/lib/units";
-import type { ListStore } from "../list-store";
+import type { EditableList } from "../list-store";
 import type { SyncedItem } from "../list-sync";
 import type { CatalogProduct } from "../queries";
 import { planAdd, type AddInput } from "../quick-add";
 
 /**
- * Añadir a la lista y quitar de ella, con su aviso. Lo comparten `/lista` y el
- * modo compra. Nada de esto espera al servidor ni puede fallar: se apunta en el
- * móvil y ya se enviará (ver `list-store.ts`).
+ * Añadir a la lista y quitar de ella, con su aviso. Lo comparten `/lista`, el modo
+ * compra y la lista sin cuenta. Nada de esto espera al servidor ni puede fallar: se
+ * apunta en el móvil y ya se enviará (ver `list-store.ts`).
  */
 
 /** La fila a la que se ha sumado un alta; null si ha sido una fila nueva. */
 type MergedInto = Pick<SyncedItem, "name" | "quantity" | "unit"> | null;
 
 function add<T extends SyncedItem>(
-  list: ListStore<T>,
+  list: EditableList<T>,
   catalog: CatalogProduct[],
   input: AddInput,
 ): { merged: MergedInto; product: CatalogProduct | undefined } {
@@ -46,7 +46,7 @@ function add<T extends SyncedItem>(
  * @returns `true` si es una fila nueva.
  */
 export function addToList<T extends SyncedItem>(
-  list: ListStore<T>,
+  list: EditableList<T>,
   catalog: CatalogProduct[],
   input: AddInput,
   stock?: Record<string, string>,
@@ -80,7 +80,7 @@ export function addToList<T extends SyncedItem>(
 
 /** Apunta todo lo marcado en el selector y lo cuenta en un solo aviso. */
 export function addAllToList<T extends SyncedItem>(
-  list: ListStore<T>,
+  list: EditableList<T>,
   catalog: CatalogProduct[],
   inputs: AddInput[],
 ): void {
@@ -111,7 +111,7 @@ export function addAllToList<T extends SyncedItem>(
  * deslizamiento a la vez, o lo ha quitado la otra persona) no hace nada.
  */
 export function removeFromList<T extends SyncedItem>(
-  list: ListStore<T>,
+  list: EditableList<T>,
   id: string,
 ): void {
   const removed = list.remove(id);

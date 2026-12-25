@@ -23,6 +23,7 @@ import {
   type RowFields,
 } from "./outbox";
 import type { NewLine } from "./quick-add";
+import { newRowId } from "./row-id";
 import type { DeviceStorage, ListSync, SyncNews } from "./sync-engine";
 
 /**
@@ -41,8 +42,7 @@ import type { DeviceStorage, ListSync, SyncNews } from "./sync-engine";
  * Sin React (`use-synced-list.ts` lo ata a la pantalla), para poder comprobarlo
  * con `npm run check:lista`.
  */
-export type ListStore<T extends SyncedItem> = {
-  items: () => T[];
+export type ListStore<T extends SyncedItem> = EditableList<T> & {
   /** Lo que vino con la página: React lo exige idéntico al hidratar. */
   serverItems: () => T[];
   subscribe: (listener: () => void) => () => void;
@@ -50,19 +50,6 @@ export type ListStore<T extends SyncedItem> = {
   open: () => () => void;
   setToItem: (toItem: (row: ListItemRealtimeRow) => T) => void;
 
-  /** Marca, desmarca o cambia la cantidad y la unidad de una fila. */
-  change: (id: string, fields: RowFields) => void;
-  /**
-   * Cantidad desde el stepper: se calcula sobre la que hay AHORA y no sobre la
-   * del último render, que con dos toques seguidos aún es la de antes.
-   */
-  step: (id: string, next: (item: T) => number | null) => void;
-  /** Un artículo nuevo, al final de la lista. */
-  create: (line: NewLine) => void;
-  /** Quita una fila y la devuelve, para poder deshacerlo. */
-  remove: (id: string) => T | undefined;
-  /** «Deshacer»: vuelve tal como estaba, en su sitio. */
-  restore: (item: T) => void;
   /** Coloca estas filas en este orden, desde arriba. */
   reorder: (ids: string[]) => void;
   /** Filas que ya no están en el servidor (han pasado al inventario). */
@@ -78,6 +65,27 @@ export type ListStore<T extends SyncedItem> = {
 };
 
 /**
+ * Lo que se le hace a una lista con el dedo. Es la parte que tiene también la de
+ * quien no ha creado una cuenta (`local-list/list.ts`), que no sale del móvil.
+ */
+export type EditableList<T extends SyncedItem = SyncedItem> = {
+  items: () => T[];
+  /** Marca, desmarca o cambia la cantidad y la unidad de una fila. */
+  change: (id: string, fields: RowFields) => void;
+  /**
+   * Cantidad desde el stepper: se calcula sobre la que hay AHORA y no sobre la
+   * del último render, que con dos toques seguidos aún es la de antes.
+   */
+  step: (id: string, next: (item: T) => number | null) => void;
+  /** Un artículo nuevo, al final de la lista. */
+  create: (line: NewLine) => void;
+  /** Quita una fila y la devuelve, para poder deshacerlo. */
+  remove: (id: string) => T | undefined;
+  /** «Deshacer»: vuelve tal como estaba, en su sitio. */
+  restore: (item: T) => void;
+};
+
+/**
  * Cuánto puede tardar el eco por Realtime de algo propio que el servidor ya ha
  * confirmado. En ese rato, un evento de la misma fila que diga otra cosa es casi
  * siempre el eco de un toque anterior: se comprueba releyendo, no se aplica.
@@ -86,22 +94,6 @@ const ECHO_MS = 1_000;
 
 /** Varios cambios seguidos se guardan en la copia del móvil de una vez. */
 const COPY_DELAY_MS = 300;
-
-/**
- * El id de una fila nueva lo pone el móvil y es ya el definitivo: por eso repetir
- * un envío no la duplica. `randomUUID` solo existe con https, y la app también se
- * prueba desde el móvil contra el ordenador, por http.
- */
-function newRowId(): string {
-  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0"));
-  return [[0, 4], [4, 6], [6, 8], [8, 10], [10, 16]]
-    .map(([from, to]) => hex.slice(from, to).join(""))
-    .join("-");
-}
 
 export function createListStore<T extends SyncedItem>({
   listId,
