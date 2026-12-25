@@ -71,17 +71,34 @@ export const clerkLocalization = {
   formFieldInput__emailAddress_format: "Ejemplo: nombre@correo.com",
 };
 
+/** Los 44 px de los botones y los campos de la app. */
+const TOUCH_SIZE = "2.75rem";
+
 export const clerkAppearance = {
   theme: shadcn,
   elements: {
-    // El borde de los campos de la app, que el de Clerk no llega a 3:1. Con el
-    // selector de Clerk: sin él, gana el suyo.
+    // Solo los que tienen cuerpo: muchos enlaces de Clerk también son botones.
+    button: {
+      '&:is([data-variant="solid"], [data-variant="outline"])': {
+        minHeight: TOUCH_SIZE,
+      },
+    },
     input: {
+      // Clerk le pone un tope de 36 px, y a un tope solo le gana un mínimo.
+      minHeight: TOUCH_SIZE,
+      // El borde de los campos de la app, que el de Clerk no llega a 3:1. Con el
+      // selector de Clerk: sin él, gana el suyo.
       '&[data-variant="default"]': {
         borderWidth: "1px",
         borderColor: "var(--input-border)",
         '&[aria-invalid="true"]': { borderColor: "var(--destructive)" },
       },
+    },
+    // Dos que se ven pequeños y se quedan así: lo que crece es dónde responden al
+    // dedo. Al ojo de la contraseña Clerk ya le suma 3 px por lado.
+    formFieldInputShowPasswordButton: { minWidth: "2.375rem" },
+    identityPreviewEditButton: {
+      "&::after": { content: '""', position: "absolute", inset: "-0.875rem" },
     },
   },
 };
