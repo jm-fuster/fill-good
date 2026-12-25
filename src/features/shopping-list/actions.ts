@@ -15,9 +15,10 @@ import {
 } from "@/lib/units";
 import { getCurrentHousehold } from "@/features/household/queries";
 import { recordStockEvent } from "@/features/inventory/events";
+import { getPlaceFinder } from "@/features/inventory/queries";
 import { restocked } from "@/features/inventory/shelf-life";
 import { findUnclaimedRecentReceipt } from "./trips";
-import type { UnitType } from "@/lib/supabase/types";
+import type { LocationType, UnitType } from "@/lib/supabase/types";
 import { getActiveList, getActiveListBadge } from "./queries";
 import {
   addManyToList,
@@ -617,12 +618,14 @@ export async function checkoutAction(): Promise<
   // `findUnclaimedRecentReceipt`). Solo se enlaza si de verdad coincide algo.
   const receiptFirst = await findUnclaimedRecentReceipt(supabase, household.id);
   let matchedReceipt = false;
+  // Se carga con el primer producto que haya que crear.
+  let placeOf: ((name: string) => LocationType) | undefined;
 
   for (const item of claimed) {
     // Resolver producto: enlazado, o resolver/crear por nombre normalizado.
     let productId = item.product_id;
     let defaultUnit = item.unit ?? "ud";
-    let location: "pantry" | "fridge" | "freezer" | "other" = "pantry";
+    let location: LocationType = "pantry";
     let packSize: number | null = null;
     let content: UnitContent = null;
 
@@ -670,6 +673,8 @@ export async function checkoutAction(): Promise<
           };
         }
       } else {
+        placeOf ??= await getPlaceFinder();
+        location = placeOf(item.name);
         const { data: created } = await supabase
           .from("products")
           .insert({
@@ -677,7 +682,7 @@ export async function checkoutAction(): Promise<
             name: item.name,
             normalized_name: normalized,
             default_unit: item.unit ?? "ud",
-            default_location: "pantry",
+            default_location: location,
           })
           .select("id")
           .single();

@@ -51,6 +51,7 @@ import {
   type TripComparison,
 } from "@/features/shopping-list/trip-comparison";
 import { aiConsentError, getAiConsent } from "@/features/ai-consent/queries";
+import { getPlaceFinder } from "@/features/inventory/queries";
 import { restocked } from "@/features/inventory/shelf-life";
 import { confirmPayloadSchema } from "./schemas";
 import type { ConfirmPayload } from "./schemas";
@@ -722,6 +723,7 @@ export async function confirmReceiptAction(
   //     las líneas que dependían de ellos (por normalized_name).
   const newProducts = [...newProductsByNorm.values()];
   if (newProducts.length) {
+    const placeOf = await getPlaceFinder();
     const { data: created, error: createErr } = await supabase
       .from("products")
       .insert(
@@ -730,7 +732,7 @@ export async function confirmReceiptAction(
           name: np.name,
           normalized_name: np.normalized_name,
           default_unit: np.default_unit,
-          default_location: "pantry" as LocationType,
+          default_location: placeOf(np.name),
         })),
       )
       .select(

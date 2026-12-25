@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/select";
 import { ProductIcon } from "@/components/product-icon";
 import { actionErrorMessage } from "@/lib/action-error";
-import { LOCATION_OPTIONS, UNIT_OPTIONS } from "@/lib/units";
+import { LOCATION_LABELS, LOCATION_OPTIONS, UNIT_OPTIONS } from "@/lib/units";
 import type { LocationType, UnitType } from "@/lib/supabase/types";
 import type { Category } from "../queries";
 import { addInventoryAction } from "../actions";
@@ -37,6 +37,8 @@ import { PackagingFields } from "./packaging-fields";
 
 /** Valor de «Sin categoría» en el Select: Radix no admite una opción con value "". */
 const NO_CATEGORY = "__none__";
+/** Lo mismo con «Según el producto»: el sitio lo pone el servidor. */
+const BY_PRODUCT = "__product__";
 
 export function AddProductDrawer({
   categories,
@@ -66,7 +68,9 @@ export function AddProductDrawer({
         return;
       }
       toast.success("Producto añadido al inventario", {
-        description: result.due,
+        description: [result.location && LOCATION_LABELS[result.location], result.due]
+          .filter(Boolean)
+          .join(" · "),
       });
       setOpen(false);
       setFieldsKey((k) => k + 1);
@@ -153,7 +157,7 @@ function AddProductFields({
   productNames: string[];
 }) {
   const listId = useId();
-  const [location, setLocation] = useState<LocationType>("pantry");
+  const [location, setLocation] = useState<LocationType | "">("");
   const [unit, setUnit] = useState<UnitType>("ud");
   const [categoryId, setCategoryId] = useState<string>("");
   const [expiryDate, setExpiryDate] = useState<string | null>(null);
@@ -263,15 +267,18 @@ function AddProductFields({
 
         <div className="flex flex-col gap-2">
           <Label htmlFor="add-location">Ubicación</Label>
+          <input type="hidden" name="location" value={location} />
           <Select
-            value={location}
-            onValueChange={(v) => setLocation(v as LocationType)}
-            name="location"
+            value={location === "" ? BY_PRODUCT : location}
+            onValueChange={(v) =>
+              setLocation(v === BY_PRODUCT ? "" : (v as LocationType))
+            }
           >
             <SelectTrigger id="add-location" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
+              <SelectItem value={BY_PRODUCT}>Según el producto</SelectItem>
               {LOCATION_OPTIONS.map((o) => (
                 <SelectItem key={o.value} value={o.value}>
                   {o.label}

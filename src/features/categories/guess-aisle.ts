@@ -20,19 +20,26 @@ import { guessProductIcon } from "@/lib/product-icons/guess";
 
 /** Lo que el dibujo no dice, o no hay dibujo que lo diga. */
 const BY_NAME: [RegExp, string][] = [
-  [/\b(congelad|croqueta|nugget|finger|varita)/, "Congelados"],
+  [
+    /\b((ultra)?congelad|cong\b|helad[oa]|croqueta|nugget|finger|varita|san jacobo)|^polos?\b/,
+    "Congelados",
+  ],
   // El bote de champú y el de lejía son el mismo dibujo, y la compresa y el papel
   // de cocina también.
   [
-    /^(champu|acondicionador|desodorante|colonia|perfume|hidratante|protector solar|after shave|crema( de)? (manos|corporal|facial|solar|hidratante)|compresa|tampon|panuelo|toallita|panal)|\bafeitar/,
+    /^(champu|acondicionador|desodorante|colonia|perfume|hidratante|protector solar|after shave|(crema|leche)( de)? (manos|corporal|facial|solar|hidratante)|compresa|tampon|panuelo|toallita|panal)|\bafeitar/,
     "Higiene",
   ],
   // Lo de desayunar, no la tableta de chocolate.
   [/^(cacao|colacao|cola cao|nesquik)/, "Despensa"],
   [/^(leche|bebida)( de)? (avena|soja|almendra|arroz|coco)/, "Lácteos y huevos"],
-  [/^fruta/, "Fruta"],
+  [/^(fruta|frutos? rojo|macedonia de fruta)/, "Fruta"],
+  // El zumo sale con el dibujo de su fruta.
+  [/^(zumo|nectar\b)/, "Bebidas"],
+  [/^gulas?\b/, "Pescado"],
+  [/^petit suisse/, "Lácteos y huevos"],
   // Las que se compran frescas. El orégano o el laurel van con las especias.
-  [/^(perejil|cilantro|albahaca|hierbabuena|menta)/, "Verdura"],
+  [/^(perejil|cilantro|albahaca|hierbabuena|menta|cebollino|ajete)/, "Verdura"],
   [/^limpia/, "Limpieza"],
 ];
 

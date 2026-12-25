@@ -1,9 +1,10 @@
 /**
  * Quién anota el día en que entra algo en casa (`inventory_items.stocked_at`), qué
  * hace con la fecha y el «consumir pronto» de lo que ya se había acabado, y quién
- * recuerda dónde se guarda cada cosa (`products.default_location`). Lo
- * ejecuta `npm run check:guardas`, que es quien sustituye Supabase y Clerk; la base
- * con memoria es la de `list-server.check.ts`. La voz va en `check:alexa`.
+ * recuerda dónde se guarda cada cosa (`products.default_location`), también la
+ * primera vez. Lo ejecuta `npm run check:guardas`, que es quien sustituye Supabase y
+ * Clerk; la base con memoria es la de `list-server.check.ts`. La voz va en
+ * `check:alexa`.
  *
  * De ese día sale cuánto aguanta lo fresco (`inventory/shelf-life.ts`) y lo escriben
  * siete acciones. La que se lo salte no da ningún error: deja el pollo de hoy con el
@@ -12,7 +13,8 @@
  * vuelve a entrar cada semana en la nevera, a dos días de estropearse.
  *
  * El valor por defecto de la columna, que es quien fecha las filas nuevas de la
- * lista y del alta a mano, lo pone Postgres y aquí no se ve.
+ * lista y del alta a mano, lo pone Postgres y aquí no se ve. Tampoco qué sitio le
+ * toca a cada nombre (`guess-location.ts`), que va en `check:adivina`.
  *
  * Va también lo que se elige en «¿Cuánto queda?», en la ficha de Nivel: se anota como
  * gastado, y un número escrito a mano en la misma ficha no.
@@ -209,9 +211,10 @@ export async function checkStockDay(check: Check): Promise<void> {
     check("finalizar la compra repone con el día de hoy", !r.error && queda(t) === NUEVO(1), { r, f: queda(t) });
   }
 
-  /** Confirma un ticket con una línea de pollo comprado ese día. */
-  const ticket = async (comprado: string, filas: Fila[]) => {
+  /** Confirma un ticket con una línea de pollo, o de otra cosa, comprado ese día. */
+  const ticket = async (comprado: string, filas: Fila[], linea: Fila = {}, tablas: Record<string, Fila[]> = {}) => {
     const t = casa(filas, {
+      ...tablas,
       receipts: [{ id: uuid(61), household_id: "h1", status: "needs_review", store_chain: null, purchased_at: comprado, raw_extraction: null, created_at: haceMinutos(5) }],
       receipt_items: [{ id: uuid(62), receipt_id: uuid(61), raw_text: "POLLO", added_to_inventory: false, total_price: 5 }],
     });
@@ -220,7 +223,7 @@ export async function checkStockDay(check: Check): Promise<void> {
       storeName: null,
       purchaseDate: null,
       total: 5,
-      items: [{ itemId: uuid(62), description: "Pollo", quantity: 1, unit: "ud", productId: POLLO, skip: false, priceOnly: false, stockQuantity: null, stockUnit: null, replaceAliasId: null, keepAliasId: null }],
+      items: [{ itemId: uuid(62), description: "Pollo", quantity: 1, unit: "ud", productId: POLLO, skip: false, priceOnly: false, stockQuantity: null, stockUnit: null, replaceAliasId: null, keepAliasId: null, ...linea }],
     });
     return { r, t };
   };
@@ -244,8 +247,10 @@ export async function checkStockDay(check: Check): Promise<void> {
     check("decir que está en el congelador lo cambia de sitio y no toca lo demás", !r.error && sitio(t) === "freezer" && queda(t) === NUEVO(1), { r, f: t.inventory_items });
     await checkoutAction();
     check("y ahí entra la próxima compra", sitio(t) === "freezer" && queda(t) === NUEVO(2) && t.inventory_items?.length === 1, t.inventory_items);
+    const aMano = await alta({ quantity: "1", location: "" });
+    check("y lo que se añade a mano sin decir dónde", aMano.location === "freezer" && queda(t) === NUEVO(3) && habitual(t) === "freezer", { aMano, f: t.inventory_items });
     await alta({ quantity: "1", location: "fridge" });
-    check("añadir a mano no lo cambia: ese formulario trae siempre un sitio puesto", habitual(t) === "freezer", habitual(t));
+    check("elegir otro sitio al añadirlo también se recuerda", habitual(t) === "fridge" && t.inventory_items?.length === 2, habitual(t));
   }
   {
     const t = casa([deHoy(A, 1), deHoy(B, 2, { location: "freezer", stocked_at: dia(-20) })]);
@@ -294,6 +299,46 @@ export async function checkStockDay(check: Check): Promise<void> {
     const t = casa([deHoy(A, 1, { location: "pantry" }), deHoy(B, 1)]);
     await mergeInventoryRowsAction(A);
     check("y juntar duplicados, igual: se guarda donde se juntan", habitual(t) === "pantry", habitual(t));
+  }
+
+  console.log("\nLo que la casa no ha tenido nunca entra en su sitio");
+  /** El sitio con el que nace un producto y el de lo que ha entrado de él. */
+  const nace = (t: Record<string, Fila[]>, name: string) => {
+    const p = t.products?.find((x) => x.name === name);
+    return `${p?.default_location} ${t.inventory_items?.find((x) => x.product_id === p?.id)?.location}`;
+  };
+  {
+    const { r, t } = await ticket(HOY, [], { description: "Salmón", productId: null });
+    check("lo del ticket", !r.error && nace(t, "Salmón") === "fridge fridge", { r, n: nace(t, "Salmón") });
+  }
+  {
+    const lista = conLista();
+    lista.shopping_list_items = ["Yogur griego", "Lejía"].map((name, i) => ({ ...lista.shopping_list_items![0]!, id: uuid(52 + i), product_id: null, name }));
+    const t = casa([], lista);
+    const r = await checkoutAction();
+    check("lo escrito en la lista", !r.error && nace(t, "Yogur griego") === "fridge fridge" && nace(t, "Lejía") === "other other", { r, p: t.products });
+  }
+  {
+    const t = casa([]);
+    const r = await alta({ name: "Croquetas", location: "" });
+    check("y lo añadido a mano, que además lo dice", r.location === "freezer" && nace(t, "Croquetas") === "freezer freezer", { r, n: nace(t, "Croquetas") });
+    const elegido = await alta({ name: "Merluza", location: "freezer" });
+    check("si se elige otro, manda", elegido.location === "freezer" && nace(t, "Merluza") === "freezer freezer", { elegido, n: nace(t, "Merluza") });
+  }
+  {
+    /** Tres frutas en la nevera de esa casa. */
+    const fruta = (household_id: string) => {
+      const products = ["Kiwis", "Peras", "Manzanas"].map((name, i): Fila => ({ ...producto(uuid(71 + i), name), household_id }));
+      const filas = products.map((p, i) => pollo(uuid(81 + i), 1, { household_id, product_id: p.id }));
+      return [filas, { products }] as const;
+    };
+    const nueva = { description: "Melocotones", productId: null };
+    const [filas, tablas] = fruta("h1");
+    const suya = await ticket(HOY, [...filas], nueva, tablas);
+    check("si guarda la fruta en la nevera, la nueva también", nace(suya.t, "Melocotones") === "fridge fridge", nace(suya.t, "Melocotones"));
+    const [ajenas, catalogo] = fruta("h2");
+    const otra = await ticket(HOY, [...ajenas], nueva, catalogo);
+    check("y lo que hace otra casa no cuenta", nace(otra.t, "Melocotones") === "pantry pantry", nace(otra.t, "Melocotones"));
   }
 
   console.log("\n«¿Cuánto queda?», en la ficha de Nivel");

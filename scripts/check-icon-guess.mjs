@@ -1,6 +1,6 @@
 /**
- * Ejecuta las comprobaciones de qué icono sale para cada nombre de producto
- * (`scripts/icon-guess.check.ts`).
+ * Ejecuta las comprobaciones de lo que se deduce del nombre de un producto: su icono,
+ * su pasillo y dónde se guarda en casa (`scripts/icon-guess.check.ts`).
  *
  * Mismo envoltorio que `check-rotulos.mjs`: las comprobaciones son TypeScript y
  * tiran del alias `@/`, así que Node no puede ejecutarlas tal cual y se empaquetan
@@ -26,6 +26,7 @@ await build({
   format: "esm",
   target: "node20",
   alias: { "@": join(raiz, "src") },
+  define: { REPO_ROOT: JSON.stringify(raiz) },
   logLevel: "warning",
 });
 

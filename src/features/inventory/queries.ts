@@ -18,6 +18,7 @@ import {
 } from "@/features/household/queries";
 import type { ChainSavingsTip } from "@/features/prices/chain-savings";
 import { EVENT_FOLD_WINDOW_MS } from "./events";
+import { placeFinder } from "./guess-location";
 import { stockPeak, type StockMove } from "./level";
 import { pickPantryReview, type PantryReviewItem } from "./pantry-review";
 import { estimateFreshness } from "./shelf-life";
@@ -214,6 +215,27 @@ export async function getStarterCatalog(): Promise<StarterGroup[]> {
       categoryIcon: group.categoryIcon,
       products: group.products,
     }));
+}
+
+/**
+ * Dónde guardar lo que se da de alta por primera vez (`placeFinder`). Lo que ya
+ * existe lleva su sitio en `default_location`.
+ *
+ * No se mira si falla: sin saber dónde tiene la casa lo demás, vale el nombre.
+ */
+export async function getPlaceFinder(): Promise<(name: string) => LocationType> {
+  const householdId = await getActiveHouseholdId();
+  if (!householdId) return placeFinder([]);
+  const { data } = await createServerSupabaseClient()
+    .from("inventory_items")
+    .select("location, product:products(name)")
+    .eq("household_id", householdId);
+  return placeFinder(
+    (data ?? []).map((row) => ({
+      name: row.product?.name ?? "",
+      location: row.location,
+    })),
+  );
 }
 
 /** Stock agregado de un producto, expresado en su unidad por defecto. */

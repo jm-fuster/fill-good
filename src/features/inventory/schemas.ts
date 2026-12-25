@@ -42,7 +42,8 @@ export const addInventorySchema = z.object({
     .trim()
     .optional()
     .transform((v) => (v && v.length > 0 ? v : null)),
-  location,
+  // Sin elegirla, la del producto.
+  location: location.optional(),
   unit,
   quantity: z
     .string()

@@ -28,17 +28,21 @@ import {
   starterItemsSchema,
 } from "./schemas";
 import { EVENT_FOLD_WINDOW_MS, recordStockEvent } from "./events";
+import { getPlaceFinder } from "./queries";
 import { answerToQuantity, type PantryAnswer } from "./pantry-review";
 import { estimateFreshness, restocked } from "./shelf-life";
 import { freshnessLabel, readFreshness } from "./status";
 
 export type ActionState = { error?: string; ok?: boolean };
 
-/** `due`: lo que suele aguantar lo recién añadido, si no lleva fecha y se sabe. */
+/**
+ * `location`: dónde ha entrado, que casi nunca lo elige quien añade. `due`: lo que
+ * suele aguantar, si no lleva fecha y se sabe.
+ */
 export async function addInventoryAction(
   _prev: ActionState,
   formData: FormData,
-): Promise<ActionState & { due?: string }> {
+): Promise<ActionState & { location?: LocationType; due?: string }> {
   const household = await getCurrentHousehold();
   if (!household) return { error: "No perteneces a ningún hogar." };
   const { userId } = await auth();
@@ -46,7 +50,7 @@ export async function addInventoryAction(
   const parsed = addInventorySchema.safeParse({
     name: formData.get("name"),
     categoryId: formData.get("categoryId") || undefined,
-    location: formData.get("location"),
+    location: formData.get("location") || undefined,
     unit: formData.get("unit"),
     quantity: formData.get("quantity"),
     expiryDate: formData.get("expiryDate") || undefined,
@@ -70,11 +74,13 @@ export async function addInventoryAction(
   // El contenido del catálogo hace de puente ud↔medida al sumar existencias.
   const { data: existing, error: selErr } = await supabase
     .from("products")
-    .select("id, content_size, content_unit, content_is_estimate")
+    .select("id, default_location, content_size, content_unit, content_is_estimate")
     .eq("household_id", household.id)
     .eq("normalized_name", normalized)
     .maybeSingle();
   if (selErr) return { error: "Error al buscar el producto." };
+  const location =
+    d.location ?? existing?.default_location ?? (await getPlaceFinder())(d.name);
 
   // Pack (F4): solo aplica a productos contables (ud). El multiplicador de
   // entrada se usa en la compra (checkout / ticket), no en el alta manual: aquí
@@ -101,6 +107,7 @@ export async function addInventoryAction(
   if (existing) {
     productId = existing.id;
     const updates: {
+      default_location?: LocationType;
       min_quantity?: number | null;
       category_id?: string;
       pack_size?: number | null;
@@ -108,6 +115,8 @@ export async function addInventoryAction(
       content_unit?: UnitType | null;
       content_is_estimate?: boolean;
     } = {};
+    // Elegir el sitio aquí también dice dónde se guarda (`rememberLocation`).
+    if (d.location) updates.default_location = d.location;
     if (d.minQuantity !== null) updates.min_quantity = d.minQuantity;
     if (d.categoryId) updates.category_id = d.categoryId;
     if (d.unit === "ud") {
@@ -132,7 +141,7 @@ export async function addInventoryAction(
         normalized_name: normalized,
         category_id: d.categoryId,
         default_unit: d.unit,
-        default_location: d.location,
+        default_location: location,
         min_quantity: d.minQuantity,
         pack_size: packSize,
         ...content,
@@ -149,7 +158,7 @@ export async function addInventoryAction(
     .select("id, quantity, unit, expiry_date")
     .eq("household_id", household.id)
     .eq("product_id", productId)
-    .eq("location", d.location)
+    .eq("location", location)
     .maybeSingle();
 
   let expiry = d.expiryDate;
@@ -198,7 +207,7 @@ export async function addInventoryAction(
     const { error: invErr } = await supabase.from("inventory_items").insert({
       household_id: household.id,
       product_id: productId,
-      location: d.location,
+      location,
       quantity: d.quantity,
       unit: d.unit,
       expiry_date: d.expiryDate,
@@ -210,13 +219,17 @@ export async function addInventoryAction(
   revalidatePath("/inventario");
   const freshness = readFreshness(
     estimateFreshness(d.name, {
-      location: d.location,
+      location,
       quantity: d.quantity,
       expiry_date: expiry,
       stocked_at: todayLocalISO(),
     }),
   );
-  return { ok: true, due: freshness ? freshnessLabel(freshness) : undefined };
+  return {
+    ok: true,
+    location,
+    due: freshness ? freshnessLabel(freshness) : undefined,
+  };
 }
 
 /**

@@ -1,6 +1,6 @@
 /**
- * Comprobaciones de qué icono sale para un nombre de producto, y en qué pasillo va
- * cuando nadie le ha puesto uno. Lo ejecuta `npm run check:adivina` (ver
+ * Comprobaciones de qué icono sale para un nombre de producto, en qué pasillo va
+ * cuando nadie le ha puesto uno y dónde se guarda en casa la primera vez. Lo ejecuta `npm run check:adivina` (ver
  * `scripts/check-icon-guess.mjs`, que lo empaqueta con esbuild porque esto es
  * TypeScript y tira del alias `@/`).
  *
@@ -32,12 +32,20 @@
  * tienda. Y es una ayuda, no un dato: `withAisle` no toca nada a lo que el hogar le
  * haya puesto su categoría.
  *
+ * Dónde se guarda (`guessLocation`) sale del pasillo y del icono. Un fallo ahí deja
+ * el pescado en la despensa: ni avisa de que corre prisa ni se junta con el que ya
+ * había en la nevera.
+ *
  * Lo que NO se prueba: el icono de la categoría ni el override manual
  * (`resolveProductIcon`), ni el dibujo. Un caso que espera un slug que no existe
  * en el registro FALLA aquí, porque `guessProductIcon` descarta esas reglas: si
  * quitas un icono, esta lista te dice qué productos se quedan sin él.
  */
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { guessAisle } from "@/features/categories/guess-aisle";
+import { guessLocation, placeFinder } from "@/features/inventory/guess-location";
 import { LOCAL_AISLES, LOCAL_CATALOG } from "@/features/local-list/catalog";
 import {
   NO_CATEGORY_SORT,
@@ -45,6 +53,11 @@ import {
 } from "@/features/shopping-list/grouping";
 import { guessProductIcon } from "@/lib/product-icons/guess";
 import { isKnownIcon } from "@/lib/product-icons/catalog";
+import type { LocationType } from "@/lib/supabase/types";
+import { LOCATION_LABELS } from "@/lib/units";
+
+/** Lo pone `check-icon-guess.mjs`. */
+declare const REPO_ROOT: string;
 
 let fallos = 0;
 function check(nombre: string, condicion: boolean, extra?: unknown) {
@@ -357,6 +370,13 @@ va("Gel de ducha", "Higiene");
 va("Crema de manos", "Higiene");
 va("Ibuprofeno", "Higiene");
 va("Pienso para perro", "Mascotas");
+va("Zumo de piña", "Bebidas");
+va("Nectarinas", "Fruta");
+va("Leche corporal", "Higiene");
+va("Huevo Kinder", "Snacks y dulces");
+va("Carne de membrillo", "Despensa");
+va("Tartar de salmón", "Pescado");
+va("Tarta helada", "Congelados");
 
 seccion("Pasillo: si el nombre no lo dice, no se inventa");
 va("Pilas", null);
@@ -391,6 +411,84 @@ seccion("Pasillo: es una ayuda, y manda lo que diga el hogar");
   check(
     "si el hogar borró ese pasillo, no se lo devuelve",
     withAisle(sinPasillo, sinLacteos) === sinPasillo,
+  );
+}
+
+/** Lo que la casa no ha tenido nunca entra aquí. */
+function guarda(sitio: LocationType, ...nombres: string[]) {
+  const fuera = nombres.filter((n) => guessLocation(n) !== sitio);
+  check(
+    `${LOCATION_LABELS[sitio]}: ${nombres.join(", ")}`,
+    fuera.length === 0,
+    fuera.map((n) => `${n}: ${LOCATION_LABELS[guessLocation(n)]}`),
+  );
+}
+
+seccion("Dónde se guarda: el catálogo sembrado, donde dice su migración");
+{
+  const sql = readFileSync(
+    path.join(REPO_ROOT, "supabase/migrations/20260721170000_seed_default_products.sql"),
+    "utf8",
+  );
+  const sembrados = [
+    ...sql.matchAll(/\('([^']+)', '[^']+', '[^']+', '[^']+', '([^']+)'\)/g),
+  ];
+  const fuera = sembrados.filter(([, name, sitio]) => guessLocation(name) !== sitio);
+  check(
+    `los ${sembrados.length} productos`,
+    sembrados.length > 50 && fuera.length === 0,
+    fuera.map(([, name, sitio]) => `${name}: ${guessLocation(name)}, y es ${sitio}`),
+  );
+}
+
+seccion("Dónde se guarda: con los de su pasillo");
+guarda("fridge", "Pechuga de pollo", "Lubina", "Yogur griego", "Queso rallado", "Espinacas");
+guarda("freezer", "Croquetas de jamón", "Guisantes congelados", "Gamba cong. 800g", "Helado");
+guarda("other", "Lejía", "Champú", "Leche corporal", "Pienso para perro", "Bolsas de congelación");
+guarda("pantry", "Arroz basmati", "Pan de molde", "Galletas", "Agua con gas", "Plátanos", "Pilas");
+
+seccion("Dónde se guarda: los que en casa no van con los suyos");
+guarda("pantry", "Leche entera", "Leche de avena", "Tomates pera", "Patatas nuevas", "Cebolla morada");
+guarda("fridge", "Leche fresca", "Cebolletas", "Ajos tiernos", "Fresas", "Uvas", "Gazpacho", "Hummus");
+guarda("fridge", "Pizza barbacoa", "Tortilla de patatas", "Masa de hojaldre", "Natillas", "Cerveza");
+
+seccion("Dónde se guarda: en lata, en tarro o seco ya no es de la nevera");
+guarda("pantry", "Atún en aceite", "Mejillones en escabeche", "Lata de sardinas", "Espárragos blancos");
+guarda("pantry", "Pimientos del piquillo", "Remolacha cocida", "Tomate triturado", "Perejil seco");
+guarda("pantry", "Uvas pasas", "Zumo de uva", "Flan en polvo", "Huevo Kinder", "Carne de membrillo");
+guarda("fridge", "Espárragos trigueros", "Pulpo cocido", "Jamón cocido", "Boquerones en vinagre");
+guarda("fridge", "Lomo bajo All Natural", "Salmón ahumado", "Tartar de salmón");
+
+seccion("Dónde se guarda: la fruta, hasta que se empieza");
+guarda("pantry", "Sandía", "Melón", "Medio kilo de naranjas", "Melocotón en mitades en almíbar");
+guarda("fridge", "Media sandía", "Melón cortado", "Calabaza cortada");
+
+seccion("Dónde se guarda: lo que hace la casa con lo demás");
+{
+  const en = (location: LocationType, ...nombres: string[]) =>
+    nombres.map((name) => ({ name, location }));
+  const fruta = en("fridge", "Kiwis", "Peras", "Manzanas");
+  check("con la fruta en la nevera, la nueva también", placeFinder(fruta)("Melocotones") === "fridge");
+  check("con dos no es costumbre", placeFinder(fruta.slice(1))("Melocotones") === "pantry");
+  check(
+    "ni con otras tantas fuera",
+    placeFinder([...fruta, ...en("pantry", "Plátanos", "Limones", "Naranjas")])("Melocotones") === "pantry",
+  );
+  const verdura = en("fridge", "Lechuga", "Pepinos", "Brócoli");
+  check("las lechugas no se llevan las patatas", placeFinder(verdura)("Patatas") === "pantry");
+  const vino = en("other", "Vino tinto", "Vino blanco", "Cava");
+  check("ni quien guarda el vino aparte deja de hacerlo", placeFinder(vino)("Vino rosado") === "other");
+  check(
+    "aunque congele la carne, la nueva avisa hasta que diga lo contrario",
+    placeFinder(en("freezer", "Pollo", "Ternera", "Hamburguesas"))("Pavo") === "fridge",
+  );
+  check(
+    "lo que cayó en la despensa cuando caía todo no es costumbre",
+    placeFinder(en("pantry", "Lechuga", "Pepinos", "Brócoli"))("Espinacas") === "fridge",
+  );
+  check(
+    "y lo que no se sabe qué es no se parece a nada",
+    placeFinder(en("fridge", "Pilas", "Velas", "Lo de Marta"))("Bombillas") === "pantry",
   );
 }
 

@@ -98,6 +98,7 @@ const KEYWORD_TO_SLUG: Record<string, string> = {
   "carne picada": "carne-picada", "ternera picada": "carne-picada",
   "cerdo picado": "carne-picada", "picada mixta": "carne-picada",
   filete: "carne", solomillo: "carne", lomo: "carne", conejo: "carne",
+  cochinillo: "carne", "steak tartar": "carne",
   carrillera: "carne", carrillada: "carne", entrecot: "carne",
   churrasco: "carne", codillo: "carne", "secreto iberico": "carne",
   "presa iberica": "carne", "pluma iberica": "carne",
@@ -127,9 +128,12 @@ const KEYWORD_TO_SLUG: Record<string, string> = {
   "jamon cocido": "fiambre", "jamon york": "fiambre", york: "fiambre",
   fiambre: "fiambre", "pavo en lonchas": "fiambre",
   "pechuga de pavo en lonchas": "fiambre", mortadela: "fiambre",
+  mortadella: "fiambre",
   chopped: "fiambre", lacon: "fiambre",
   // Pescado y marisco
   pescado: "pescado", salmon: "salmon", merluza: "pescado",
+  // «tartar» empieza como «tarta».
+  "tartar de salmon": "salmon", "tartar de atun": "pescado",
   // "Atún" en una lista de la compra es casi siempre la lata; el fresco lo dice.
   atun: "atun", "atun fresco": "pescado", "lomo de atun": "pescado",
   ventresca: "atun", melva: "atun", bonito: "atun",
@@ -166,6 +170,9 @@ const KEYWORD_TO_SLUG: Record<string, string> = {
   camembert: "queso-blanco", mozzarella: "queso-blanco", burrata: "queso-blanco",
   ricotta: "queso-blanco", requeson: "queso-blanco", mascarpone: "queso-blanco",
   huevo: "huevo", mantequilla: "mantequilla",
+  // El de chocolate no es de la huevera.
+  "huevo kinder": "chocolate", "huevo de chocolate": "chocolate",
+  "huevo de pascua": "chocolate",
   margarina: "mantequilla", helado: "helado",
   // Panadería y cereales
   // El pan rallado se vende en bolsa o en caja de cartón, no en lata.
@@ -198,6 +205,7 @@ const KEYWORD_TO_SLUG: Record<string, string> = {
   conserva: "conserva", lata: "conserva", garbanzo: "garbanzos", lenteja: "alubias",
   alubia: "alubias", judia: "alubias", legumbre: "alubias", tarro: "tarro",
   mermelada: "mermelada", confitura: "mermelada", salsa: "tarro",
+  "carne de membrillo": "mermelada", "dulce de membrillo": "mermelada",
   mayonesa: "mayonesa", mahonesa: "mayonesa", alioli: "mayonesa",
   ketchup: "ketchup", mostaza: "mostaza", pesto: "tarro", tabasco: "tarro", hummus: "tarro", pate: "tarro",
   foie: "tarro", soja: "tarro", pisto: "conserva",
