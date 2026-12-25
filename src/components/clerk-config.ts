@@ -3,6 +3,8 @@
 import { esES } from "@clerk/localizations/es-ES";
 import { shadcn } from "@clerk/ui/themes";
 
+import { clerkTexts } from "@/components/clerk-texts";
+
 /*
  * Idioma y tema de Clerk, en un módulo de CLIENTE a propósito.
  *
@@ -19,68 +21,49 @@ import { shadcn } from "@clerk/ui/themes";
  * Por eso el layout no puede LEER estos valores (en el servidor son una
  * referencia, no el objeto): solo pasarlos tal cual a `ClerkProvider`.
  */
-export const clerkLocalization = {
-  ...esES,
-  /*
-   * Lo que se lee con el registro cerrado. La traducción de Clerk le decía «Te has
-   * unido a la lista de espera» a quien acababa de llegar, y llamaba «Contáctanos para
-   * más información» al enlace de iniciar sesión.
-   */
-  signUp: {
-    ...esES.signUp,
-    restrictedAccess: {
-      ...esES.signUp?.restrictedAccess,
-      title: "Registro cerrado",
-      subtitle: "Por ahora no se pueden crear cuentas nuevas.",
-      subtitleWaitlist:
-        "Por ahora no se pueden crear cuentas nuevas. Si quieres una, apúntate a la lista de espera.",
-      blockButton__joinWaitlist: "Ir a la lista de espera",
-      actionText: "¿Ya tienes cuenta?",
-      actionLink: "Iniciar sesión",
-    },
-  },
-  signIn: {
-    ...esES.signIn,
-    start: {
-      ...esES.signIn?.start,
-      actionText__join_waitlist: "¿No tienes cuenta?",
-      actionLink__join_waitlist: "Lista de espera",
-    },
-  },
-  /*
-   * Y la de `/lista-de-espera`, donde la traducción ponía «¡Únete a la lista de
-   * espera!» en el enlace de iniciar sesión.
-   */
-  waitlist: {
-    start: {
-      title: "Lista de espera",
-      subtitle:
-        "Por ahora no se pueden crear cuentas nuevas. Deja tu correo y te avisamos cuando puedas crear la tuya.",
-      formButton: "Avísame",
-      actionText: "¿Ya tienes cuenta?",
-      actionLink: "Iniciar sesión",
-    },
-    success: {
-      ...esES.waitlist?.success,
-      title: "Ya estás en la lista de espera",
-      subtitle: "Te escribiremos cuando puedas crear tu cuenta.",
-    },
-  },
-  formFieldInputPlaceholder__emailAddress: "Escribe tu correo",
-  // Sale en el aviso del navegador con un correo mal escrito, y Clerk no lo traduce.
-  formFieldInput__emailAddress_format: "Ejemplo: nombre@correo.com",
-};
+export const clerkLocalization = mergeTexts(esES, clerkTexts);
+
+/** Los nuestros encima de los suyos, texto a texto: cambiar uno no quita los demás. */
+function mergeTexts<T extends object>(theirs: T, ours: T): T {
+  const merged = { ...theirs };
+  for (const key of Object.keys(ours) as (keyof T)[]) {
+    const [their, our] = [theirs[key], ours[key]];
+    merged[key] =
+      their && our && typeof their === "object" && typeof our === "object"
+        ? mergeTexts(their, our)
+        : our;
+  }
+  return merged;
+}
 
 /** Los 44 px de los botones y los campos de la app. */
 const TOUCH_SIZE = "2.75rem";
 
+/*
+ * El fondo de los campos de la app (`bg-transparent dark:bg-input/30`). El tema de
+ * Clerk los rellena con `--input` entero, y ahí el texto de ejemplo no se lee: 4,2:1
+ * en oscuro y 2:1 con «Nivel».
+ */
+const FIELD_FILL = {
+  backgroundColor: "transparent",
+  ".dark &": {
+    backgroundColor: "color-mix(in oklab, var(--input) 30%, transparent)",
+  },
+};
+
 export const clerkAppearance = {
   theme: shadcn,
+  // El tema no lo trae, y el naranja de Clerk se queda en 2,8:1 como texto.
+  variables: { colorWarning: "var(--warning)" },
   elements: {
     // Solo los que tienen cuerpo: muchos enlaces de Clerk también son botones.
     button: {
       '&:is([data-variant="solid"], [data-variant="outline"])': {
         minHeight: TOUCH_SIZE,
+      },
+      // Clerk escribe en blanco sobre el rojo, que en oscuro es claro: 2,2:1 con «Nivel».
+      '&[data-variant="solid"][data-color="danger"]': {
+        color: "var(--destructive-foreground)",
       },
     },
     input: {
@@ -91,9 +74,28 @@ export const clerkAppearance = {
       '&[data-variant="default"]': {
         borderWidth: "1px",
         borderColor: "var(--input-border)",
+        ...FIELD_FILL,
         '&[aria-invalid="true"]': { borderColor: "var(--destructive)" },
       },
     },
+    // Y las casillas, que además iban sin un borde que se viera y sin marcar el foco.
+    checkbox: {
+      '&[data-variant="default"]': {
+        border: "1px solid var(--input-border)",
+        "&:not(:checked)": FIELD_FILL,
+        "&:checked": { borderColor: "var(--primary)" },
+        "&:focus-visible": {
+          borderColor: "var(--ring)",
+          boxShadow:
+            "0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent)",
+        },
+      },
+    },
+    // La pestaña abierta del panel de la cuenta: su verde sobre gris se queda en 4,2:1,
+    // y el menú de la app tampoco la marca en verde.
+    navbarButton: { "&[data-active]": { color: "var(--foreground)" } },
+    // Su texto heredaba el centrado de la tarjeta: en dos líneas se separaba de ella.
+    formFieldRadioLabel: { textAlign: "start" },
     // Dos que se ven pequeños y se quedan así: lo que crece es dónde responden al
     // dedo. Al ojo de la contraseña Clerk ya le suma 3 px por lado.
     formFieldInputShowPasswordButton: { minWidth: "2.375rem" },

@@ -42,7 +42,7 @@ export const signUpMode = cache(async (): Promise<string | null> => {
  * revés, el fallo no lo vería nadie: una portada sin «Crear cuenta» es igual con el
  * registro cerrado que con esto roto, y rota dejaría fuera a todo el mundo. Un botón de
  * más, en cambio, lleva a una página de Clerk que ya dice que está cerrado
- * (`clerk-config.ts`).
+ * (`clerk-texts.ts`).
  */
 export const isSignUpOpen = async (): Promise<boolean> =>
   !CLOSED.includes((await signUpMode()) ?? "");
