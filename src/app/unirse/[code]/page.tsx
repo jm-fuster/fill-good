@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
 
 import { BrandLockup } from "@/components/layout/brand-lockup";
+import { WaitlistButton } from "@/components/layout/waitlist-button";
 import { Button } from "@/components/ui/button";
 import {
   JoinHouseholdForm,
@@ -136,6 +137,7 @@ export default async function UnirsePage(props: Props) {
           <Button asChild size="lg">
             <a href={accountUrl("/sign-in", back)}>Ya tengo cuenta</a>
           </Button>
+          <WaitlistButton size="lg" variant="outline" />
           <Button asChild size="lg" variant="ghost">
             <Link href="/">Conocer Fill Good</Link>
           </Button>

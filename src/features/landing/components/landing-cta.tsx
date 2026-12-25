@@ -2,8 +2,9 @@ import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import { PageContainer } from "@/components/layout/page-container";
+import { WaitlistButton } from "@/components/layout/waitlist-button";
 import { StartListButton } from "@/features/local-list/components/start-list-button";
-import { hasWaitlist, isSignUpOpen } from "@/lib/sign-up";
+import { isSignUpOpen } from "@/lib/sign-up";
 import { Reveal } from "./reveal";
 
 /** `secondary` es la variante que contrasta sobre el primario en claro y oscuro. */
@@ -26,7 +27,6 @@ const SECOND = {
  */
 export async function LandingCta() {
   const signUpOpen = await isSignUpOpen();
-  const waitlist = await hasWaitlist();
   return (
     <section className="w-full bg-primary py-16 text-primary-foreground md:py-24">
       <PageContainer className="px-4 sm:px-6">
@@ -56,13 +56,7 @@ export async function LandingCta() {
                   Para compartirla y usar el resto de la app hace falta una cuenta, y
                   por ahora no se pueden crear cuentas nuevas.
                 </p>
-                {waitlist ? (
-                  <Button asChild {...SECOND}>
-                    <Link href="/lista-de-espera">
-                      Avísame cuando se abra el registro
-                    </Link>
-                  </Button>
-                ) : null}
+                <WaitlistButton {...SECOND} />
               </>
             )}
           </div>
