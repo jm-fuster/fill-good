@@ -8,7 +8,8 @@ function subscribe(callback: () => void) {
   return () => mql.removeEventListener("change", callback)
 }
 
-function getSnapshot() {
+/** Si AHORA la pantalla es de móvil. Solo en el navegador. */
+export function isMobileViewport() {
   return window.innerWidth < MOBILE_BREAKPOINT
 }
 
@@ -20,5 +21,9 @@ function getServerSnapshot() {
 }
 
 export function useIsMobile() {
-  return React.useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
+  return React.useSyncExternalStore(
+    subscribe,
+    isMobileViewport,
+    getServerSnapshot
+  )
 }
