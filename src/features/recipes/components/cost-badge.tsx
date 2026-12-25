@@ -27,11 +27,11 @@ export function CostBadge({
     <span
       aria-label={label}
       className={cn(
-        "inline-flex items-center gap-1 rounded-lg bg-chart-3/10 px-2 py-0.5 text-xs font-medium text-price",
+        "inline-flex items-center gap-1 rounded-lg bg-chart-3/10 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-price",
         className,
       )}
     >
-      <Coins className="size-3.5" aria-hidden />
+      <Coins className="size-3.5 shrink-0" aria-hidden />
       <span aria-hidden>
         {cost.complete ? "≈ " : "≥ "}
         {formatEuro(cost.total)}

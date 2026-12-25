@@ -398,6 +398,12 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Un <fieldset> no encoge por debajo de lo que pide su contenido, al contrario
+     que un <div>: es lo que trae el navegador, y basta una fila que no quepa para
+     que ensanche la página entera y se mueva de lado. */
+  fieldset {
+    min-inline-size: 0;
+  }
   /* Focus visible global para elementos sin ring propio de componente */
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-ring;

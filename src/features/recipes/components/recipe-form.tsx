@@ -554,7 +554,9 @@ export function RecipeForm({
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        {/* `items-end`: si a «Minutos (opcional)» no le llega la media columna,
+            pasa a dos líneas y los dos campos siguen a la misma altura. */}
+        <div className="grid grid-cols-2 items-end gap-3">
           <div className="flex flex-col gap-2">
             <Label htmlFor="recipe-servings">Raciones</Label>
             <Input
@@ -569,7 +571,7 @@ export function RecipeForm({
             />
           </div>
           <div className="flex flex-col gap-2">
-            <Label htmlFor="recipe-minutes">
+            <Label htmlFor="recipe-minutes" className="flex-wrap gap-y-1">
               Minutos <span className="text-muted-foreground">(opcional)</span>
             </Label>
             <Input
@@ -593,7 +595,8 @@ export function RecipeForm({
         <p className="mb-1 text-xs text-muted-foreground">
           Puedes marcar varias.
         </p>
-        {/* `flex-wrap`: con Desayuno son tres botones grandes, y a 375 px no caben. */}
+        {/* Con `px-3` los tres caben también a 320 px. El `flex-wrap` es para quien
+            lleva la letra ampliada. */}
         <div className="flex flex-wrap gap-2">
           {MEAL_TYPE_OPTIONS.map((o) => {
             const active = mealTypes.includes(o.value);
@@ -605,7 +608,7 @@ export function RecipeForm({
                 size="lg"
                 aria-pressed={active}
                 onClick={() => toggleMealType(o.value)}
-                className="flex-1"
+                className="flex-1 px-3"
               >
                 {o.label}
               </Button>
@@ -617,7 +620,7 @@ export function RecipeForm({
       {/* Temporada */}
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 text-sm font-medium">Temporada</legend>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {SEASON_OPTIONS.map((o) => {
             const active = season === o.value;
             return (
@@ -627,7 +630,7 @@ export function RecipeForm({
                 variant={active ? "default" : "outline"}
                 aria-pressed={active}
                 onClick={() => setSeason(o.value)}
-                className="flex-1"
+                className="flex-1 px-3"
               >
                 {o.label}
               </Button>
@@ -705,8 +708,11 @@ export function RecipeForm({
                   {info.text}
                 </Badge>
               ) : null}
-              <div className="flex items-end gap-2">
-                <div className="flex flex-col gap-1.5">
+              {/* La unidad crece hasta lo que ocupa «Mililitros (ml)» y la cantidad
+                  se queda con el resto. Con la letra ampliada, `flex-wrap` baja
+                  «Opcional» en vez de sacarlo de la pantalla. */}
+              <div className="flex flex-wrap items-end gap-x-2 gap-y-3">
+                <div className="flex max-w-24 grow basis-14 flex-col gap-1.5">
                   <Label
                     htmlFor={`ing-${row.key}-qty`}
                     className="text-xs text-muted-foreground"
@@ -728,10 +734,12 @@ export function RecipeForm({
                     max={MAX_INGREDIENT_QUANTITY}
                     step="any"
                     placeholder="p. ej. 2"
-                    className="w-24"
+                    /* A 320 px la pista no cabe, y cortada («p. ej.») dice menos
+                       que nada: el campo ya tiene su etiqueta. */
+                    className="pr-1 max-[21.5rem]:placeholder:text-transparent"
                   />
                 </div>
-                <div className="flex flex-col gap-1.5">
+                <div className="flex max-w-35 min-w-0 grow-3 basis-32 flex-col gap-1.5">
                   <Label
                     htmlFor={`ing-${row.key}-unit`}
                     className="text-xs text-muted-foreground"
@@ -744,7 +752,7 @@ export function RecipeForm({
                   >
                     <SelectTrigger
                       id={`ing-${row.key}-unit`}
-                      className="w-32"
+                      className="w-full"
                     >
                       <SelectValue />
                     </SelectTrigger>
@@ -758,17 +766,20 @@ export function RecipeForm({
                     </SelectContent>
                   </Select>
                 </div>
-                <Label
-                  className="ml-auto flex h-11 items-center gap-2 text-sm font-normal text-muted-foreground"
-                >
+                {/* El rótulo va encima, como en los otros dos. Al lado del
+                    interruptor, la fila no cabía en un móvil de 360 y la página se
+                    movía de lado. */}
+                <Label className="ml-auto flex-col items-end gap-1.5 text-xs text-muted-foreground">
                   Opcional
-                  <Switch
-                    checked={row.optional}
-                    onCheckedChange={(v) =>
-                      patchRow(row.key, { optional: v })
-                    }
-                    aria-label="Ingrediente opcional"
-                  />
+                  <span className="flex h-11 items-center">
+                    <Switch
+                      checked={row.optional}
+                      onCheckedChange={(v) =>
+                        patchRow(row.key, { optional: v })
+                      }
+                      aria-label="Ingrediente opcional"
+                    />
+                  </span>
                 </Label>
               </div>
             </li>
@@ -822,7 +833,9 @@ export function RecipeForm({
                   onChange={(e) => patchStep(step.key, e.target.value)}
                   onPaste={(e) => handleStepPaste(step.key, e)}
                   maxLength={500}
-                  className="min-h-20"
+                  /* `min-w-0`: sin él, el campo mide como poco su palabra más
+                     larga, y un enlace pegado en un paso ensanchaba la página. */
+                  className="min-h-20 min-w-0"
                   placeholder="p. ej. Sofríe la cebolla a fuego medio 5 minutos"
                 />
               </div>

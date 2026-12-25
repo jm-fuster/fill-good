@@ -46,24 +46,28 @@ export default async function EditarRecetaPage({
         title={recipe.name}
         backHref="/recetas"
         backLabel="Mis recetas"
+        // Debajo del nombre y no al lado: ahí le quitaba el ancho al título, y en
+        // un móvil el coste salía partido en tres líneas.
+        description={
+          cost.pricedCount > 0 ? (
+            <CostBadge cost={cost} className="mt-1.5" />
+          ) : undefined
+        }
         action={
-          <div className="flex items-center gap-2">
-            {/*
-              Cocinar es lo único que se hace con una receta además de editarla,
-              y esta página es un formulario largo: sin el botón aquí arriba, la
-              única puerta al modo cocinado pasaba por el menú, o sea que quien
-              cocina algo que no había planificado no tenía ninguna. Solo con
-              pasos escritos, que es lo que el modo va guiando.
-            */}
-            {recipe.steps.length > 0 ? (
-              <Button asChild variant="outline" size="icon" aria-label="Cocinar paso a paso">
-                <Link href={`/recetas/${recipe.id}/cocinar`}>
-                  <ChefHat aria-hidden />
-                </Link>
-              </Button>
-            ) : null}
-            <CostBadge cost={cost} />
-          </div>
+          /*
+            Cocinar es lo único que se hace con una receta además de editarla, y
+            esta página es un formulario largo: sin el botón aquí arriba, la única
+            puerta al modo cocinado pasaba por el menú, o sea que quien cocina algo
+            que no había planificado no tenía ninguna. Solo con pasos escritos, que
+            es lo que el modo va guiando.
+          */
+          recipe.steps.length > 0 ? (
+            <Button asChild variant="outline" size="icon" aria-label="Cocinar paso a paso">
+              <Link href={`/recetas/${recipe.id}/cocinar`}>
+                <ChefHat aria-hidden />
+              </Link>
+            </Button>
+          ) : undefined
         }
       />
       <div className="mb-6">
