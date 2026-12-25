@@ -53,6 +53,7 @@ import { listTotalLabel } from "@/lib/units";
 import type { ListStore } from "../list-store";
 import type { ListItemRealtimeRow } from "../list-sync";
 import { useSyncedList } from "../use-synced-list";
+import { withAisle } from "../grouping";
 import { lineCostOf } from "../line-cost";
 import type { CatalogProduct, ShoppingModeItem, Suggestion } from "../queries";
 import { itemFromRow } from "../quick-add";
@@ -118,7 +119,7 @@ export function ShoppingMode({
   // La lista viva de la compra, que sigue funcionando sin cobertura (ver
   // `list-store.ts`). `checkedLast: false` porque aquí los cogidos se ordenan
   // dentro de cada pasillo, no al final de todo (ver `groups`).
-  const { items: visible, list } = useSyncedList<ShoppingModeItem>({
+  const { items, list } = useSyncedList<ShoppingModeItem>({
     listId,
     view: "compra",
     initialItems,
@@ -126,6 +127,10 @@ export function ShoppingMode({
     toItem,
     checkedLast: false,
   });
+  const visible = useMemo(
+    () => items.map((item) => withAisle(item, categories)),
+    [items, categories],
+  );
 
   const [adding, setAdding] = useState(false);
   // Orden de pasillos en un sheet: se corrige aquí, delante de la estantería,
@@ -670,6 +675,7 @@ export function ShoppingMode({
         open={adding}
         onOpenChange={setAdding}
         catalog={catalog}
+        aisles={categories}
         suggestions={visibleSuggestions}
         onListProductIds={onListProductIds}
         onAdd={(inputs) => addAllToList(list, catalog, inputs)}

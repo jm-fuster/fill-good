@@ -22,6 +22,8 @@ import {
   effectivePackSize,
   formatPurchaseQuantity,
 } from "@/lib/units";
+import type { StoreCategory } from "@/features/categories/queries";
+import { withAisle } from "../grouping";
 import type { CatalogProduct, Suggestion } from "../queries";
 import { findInCatalog, readListEntry, type AddInput } from "../quick-add";
 import { suggestionReasonShort } from "../suggestion-reason";
@@ -88,6 +90,8 @@ export function AddItemsModal({
 
 type PickerProps = {
   catalog: CatalogProduct[];
+  /** Pasillos del hogar, para colocar lo que no tiene ninguno (`withAisle`). */
+  aisles: StoreCategory[];
   suggestions: Suggestion[];
   /**
    * Ids de producto que ya están en la lista, para marcarlos. Llega como array y
@@ -100,6 +104,7 @@ type PickerProps = {
 
 function AddItemsPicker({
   catalog,
+  aisles,
   suggestions,
   onListProductIds,
   onAdd,
@@ -156,7 +161,11 @@ function AddItemsPicker({
     for (const product of catalog) {
       // Lo sugerido va en su bloque de arriba y no se repite en su pasillo.
       if (suggested.has(product.id)) continue;
-      const title = product.categoryName ?? "Otros";
+      const { categoryName, categoryIcon, categorySort } = withAisle(
+        product,
+        aisles,
+      );
+      const title = categoryName ?? "Otros";
       const group = byCategory.get(title);
       if (group) {
         group.products.push(product);
@@ -165,13 +174,13 @@ function AddItemsPicker({
       byCategory.set(title, {
         key: title,
         title,
-        icon: product.categoryIcon,
-        sort: product.categorySort,
+        icon: categoryIcon,
+        sort: categorySort,
         products: [product],
       });
     }
 
-    const aisles = [...byCategory.values()].sort(
+    const blocks = [...byCategory.values()].sort(
       (a, b) => a.sort - b.sort || a.title.localeCompare(b.title, "es"),
     );
 
@@ -190,10 +199,10 @@ function AddItemsPicker({
             sort: -1,
             products: suggestedProducts,
           },
-          ...aisles,
+          ...blocks,
         ]
-      : aisles;
-  }, [catalog, searching, filter, existing, suggestions, suggested]);
+      : blocks;
+  }, [catalog, aisles, searching, filter, existing, suggestions, suggested]);
 
   // Nombre escrito que no existe en el catálogo: se puede crear desde aquí.
   const alreadyQueued = newItems.some(

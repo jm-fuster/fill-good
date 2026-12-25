@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId, useState } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowUpDown,
@@ -53,6 +53,7 @@ import type {
   PendingTicketTrip,
   Suggestion,
 } from "../queries";
+import { withAisle } from "../grouping";
 import { itemFromRow, type AddInput } from "../quick-add";
 import { GROUPED_KEY } from "../storage-keys";
 import { AddItemsModal } from "./add-items-picker";
@@ -104,13 +105,17 @@ export function ShoppingListView({
   // La lista viva: lo que trae la página y, a partir de ahí, cambios sueltos
   // aplicados en memoria. Nada de lo que se hace en ella espera al servidor ni
   // se deshace si falla la red (ver `list-store.ts`).
-  const { items: allItems, list } = useSyncedList<ListItem>({
+  const { items, list } = useSyncedList<ListItem>({
     listId,
     view: "lista",
     initialItems,
     loadedAt,
     toItem,
   });
+  const allItems = useMemo(
+    () => items.map((item) => withAisle(item, categories)),
+    [items, categories],
+  );
 
   const [editItem, setEditItem] = useState<ListItem | null>(null);
   // L17 — Selector de altas (el «+»): el catálogo entero para marcar de golpe.
@@ -459,6 +464,7 @@ export function ShoppingListView({
         open={adding}
         onOpenChange={setAdding}
         catalog={catalog}
+        aisles={categories}
         suggestions={visibleSuggestions}
         onListProductIds={[...onListProductIds]}
         onAdd={(inputs) => addAllToList(list, catalog, inputs)}

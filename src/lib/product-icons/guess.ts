@@ -280,7 +280,8 @@ const KEYWORD_TO_SLUG: Record<string, string> = {
   esponja: "esponja", estropajo: "esponja", detergente: "bote-spray",
   suavizante: "bote-spray", lavavajillas: "bote-spray", lejia: "bote-spray",
   limpiador: "bote-spray", limpiacristales: "bote-spray", amoniaco: "bote-spray",
-  friegasuelos: "bote-spray", spray: "bote-spray", ambientador: "bote-spray",
+  friegasuelos: "bote-spray", fregasuelos: "bote-spray", spray: "bote-spray",
+  ambientador: "bote-spray",
   quitamanchas: "bote-spray", antical: "bote-spray", insecticida: "bote-spray",
   desinfectante: "bote-spray", abrillantador: "bote-spray",
   jabon: "jabon", gel: "jabon", champu: "bote-spray", acondicionador: "bote-spray",
@@ -404,6 +405,9 @@ const WEAK_KEYWORDS = new Set([
   // que decidía el orden en que se declararon las claves, y «Tarro de miel» con el
   // tarro porque le ganaba por longitud a «miel».
   "lata", "tarro", "conserva",
+  // Y las pastillas: son de caldo, de lavavajillas o para la tos. Las del
+  // lavavajillas salían con el dibujo del medicamento.
+  "pastillas",
   // «Zumo de piña» es la piña a propósito (el diccionario ya lo contaba): el zumo
   // solo se queda con el brik cuando no dice de qué es. El de naranja es la excepción
   // desde L16h: tiene dibujo propio y su clave de varias palabras no es débil.

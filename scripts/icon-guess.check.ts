@@ -1,7 +1,8 @@
 /**
- * Comprobaciones de qué icono sale para un nombre de producto. Lo ejecuta
- * `npm run check:adivina` (ver `scripts/check-icon-guess.mjs`, que lo empaqueta
- * con esbuild porque esto es TypeScript y tira del alias `@/`).
+ * Comprobaciones de qué icono sale para un nombre de producto, y en qué pasillo va
+ * cuando nadie le ha puesto uno. Lo ejecuta `npm run check:adivina` (ver
+ * `scripts/check-icon-guess.mjs`, que lo empaqueta con esbuild porque esto es
+ * TypeScript y tira del alias `@/`).
  *
  * Prueba `guessProductIcon` de `src/lib/product-icons/guess.ts` con NOMBRES
  * REALES: los del catálogo sembrado, los de tickets de Mercadona y Alipende y los
@@ -26,11 +27,22 @@
  * corta empieza antes ("pan" antes que "pita", "crema" antes que "cacahuete")
  * necesita su propia clave de varias palabras, o se lo traga la corta.
  *
+ * El pasillo (`guessAisle`) sale de ese icono, así que hereda sus fallos: un nombre
+ * que coge el dibujo de otra cosa manda además a buscarla a la otra punta de la
+ * tienda. Y es una ayuda, no un dato: `withAisle` no toca nada a lo que el hogar le
+ * haya puesto su categoría.
+ *
  * Lo que NO se prueba: el icono de la categoría ni el override manual
  * (`resolveProductIcon`), ni el dibujo. Un caso que espera un slug que no existe
  * en el registro FALLA aquí, porque `guessProductIcon` descarta esas reglas: si
  * quitas un icono, esta lista te dice qué productos se quedan sin él.
  */
+import { guessAisle } from "@/features/categories/guess-aisle";
+import { LOCAL_AISLES, LOCAL_CATALOG } from "@/features/local-list/catalog";
+import {
+  NO_CATEGORY_SORT,
+  withAisle,
+} from "@/features/shopping-list/grouping";
 import { guessProductIcon } from "@/lib/product-icons/guess";
 import { isKnownIcon } from "@/lib/product-icons/catalog";
 
@@ -118,6 +130,8 @@ es("Crema catalana", "flan");
 es("Pulpo cocido", "pulpo");
 es("Caldo de pollo", "sopa");
 es("Caldo en pastillas Knorr 12 unidades", "sopa");
+es("Pastillas lavavajillas", "bote-spray");
+es("Pastillas para la tos", "pastilla");
 es("Caldo casero Gallina Blanca", "sopa");
 es("Uva moscatel", "uvas");
 
@@ -294,6 +308,91 @@ es("Pedro Ximénez", "vino");
 es("Piparras Gurutxe 125g", "guindilla");
 es("Pan rallado", "harina");
 es("Mejillones", "ostra");
+es("Fregasuelos pino", "bote-spray");
+
+/** De lo que solo se sabe el nombre, el pasillo es este (null = «Otros»). */
+function va(nombre: string, pasillo: string | null) {
+  const got = guessAisle(nombre);
+  check(`«${nombre}» va a ${pasillo ?? "Otros"}`, got === pasillo, { sale: got });
+}
+
+seccion("Pasillo: el catálogo sembrado, donde dice su categoría");
+{
+  const fuera = LOCAL_CATALOG.filter((p) => guessAisle(p.name) !== p.categoryName);
+  check(
+    `los ${LOCAL_CATALOG.length} productos`,
+    LOCAL_CATALOG.length > 50 && fuera.length === 0,
+    fuera.map((p) => `${p.name}: ${guessAisle(p.name)}`),
+  );
+}
+
+seccion("Pasillo: donde está en la tienda, no en el selector de iconos");
+va("Aguacate", "Fruta");
+va("Champiñones", "Verdura");
+va("Ensalada", "Verdura");
+va("Perejil", "Verdura");
+va("Orégano", "Despensa");
+va("Hamburguesas de ternera", "Carne");
+va("Sardinas", "Pescado");
+va("Lata de sardinas", "Despensa");
+va("Leche de avena", "Lácteos y huevos");
+va("Bebida de soja", "Lácteos y huevos");
+va("Croissants", "Panadería");
+va("Café molido", "Despensa");
+va("Colacao", "Despensa");
+va("Aceitunas", "Despensa");
+va("Vino tinto", "Bebidas");
+va("Nueces", "Snacks y dulces");
+va("Turrón", "Snacks y dulces");
+va("Helado", "Congelados");
+va("Croquetas", "Congelados");
+va("Nuggets de pollo", "Congelados");
+va("Merluza congelada", "Congelados");
+va("Lejía", "Limpieza");
+va("Pastillas lavavajillas", "Limpieza");
+va("Papel de cocina", "Limpieza");
+va("Compresas", "Higiene");
+va("Champú", "Higiene");
+va("Gel de ducha", "Higiene");
+va("Crema de manos", "Higiene");
+va("Ibuprofeno", "Higiene");
+va("Pienso para perro", "Mascotas");
+
+seccion("Pasillo: si el nombre no lo dice, no se inventa");
+va("Pilas", null);
+va("Velas de cumpleaños", null);
+va("Lo de Marta", null);
+
+seccion("Pasillo: es una ayuda, y manda lo que diga el hogar");
+{
+  const sinPasillo = {
+    name: "Leche",
+    categoryId: null as string | null,
+    categoryName: "Otros" as string | null,
+    categoryIcon: null as string | null,
+    categorySort: NO_CATEGORY_SORT,
+  };
+  const puesto = withAisle(sinPasillo, LOCAL_AISLES);
+  check(
+    "sin categoría, va con los lácteos y con su sitio en el recorrido",
+    puesto.categoryName === "Lácteos y huevos" &&
+      puesto.categorySort === 5 &&
+      puesto.categoryId !== null,
+    puesto,
+  );
+  const suyo = { ...sinPasillo, categoryName: "Desayunos", categorySort: 20 };
+  check("con la suya, no se toca", withAisle(suyo, LOCAL_AISLES) === suyo);
+  const enOtros = { ...sinPasillo, categoryId: "otros", categorySort: 14 };
+  check(
+    "ni si alguien la puso en «Otros» a propósito",
+    withAisle(enOtros, LOCAL_AISLES) === enOtros,
+  );
+  const sinLacteos = LOCAL_AISLES.filter((a) => a.name !== "Lácteos y huevos");
+  check(
+    "si el hogar borró ese pasillo, no se lo devuelve",
+    withAisle(sinPasillo, sinLacteos) === sinPasillo,
+  );
+}
 
 console.log(
   fallos === 0
