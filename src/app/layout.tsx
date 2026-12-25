@@ -10,6 +10,7 @@ import { SessionEndCleanup } from "@/features/account/components/session-end-cle
 import { INSTALL_CAPTURE_SCRIPT } from "@/features/push/install-capture";
 import { Toaster } from "@/components/ui/sonner";
 
+import { LEGAL_OWNER } from "./(legal)/legal-config";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -91,6 +92,9 @@ export default function RootLayout({
           localization={clerkLocalization}
           appearance={clerkAppearance}
           waitlistUrl="/lista-de-espera"
+          // A quién escribe su botón de ayuda. Sin esto, Clerk se inventa un
+          // `support@` con el dominio de la app, que no tiene buzón.
+          supportEmail={LEGAL_OWNER.email}
         >
           {/*
             Los dos valores por defecto de Serwist, apagados a propósito:
