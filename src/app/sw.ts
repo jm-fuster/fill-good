@@ -118,7 +118,7 @@ class PageStrategy extends Strategy {
   ) {
     if (isListPage(pathname)) return savedListPage(pathname);
     // Abrir la app sin cobertura lleva a la lista: es lo que funciona entero así,
-    // y en el súper es lo que se busca. El inventario guardado dura un día.
+    // y en el súper es lo que se busca. El Hoy guardado podría ser el de ayer.
     if (pathname === "/" && (await savedListPage("/lista"))) {
       return Response.redirect(new URL("/lista", self.location.origin).href);
     }
@@ -202,7 +202,7 @@ const serwist = new Serwist({
     // Las páginas de la app. Mismo sitio y misma caducidad que les da la
     // `defaultCache` (la regla que llama `others`), que es donde las deja
     // `PageCacheOnVisit`; lo que cambia es que aquí la espera tiene un límite. El
-    // 0 es una redirección, la de `/` a `/inventario`: sin guardarla, y mientras no
+    // 0 es una redirección, la de `/` a `/hoy`: sin guardarla, y mientras no
     // haya una lista que abrir, la app instalada no arrancaría sin red.
     {
       matcher: ({ request, url, sameOrigin }) =>

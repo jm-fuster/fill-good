@@ -20,9 +20,10 @@ import {
 export const metadata: Metadata = { title: "Perfil" };
 
 /**
- * Perfil: la entrada por tu identidad al marcador del hogar. Sustituye a Ajustes
- * en la navegación principal, y Ajustes pasa a colgar del engranaje de la
- * cabecera — se visita dos veces al mes y no merece uno de los cinco huecos.
+ * Perfil: la entrada por tu identidad al marcador del hogar. Se llega desde la
+ * barra lateral en escritorio y, en el móvil, desde la cabecera de Hoy: abajo caben
+ * cinco y esto no se mira a diario. Ajustes cuelga del engranaje, que se visita dos
+ * veces al mes.
  *
  * La cabecera enmarca "tú + tu hogar" a propósito: las mecánicas son
  * cooperativas, nunca individuales, así que el título es tu nombre pero lo que
@@ -79,6 +80,9 @@ export default async function PerfilPage() {
   return (
     <PageContainer>
       <PageHeader
+        backHref="/hoy"
+        backLabel="Hoy"
+        backClassName="md:hidden"
         title={displayName}
         avatar={
           <ProfileEditor

@@ -23,7 +23,8 @@ export const metadata: Metadata = { title: "Cocinar" };
 /**
  * Modo cocinado a pantalla completa. Se entra desde el panel de un plato del
  * menú (llevando `entrada`, la entrada que se está cocinando), desde la tira de
- * «hoy» o desde la ficha de la receta, que cocina fuera de plan y no lleva nada.
+ * «hoy», desde la pantalla Hoy (que añade `desde=hoy`, para volver a ella) o desde
+ * la ficha de la receta, que cocina fuera de plan y no lleva nada.
  *
  * `entrada` viene de la URL, o sea que la escribe quien quiera:
  * `getMenuEntryForCooking` la valida contra el hogar activo y, además, se
@@ -37,7 +38,7 @@ export default async function CocinarPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ entrada?: string }>;
+  searchParams: Promise<{ entrada?: string; desde?: string }>;
 }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
 
@@ -66,9 +67,14 @@ export default async function CocinarPage({
       ? await computeMissingForRecipes(householdId, list.id, [id])
       : [];
 
-  // Volver al menú solo si de ahí se vino. Una receta efímera no tiene ficha
-  // (`/recetas/[id]` es solo para las guardadas), así que su salida es el menú.
-  const backHref = entry || !recipe.isSaved ? "/menus" : `/recetas/${id}`;
+  // Se vuelve a donde se vino. Una receta efímera no tiene ficha (`/recetas/[id]`
+  // es solo para las guardadas), así que su salida es el menú.
+  const back =
+    sp.desde === "hoy"
+      ? { href: "/hoy", label: "Hoy" }
+      : entry || !recipe.isSaved
+        ? { href: "/menus", label: "Menús" }
+        : { href: `/recetas/${id}`, label: "La receta" };
 
   /*
     Sin pasos no hay nada que guiar. No es un 404 —la receta existe— sino el
@@ -86,8 +92,8 @@ export default async function CocinarPage({
         <PageHeader
           title={recipe.name}
           description="Esta receta todavía no dice cómo se hace."
-          backHref={backHref}
-          backLabel={backHref === "/menus" ? "Menús" : "La receta"}
+          backHref={back.href}
+          backLabel={back.label}
         />
         <p className="mb-4 text-sm text-muted-foreground">
           Para cocinarla paso a paso hacen falta sus pasos escritos. Puedes
@@ -118,7 +124,7 @@ export default async function CocinarPage({
       timesCookedBefore={timesCookedBefore}
       rating={rating}
       missing={missing}
-      backHref={backHref}
+      backHref={back.href}
     />
   );
 }

@@ -30,6 +30,13 @@ export function rememberQuantity(
   confirmed.set(id, { quantity, updatedAt });
 }
 
+/** Si el stepper ha cambiado algo después de ese momento del servidor (ms). */
+export function quantitiesChangedSince(loadedAt: number): boolean {
+  return [...confirmed.values()].some(
+    ({ updatedAt }) => Date.parse(updatedAt) > loadedAt,
+  );
+}
+
 /**
  * La cantidad más reciente conocida de una fila: la de los props o la última
  * confirmada por el stepper, la que tenga el `updated_at` posterior.

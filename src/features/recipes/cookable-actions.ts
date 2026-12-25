@@ -49,7 +49,7 @@ export async function addDishMissingToListAction(
   const { kind, id } = parsed.data.dish;
 
   let result: DishActionState;
-  if (kind === "saved") {
+  if (kind !== "seed") {
     result = await confirmMissingForRecipeAction(id, parsed.data.keys);
   } else {
     const seed = getSeedRecipeById(id);

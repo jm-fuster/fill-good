@@ -28,7 +28,8 @@ const SAVE_DELAY_MS = 5_000;
  */
 export function ListSyncAgent({ householdId }: { householdId: string }) {
   const pathname = usePathname();
-  const inList = pathname.startsWith("/lista");
+  // Las pantallas que la enseñan se mantienen al día ellas solas.
+  const inList = pathname.startsWith("/lista") || pathname === "/hoy";
   const place = useRef(inList);
   /** Las páginas que Next recuerda en este móvil son de antes de lo enviado. */
   const stale = useRef(false);

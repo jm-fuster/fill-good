@@ -4,7 +4,10 @@ import { Suspense } from "react";
 import Link from "next/link";
 
 import { cn } from "@/lib/utils";
-import { isNavItemActive, NAV_ITEMS } from "@/components/layout/nav-items";
+import {
+  BOTTOM_NAV_ITEMS,
+  isNavItemActive,
+} from "@/components/layout/nav-items";
 import { NavCountBadge } from "@/components/layout/nav-count-badge";
 import { NavLinkIcon } from "@/components/layout/nav-link-icon";
 import { useNavListCount } from "@/components/layout/nav-list-count";
@@ -29,7 +32,7 @@ export function BottomNav() {
       className="fixed inset-x-0 bottom-0 z-50 border-t bg-background/95 backdrop-blur-sm pb-safe md:hidden"
     >
       <ul className="mx-auto grid h-16 max-w-lg grid-cols-5">
-        {NAV_ITEMS.map((tab) => {
+        {BOTTOM_NAV_ITEMS.map((tab) => {
           // `aria-current` sigue a la ruta real; el resaltado, a la optimista.
           const isCurrent = isNavItemActive(tab, pathname);
           const isHighlighted = isNavItemActive(tab, navPath);

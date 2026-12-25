@@ -20,6 +20,7 @@ import {
   urgentProducts,
   type Dish,
   type DishCandidate,
+  type Kitchen,
 } from "./cookable";
 import { packDishFits } from "./pack-fit";
 import { getRecipeSignals, getSavedRecipesForMenu } from "./queries";
@@ -117,13 +118,12 @@ export async function getCookingContext(): Promise<CookingContext> {
   };
 }
 
-/** Los platos que salen con esa despensa, ya ordenados. */
-export function dishesFor(
-  context: CookingContext,
+/** La casa contra la que se miran los platos, preparada una vez para todos. */
+export function kitchenOf(
+  context: Pick<CookingContext, "catalog" | "list">,
   inventory: readonly InventoryEntry[],
-): Dish[] {
-  return rankDishes({
-    candidates: context.candidates,
+): Kitchen {
+  return {
     index: buildCatalogIndex(context.catalog),
     pantry: {
       ...pantryStock(inventory),
@@ -131,6 +131,18 @@ export function dishesFor(
       listNames: context.list.names,
     },
     urgent: urgentProducts(inventory),
+  };
+}
+
+/** Los platos que salen con esa despensa, ya ordenados. */
+export function dishesFor(
+  context: CookingContext,
+  inventory: readonly InventoryEntry[],
+  kitchen: Kitchen = kitchenOf(context, inventory),
+): Dish[] {
+  return rankDishes({
+    ...kitchen,
+    candidates: context.candidates,
     moment: {
       todayISO: todayLocalISO(),
       season: getCurrentSeason(),

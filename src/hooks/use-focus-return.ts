@@ -20,6 +20,9 @@ export function tabbableIn(root: ParentNode): HTMLElement[] {
   );
 }
 
+/** Un control que se ha tocado, y lo que lo contenía, de dentro afuera. */
+type Step = { element: HTMLElement; ancestors: HTMLElement[] };
+
 /**
  * Por dónde ha ido pasando el usuario, de lo último a lo primero. No basta con
  * mirar `document.activeElement` al abrir: Safari no da el foco a un botón al
@@ -27,7 +30,7 @@ export function tabbableIn(root: ParentNode): HTMLElement[] {
  * salga el panel, y si se abre desde un desplegable, el foco está en una opción
  * que ya no va a existir (al que hay que volver es al botón del desplegable).
  */
-let trail: HTMLElement[] = [];
+let trail: Step[] = [];
 const TRAIL_LENGTH = 10;
 
 function remember(event: Event) {
@@ -36,8 +39,12 @@ function remember(event: Event) {
   // Con `tabIndex` negativo son contenedores (el de la página, el de un panel):
   // tocar en un hueco vacío no es estar en ningún sitio.
   if (!element || element.tabIndex < 0) return;
-  const others = trail.filter((e) => e !== element && e.isConnected);
-  trail = [element, ...others].slice(0, TRAIL_LENGTH);
+  const ancestors: HTMLElement[] = [];
+  for (let e = element.parentElement; e; e = e.parentElement) ancestors.push(e);
+  const others = trail.filter(
+    (step) => step.element !== element && step.element.isConnected,
+  );
+  trail = [{ element, ancestors }, ...others].slice(0, TRAIL_LENGTH);
 }
 
 if (typeof document !== "undefined") {
@@ -45,11 +52,39 @@ if (typeof document !== "undefined") {
   document.addEventListener("focusin", remember, true);
 }
 
+/**
+ * Lo que queda donde estaba lo último que se tocó, si eso ya no está: al marcar un
+ * plato como cocinado, sus botones se van antes de que salga el panel de lo gastado.
+ * Dentro de la página: de una opción de un desplegable no queda nada que sirva.
+ */
+function leftBehind(): HTMLElement[] {
+  const [last] = trail;
+  if (!last || last.element.isConnected) return [];
+  const place = last.ancestors.find((e) => e.isConnected && e.closest("main"));
+  return place ? tabbableIn(place) : [];
+}
+
+/**
+ * Para una fila que contesta a un toque sin abrir nada: el botón se desactiva
+ * mientras guarda, o se va con la respuesta, y el foco caía al principio de la
+ * página. Se llama cuando la fila cambia; si lo último que se tocó era suyo, el
+ * foco vuelve al botón o, si ya no está, a lo primero que quede en ella.
+ */
+export function keepFocusIn(row: HTMLElement | null): void {
+  const [last] = trail;
+  if (!row || !last?.ancestors.includes(row)) return;
+  if (document.activeElement && document.activeElement !== document.body) return;
+  const place = last.element.isConnected ? last.element : tabbableIn(row)[0];
+  place?.focus({ preventScroll: true });
+}
+
 /** Sitios a los que volver, del mejor al peor, y la página en la que están. */
 type ReturnPoint = { pathname: string; candidates: HTMLElement[] };
 
 function markReturnPoint(): ReturnPoint {
-  const places = trail.filter((e) => e.isConnected && !e.closest("[role=menu]"));
+  const places = trail
+    .map((step) => step.element)
+    .filter((e) => e.isConnected && !e.closest("[role=menu]"));
   const [opener] = places;
   // Quien lo abrió puede haber desaparecido al cerrar: se borra un producto
   // desde su propia ficha. Entonces toca lo que tenía al lado —primero lo de
@@ -60,6 +95,7 @@ function markReturnPoint(): ReturnPoint {
   return {
     pathname: window.location.pathname,
     candidates: [
+      ...leftBehind(),
       ...places.slice(0, 1),
       ...all.slice(at + 1),
       ...all.slice(0, Math.max(at, 0)).reverse(),

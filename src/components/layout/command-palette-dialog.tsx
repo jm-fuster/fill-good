@@ -15,6 +15,7 @@ import {
   ShoppingCart,
   Sparkles,
   Store,
+  Sun,
   type LucideIcon,
 } from "lucide-react";
 
@@ -32,6 +33,7 @@ type PaletteItem = { label: string; href: string; icon: LucideIcon };
 
 /** Secciones navegables. */
 const NAV: readonly PaletteItem[] = [
+  { label: "Hoy", href: "/hoy", icon: Sun },
   { label: "Inventario", href: "/inventario", icon: Package },
   { label: "Lista de la compra", href: "/lista", icon: ShoppingCart },
   { label: "Menús", href: "/menus", icon: CalendarDays },

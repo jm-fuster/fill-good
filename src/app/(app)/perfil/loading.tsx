@@ -1,11 +1,13 @@
 import { LoadingStatus } from "@/components/layout/loading-status";
 import { PageContainer } from "@/components/layout/page-container";
+import { BackLink } from "@/components/layout/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function PerfilLoading() {
   return (
     <PageContainer>
       <LoadingStatus />
+      <BackLink href="/hoy" label="Hoy" className="md:hidden" />
       <div aria-hidden>
         {/* Réplica de la caja de PageHeader con avatar: el título es tu nombre
             y la línea de debajo tu hogar, y ninguno se sabe aún, así que van

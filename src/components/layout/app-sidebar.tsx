@@ -15,14 +15,14 @@ import {
   SidebarMenuItem,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
-import { isNavItemActive, NAV_ITEMS } from "@/components/layout/nav-items";
+import { isNavItemActive, SIDEBAR_ITEMS } from "@/components/layout/nav-items";
 import { NavLinkIcon } from "@/components/layout/nav-link-icon";
 import { useNavListCount } from "@/components/layout/nav-list-count";
 import { useOptimisticNav } from "@/components/layout/use-optimistic-nav";
 
 /**
- * Navegación lateral de escritorio (≥ md). Reutiliza las mismas entradas que la
- * bottom nav (`NAV_ITEMS`) y su lógica de activo. Convive en el árbol con la
+ * Navegación lateral de escritorio (≥ md). Lleva las entradas de la bottom nav más
+ * Perfil (ver `nav-items.ts`) y su lógica de activo. Convive en el árbol con la
  * bottom nav; shadcn oculta este contenedor con `hidden md:block`, así que en
  * móvil no está en el árbol de accesibilidad. Colapsable a modo icono
  * (Ctrl/Cmd+B) con el estado persistido en cookie por `SidebarProvider`.
@@ -57,7 +57,7 @@ export function AppSidebar() {
             atajo Ctrl/Cmd+B sigue funcionando en toda la app. */}
         <div className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col">
           <Link
-            href="/inventario"
+            href="/hoy"
             className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 py-1 transition-colors hover:bg-sidebar-accent group-data-[collapsible=icon]:px-0"
           >
             {/* eslint-disable-next-line @next/next/no-img-element -- marca estática SVG local */}
@@ -85,7 +85,7 @@ export function AppSidebar() {
             {/* Misma etiqueta que la bottom nav; solo una está visible a la vez. */}
             <nav aria-label="Navegación principal">
               <SidebarMenu>
-                {NAV_ITEMS.map((item) => {
+                {SIDEBAR_ITEMS.map((item) => {
                   // `aria-current` sigue a la ruta real; el resaltado, a la
                   // optimista (activa al instante al hacer clic).
                   const isCurrent = isNavItemActive(item, pathname);

@@ -37,8 +37,12 @@ import {
 import { slotAcceptsRecipe } from "@/features/menus/rules";
 import type { DishNeeds } from "./starter-dishes";
 
-/** De dónde sale un plato: del recetario del hogar o del pack de la app. */
-export type DishRef = { kind: "saved" | "seed"; id: string };
+/**
+ * De dónde sale un plato: del recetario del hogar (`saved`), del pack de la app
+ * (`seed`) o de una receta que escribió la IA para el menú y nadie ha guardado
+ * (`menu`): es del hogar, pero no tiene ficha.
+ */
+export type DishRef = { kind: "saved" | "menu" | "seed"; id: string };
 
 export type CandidateIngredient = {
   name: string;
@@ -48,16 +52,20 @@ export type CandidateIngredient = {
   optional: boolean;
 };
 
-/** Un plato que se podría proponer, antes de mirar la despensa. */
-export type DishCandidate = {
+/** Un plato, antes de mirar la despensa. */
+export type DishRecipe = {
   ref: DishRef;
   name: string;
   description: string | null;
   servings: number;
   prepMinutes: number | null;
+  ingredients: CandidateIngredient[];
+};
+
+/** Un plato que se podría proponer, con lo que decide si conviene. */
+export type DishCandidate = DishRecipe & {
   mealTypes: string[];
   seasons: string[];
-  ingredients: CandidateIngredient[];
   /** Media del hogar, o null si nadie lo ha valorado. */
   avgRating: number | null;
   /** Última vez que se cocinó (YYYY-MM-DD), o null si nunca. */
@@ -210,6 +218,41 @@ function toDishIngredient(
   };
 }
 
+/** La casa contra la que se mira un plato: qué hay, qué está apuntado, qué corre prisa. */
+export type Kitchen = {
+  index: CatalogIndex;
+  pantry: PantryContext;
+  urgent: ReadonlyMap<string, Due>;
+};
+
+/**
+ * Un plato con la despensa delante: dónde está cada cosa que lleva. Vale para
+ * cualquiera, salga de la despensa o no; cuáles se proponen lo decide
+ * `rankDishes`.
+ */
+export function describeDish(
+  recipe: DishRecipe,
+  { index, pantry, urgent }: Kitchen,
+): Dish {
+  const ingredients = classifyIngredients(
+    recipe.ingredients,
+    index,
+    pantry,
+  ).map((line) => toDishIngredient(line, urgent));
+  return {
+    key: normalizeName(recipe.name),
+    ref: recipe.ref,
+    name: recipe.name,
+    description: recipe.description,
+    servings: recipe.servings,
+    prepMinutes: recipe.prepMinutes,
+    ingredients,
+    away: ingredients.filter(
+      (i) => !i.optional && (i.status === "missing" || i.status === "list"),
+    ).length,
+  };
+}
+
 /**
  * Los platos que salen con la despensa, de los que ya se pueden hacer a los que
  * más cosas les faltan y, dentro de cada escalón, por conveniencia. A igualdad se
@@ -221,42 +264,20 @@ function toDishIngredient(
  */
 export function rankDishes({
   candidates,
-  index,
-  pantry,
-  urgent,
   moment,
-}: {
+  ...kitchen
+}: Kitchen & {
   candidates: readonly DishCandidate[];
-  index: CatalogIndex;
-  pantry: PantryContext;
-  urgent: ReadonlyMap<string, Due>;
   moment: CookingMoment;
 }): Dish[] {
   const ranked = candidates.flatMap((candidate, order) => {
-    const ingredients = classifyIngredients(
-      candidate.ingredients,
-      index,
-      pantry,
-    ).map((line) => toDishIngredient(line, urgent));
+    const dish = describeDish(candidate, kitchen);
+    const { ingredients } = dish;
     if (
       !ingredients.some((i) => i.status === "stock" && !i.basic && !i.optional)
     ) {
       return [];
     }
-
-    const away = ingredients.filter(
-      (i) => !i.optional && (i.status === "missing" || i.status === "list"),
-    ).length;
-    const dish: Dish = {
-      key: normalizeName(candidate.name),
-      ref: candidate.ref,
-      name: candidate.name,
-      description: candidate.description,
-      servings: candidate.servings,
-      prepMinutes: candidate.prepMinutes,
-      ingredients,
-      away,
-    };
     return [{ dish, order, score: dishScore(candidate, ingredients, moment) }];
   });
 

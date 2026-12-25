@@ -20,8 +20,8 @@ export const metadata: Metadata = { title: "Qué puedes cocinar" };
 
 /**
  * Los platos que salen con la despensa. Cuelga del inventario porque habla de lo
- * que hay en casa, y tiene otra puerta en Menús («¿Qué hago hoy?»): quien entra
- * por allí vuelve allí.
+ * que hay en casa, y tiene otras dos puertas, en Hoy y en Menús («¿Qué hago
+ * hoy?»): quien entra por una vuelve a ella.
  */
 export default async function PlatosPage({
   searchParams,
@@ -35,15 +35,20 @@ export default async function PlatosPage({
     getTodayRecipeIds(),
   ]);
   const groups = groupDishes(dishesFor(context, inventory));
-  const fromMenus = desde === "menus";
+  const back =
+    desde === "hoy"
+      ? { href: "/hoy", label: "Hoy" }
+      : desde === "menus"
+        ? { href: "/menus", label: "Menús" }
+        : { href: "/inventario", label: "Inventario" };
   const nothingAtHome = inventory.every((i) => i.quantity <= 0);
 
   return (
     <PageContainer>
       <PageHeader
         title="Qué puedes cocinar"
-        backHref={fromMenus ? "/menus" : "/inventario"}
-        backLabel={fromMenus ? "Menús" : "Inventario"}
+        backHref={back.href}
+        backLabel={back.label}
       />
 
       {groups.length > 0 ? (

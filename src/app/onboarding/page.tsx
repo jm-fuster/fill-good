@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export default async function OnboardingPage() {
   const household = await getCurrentHousehold();
-  if (household) redirect("/inventario");
+  if (household) redirect("/hoy");
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-6 py-10">

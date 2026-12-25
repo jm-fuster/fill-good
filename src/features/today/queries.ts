@@ -1,0 +1,119 @@
+import "server-only";
+
+import { getInventory } from "@/features/inventory/queries";
+import {
+  getMenuPrefs,
+  getTodayMenu,
+  type MenuEntry,
+} from "@/features/menus/queries";
+import {
+  activeSlots,
+  currentMealSlot,
+  type MealSlotKey,
+} from "@/features/menus/slots";
+import { describeDish, type Dish } from "@/features/recipes/cookable";
+import {
+  dishesFor,
+  getCookingContext,
+  kitchenOf,
+} from "@/features/recipes/cookable-server";
+import {
+  getActiveList,
+  getListItems,
+  getStockLabels,
+  getSuggestions,
+  type CatalogProduct,
+  type ListItem,
+  type Suggestion,
+} from "@/features/shopping-list/queries";
+import { nowMs, todayLocalISO } from "@/lib/dates";
+import { needsIdea, pickIdeas, whatToSpend, type SpendItem } from "./today";
+
+/** Un plato del menú de hoy, con la despensa delante. */
+export type TodayDish = MenuEntry & {
+  /** Qué lleva y qué falta, o null si se apuntó a mano y no es una receta. */
+  dish: Dish | null;
+  /** Su modo cocinado, o null si no tiene pasos que seguir. */
+  cookHref: string | null;
+};
+
+export type TodayOverview = {
+  /** El día y la comida que tocaban al cargarla. */
+  today: string;
+  slot: MealSlotKey;
+  /** Hora del servidor antes de leer nada (ms). */
+  loadedAt: number;
+  /** Los platos de hoy, en el orden en que se comen. */
+  dishes: TodayDish[];
+  /** Qué se propone, si queda por decidir qué se come; null si no. */
+  ideas: Dish[] | null;
+  /** No hay nada en casa, o nadie lo ha apuntado. */
+  pantryEmpty: boolean;
+  spend: SpendItem[];
+  /** null si no se pudo cargar. */
+  list: { id: string; items: ListItem[] } | null;
+  suggestions: Suggestion[];
+  /** Lo que hay en casa de cada producto, para avisar al apuntarlo. */
+  stock: Record<string, string>;
+  catalog: CatalogProduct[];
+};
+
+/**
+ * Todo lo que enseña Hoy: el menú del día, lo que corre prisa de la despensa y la
+ * lista de la compra. Sale en una sola tanda, que es lo que cuesta la consulta más
+ * lenta: es la pantalla con la que se abre la app.
+ */
+export async function getToday(): Promise<TodayOverview> {
+  const loadedAt = nowMs();
+  const listPromise = getActiveList();
+  const [
+    menu,
+    { planBreakfast },
+    inventory,
+    context,
+    list,
+    items,
+    suggestions,
+    stock,
+  ] = await Promise.all([
+    getTodayMenu(),
+    getMenuPrefs(),
+    getInventory(),
+    getCookingContext(),
+    listPromise,
+    listPromise.then((l) => (l ? getListItems(l.id) : [])),
+    getSuggestions(),
+    getStockLabels(),
+  ]);
+
+  const slot = currentMealSlot();
+  const kitchen = kitchenOf(context, inventory);
+  const dishes = activeSlots(planBreakfast)
+    .flatMap((s) => menu.filter((e) => e.slot === s.key))
+    .map(({ recipe, ...entry }) => ({
+      ...entry,
+      dish: recipe ? describeDish(recipe, kitchen) : null,
+      cookHref: recipe?.hasSteps
+        ? `/recetas/${recipe.ref.id}/cocinar?entrada=${entry.id}&desde=hoy`
+        : null,
+    }));
+
+  return {
+    today: todayLocalISO(),
+    slot,
+    loadedAt,
+    dishes,
+    ideas: needsIdea(dishes, slot)
+      ? pickIdeas(
+          dishesFor(context, inventory, kitchen),
+          dishes.map((e) => e.recipeName ?? e.freeText ?? ""),
+        )
+      : null,
+    pantryEmpty: inventory.every((i) => i.quantity <= 0),
+    spend: whatToSpend(inventory),
+    list: list && { id: list.id, items },
+    suggestions,
+    stock,
+    catalog: context.catalog,
+  };
+}

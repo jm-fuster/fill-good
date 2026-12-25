@@ -1,6 +1,31 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
+import { cn } from "@/lib/utils";
+
+/** El enlace «volver» de una cabecera. */
+export function BackLink({
+  href,
+  label = "Volver",
+  className,
+}: {
+  href: string;
+  label?: string;
+  className?: string;
+}) {
+  return (
+    <Link
+      href={href}
+      className={cn(
+        "mb-2 inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-foreground",
+        className,
+      )}
+    >
+      <ArrowLeft className="size-4" aria-hidden /> {label}
+    </Link>
+  );
+}
+
 export function PageHeader({
   title,
   description,
@@ -8,6 +33,7 @@ export function PageHeader({
   avatar,
   backHref,
   backLabel,
+  backClassName,
 }: {
   title: string;
   /**
@@ -21,16 +47,13 @@ export function PageHeader({
   /** Si se indica, renderiza un enlace «volver» con flecha encima del título. */
   backHref?: string;
   backLabel?: string;
+  /** Para esconderlo donde no haga falta (Perfil, que en escritorio tiene sitio propio). */
+  backClassName?: string;
 }) {
   return (
     <header className="mb-6">
       {backHref ? (
-        <Link
-          href={backHref}
-          className="mb-2 inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="size-4" aria-hidden /> {backLabel ?? "Volver"}
-        </Link>
+        <BackLink href={backHref} label={backLabel} className={backClassName} />
       ) : null}
       <div className="flex items-start justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3">

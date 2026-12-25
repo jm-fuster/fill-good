@@ -9,6 +9,6 @@ import { LandingPage } from "@/features/landing/components/landing-page";
  */
 export default async function Home() {
   const { userId } = await auth();
-  if (userId) redirect("/inventario");
+  if (userId) redirect("/hoy");
   return <LandingPage />;
 }

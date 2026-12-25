@@ -178,9 +178,9 @@ export async function checkInvite(check: Check) {
 
     const lista = await adonde(switchHouseholdAction("h-playa", "/lista"));
     check("abre su lista aunque el código haya caducado", lista.va === "/lista" && global.__checkCookies.get("active_household") === "h-playa", lista);
-    check("cambiar de hogar desde la app sigue yendo al inventario", (await adonde(switchHouseholdAction("h-playa"))).va === "/inventario");
+    check("cambiar de hogar desde la app va a Hoy", (await adonde(switchHouseholdAction("h-playa"))).va === "/hoy");
     const otraWeb = await adonde(switchHouseholdAction("h-playa", "https://otra.web" as "/lista"));
-    check("y no se puede usar para mandar a otra web", otraWeb.va === "/inventario", otraWeb);
+    check("y no se puede usar para mandar a otra web", otraWeb.va === "/hoy", otraWeb);
     check("a un hogar ajeno no cambia", Boolean((await adonde(switchHouseholdAction("h-ajeno", "/lista"))).error));
   }
 

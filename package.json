@@ -20,6 +20,7 @@
     "check:menu": "node scripts/check-menu.mjs",
     "check:aguanta": "node scripts/check-shelf-life.mjs",
     "check:platos": "node scripts/check-cookable.mjs",
+    "check:hoy": "node scripts/check-today.mjs",
     "check:rotulos": "node scripts/check-rotulos.mjs",
     "check:receta-ia": "node scripts/check-recipe-draft.mjs",
     "check:guardas": "node scripts/check-guards.mjs",

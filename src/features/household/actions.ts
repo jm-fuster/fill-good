@@ -86,7 +86,7 @@ async function requireVisibleHousehold(
  */
 export async function switchHouseholdAction(
   householdId: string,
-  to: "/inventario" | "/lista" = "/inventario",
+  to: "/hoy" | "/lista" = "/hoy",
 ): Promise<ActionState> {
   const households = await getUserHouseholds();
   const target = households.find((h) => h.id === householdId);
@@ -96,7 +96,7 @@ export async function switchHouseholdAction(
   revalidatePath("/", "layout");
   // Comparado y no `redirect(to)`: el tipo no existe en la petición, y ahí podría
   // venir la dirección de otra web.
-  redirect(to === "/lista" ? "/lista" : "/inventario");
+  redirect(to === "/lista" ? "/lista" : "/hoy");
 }
 
 export async function createHouseholdAction(

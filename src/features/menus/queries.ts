@@ -4,7 +4,9 @@ import { cache } from "react";
 
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getActiveHouseholdId } from "@/features/household/queries";
+import type { DishRecipe } from "@/features/recipes/cookable";
 import { shiftDays, todayLocalISO } from "@/lib/dates";
+import type { UnitType } from "@/lib/supabase/types";
 import type { MenuRuleKind } from "./rules";
 
 export type MenuEntry = {
@@ -124,6 +126,75 @@ export async function getTodayRecipeIds(): Promise<string[]> {
     .not("recipe_id", "is", null);
   if (error) throw error;
   return (data ?? []).flatMap((e) => (e.recipe_id ? [e.recipe_id] : []));
+}
+
+/** Un plato de hoy y, si sale de una receta, lo que lleva. */
+export type TodayEntry = MenuEntry & {
+  recipe: (DishRecipe & { hasSteps: boolean }) | null;
+};
+
+type TodayEntryRow = Omit<EntryRow, "recipe"> & {
+  recipe:
+    | (NonNullable<EntryRow["recipe"]> & {
+        description: string | null;
+        servings: number | null;
+        prep_minutes: number | null;
+        steps: string[] | null;
+        recipe_ingredients: {
+          name: string;
+          quantity: number | null;
+          unit: UnitType | null;
+          optional: boolean;
+          product_id: string | null;
+          position: number;
+        }[];
+      })
+    | null;
+};
+
+/**
+ * Los platos de hoy con sus ingredientes, para la pantalla Hoy. Aquí sí viajan
+ * los pasos de la receta —para saber si hay modo cocinado— porque son una o dos
+ * recetas y no las catorce de la semana; al navegador solo le llega si los hay.
+ */
+export async function getTodayMenu(): Promise<TodayEntry[]> {
+  const householdId = await getActiveHouseholdId();
+  if (!householdId) return [];
+  const { data, error } = await createServerSupabaseClient()
+    .from("menu_entries")
+    .select(
+      "id, date, meal_slot, position, recipe_id, free_text, cooked_at, skipped_at, skipped_reason, source, pinned, recipe:recipes(name, is_saved, source, description, servings, prep_minutes, steps, recipe_ingredients(name, quantity, unit, optional, product_id, position))",
+    )
+    .eq("household_id", householdId)
+    .eq("date", todayLocalISO())
+    .order("position", { ascending: true });
+  if (error) throw error;
+
+  const rows = (data ?? []) as unknown as TodayEntryRow[];
+  return rows.map((r) => ({
+    ...mapEntryRow(r),
+    recipe:
+      r.recipe && r.recipe_id
+        ? {
+            ref: { kind: r.recipe.is_saved ? "saved" : "menu", id: r.recipe_id },
+            name: r.recipe.name,
+            description: r.recipe.description,
+            servings:
+              r.recipe.servings && r.recipe.servings > 0 ? r.recipe.servings : 1,
+            prepMinutes: r.recipe.prep_minutes,
+            ingredients: r.recipe.recipe_ingredients
+              .toSorted((a, b) => a.position - b.position)
+              .map((i) => ({
+                name: i.name,
+                productId: i.product_id,
+                quantity: i.quantity === null ? null : Number(i.quantity),
+                unit: i.unit,
+                optional: i.optional,
+              })),
+            hasSteps: (r.recipe.steps ?? []).length > 0,
+          }
+        : null,
+  }));
 }
 
 export type WeekMenuWithEntries = {

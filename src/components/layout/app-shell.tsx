@@ -5,6 +5,7 @@ import { AppSidebar } from "@/components/layout/app-sidebar";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { CommandPalette } from "@/components/layout/command-palette";
 import { NavListCountProvider } from "@/components/layout/nav-list-count";
+import { ReviewCards } from "@/components/layout/review-cards";
 import { ProductIconSpriteWarmup } from "@/components/product-icon-sprite-warmup";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -99,25 +100,34 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
               tabIndex={-1}
               className="w-full flex-1 px-4 pt-4 pb-28 outline-none md:px-8 md:pb-8"
             >
-              {/* Repaso de platos (R3): la pregunta va donde está el usuario,
-                  no solo en /menus. En Suspense para que sus consultas no
-                  retrasen el primer paint (mismo espíritu que el badge de la
-                  nav); sin pendientes no renderiza nada. */}
               {/* Aviso de cambios legales: una vez por versión, antes que los
                   repasos porque es lo que prometen /privacidad §12 y /terminos
                   §13. Se decide en el cliente (ver el componente). */}
               <LegalNoticeCard />
-              <Suspense fallback={null}>
-                <CookedCheckinBanner />
-              </Suspense>
-              {/* Repaso de despensa, mismo sitio y mismo motivo: nadie entra al
-                  inventario a corregir cantidades. Los dos no salen a la vez
-                  —cede este, ver `PantryReviewBanner`—, así que el orden en el
-                  árbol solo fija cuál iría arriba si algún día conviven. */}
-              <Suspense fallback={null}>
-                <PantryReviewBanner />
-              </Suspense>
-              {children}
+              <ReviewCards
+                cards={
+                  <>
+                    {/* Repaso de platos (R3): la pregunta va donde está el
+                        usuario, no solo en /menus. En Suspense para que sus
+                        consultas no retrasen el primer paint (mismo espíritu
+                        que el badge de la nav); sin pendientes no renderiza
+                        nada. */}
+                    <Suspense fallback={null}>
+                      <CookedCheckinBanner />
+                    </Suspense>
+                    {/* Repaso de despensa, mismo sitio y mismo motivo: nadie
+                        entra al inventario a corregir cantidades. Los dos no
+                        salen a la vez —cede este, ver `PantryReviewBanner`—,
+                        así que el orden en el árbol solo fija cuál iría arriba
+                        si algún día conviven. */}
+                    <Suspense fallback={null}>
+                      <PantryReviewBanner />
+                    </Suspense>
+                  </>
+                }
+              >
+                {children}
+              </ReviewCards>
             </div>
           </SidebarInset>
           <BottomNav />

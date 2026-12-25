@@ -26,6 +26,9 @@ lateral y las hojas que suben desde abajo, diálogos centrados.
 
 ## Qué hace
 
+- Se abre en Hoy: qué se come, qué conviene gastar y qué falta por comprar, para
+  contestar a un toque. Si no hay nada planificado, propone platos con lo que hay
+  en casa.
 - Haces una foto del ticket (o subes el PDF, o lo compartes desde otra app) y
   Gemini lo convierte en productos con cantidad y precio. Lo revisas, lo
   confirmas y entra en la despensa y en el historial de precios. Los nombres que
@@ -166,6 +169,7 @@ defiende una regla que ni el compilador ni el lint pueden ver:
 | `check:menu` | Lo que sabe la IA antes de planificar y las reglas que reescriben la semana |
 | `check:aguanta` | Cuánto se dice que aguanta lo fresco sin fecha, y que nunca se dé por caducado |
 | `check:platos` | Qué platos salen con la despensa y qué producto vale por otro, y que el botón prometa lo que luego enseña la pantalla |
+| `check:hoy` | Lo que propone la primera pantalla: qué gastar y en qué orden, cuándo preguntar qué se come y que diga lo mismo que la lista |
 | `check:cocinado` | Cuánto se descuenta de la despensa al cocinar, y en qué unidad |
 | `check:cocina` | El modo cocinado: por dónde se retoma, qué ofrece al terminar y qué tiempos detecta |
 | `check:repaso` | Por qué productos pregunta el repaso semanal de despensa |
