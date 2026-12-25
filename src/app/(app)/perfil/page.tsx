@@ -5,7 +5,6 @@ import { Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageContainer } from "@/components/layout/page-container";
 import { PageHeader } from "@/components/layout/page-header";
-import { InstallCard } from "@/features/push/components/install-card";
 import { ProfileDashboard } from "@/features/profile/components/profile-dashboard";
 import { ProfileEditor } from "@/features/profile/components/profile-editor";
 import { getProfileOverview } from "@/features/profile/queries";
@@ -114,13 +113,7 @@ export default async function PerfilPage() {
         }
       />
 
-      <div className="flex flex-col gap-4">
-        {/* Solo se renderiza si la app se puede instalar aquí. Vive en Perfil y
-            ya no en Ajustes: es la acción de mayor valor para quien todavía usa
-            la web, y esta pantalla se visita mucho más. */}
-        <InstallCard />
-        {overview ? <ProfileDashboard data={overview} /> : null}
-      </div>
+      {overview ? <ProfileDashboard data={overview} /> : null}
     </PageContainer>
   );
 }

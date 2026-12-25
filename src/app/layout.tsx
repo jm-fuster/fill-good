@@ -7,6 +7,7 @@ import { clerkAppearance, clerkLocalization } from "@/components/clerk-config";
 import { PageCacheOnVisit } from "@/components/page-cache-on-visit";
 import { ThemeProvider } from "@/components/theme-provider";
 import { SessionEndCleanup } from "@/features/account/components/session-end-cleanup";
+import { INSTALL_CAPTURE_SCRIPT } from "@/features/push/install-capture";
 import { Toaster } from "@/components/ui/sonner";
 
 import "./globals.css";
@@ -72,6 +73,9 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: INSTALL_CAPTURE_SCRIPT }} />
+      </head>
       <body className="flex min-h-full flex-col">
         <ClerkProvider
           localization={clerkLocalization}

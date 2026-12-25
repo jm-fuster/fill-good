@@ -33,7 +33,8 @@ const PRESERVED_CACHE_SUBSTRING = "precache";
  * Prefijos de claves de localStorage que guardan estado del hogar y deben
  * limpiarse. `theme` (next-themes) queda fuera a propósito: es una preferencia
  * del dispositivo, no un dato del hogar. Y `inventario:collapsed:*` también:
- * qué secciones tienes plegadas no dice nada de nadie.
+ * qué secciones tienes plegadas no dice nada de nadie. Ni `instalar:`, que solo
+ * guarda hasta cuándo no volver a ofrecer la instalación.
  *
  * Una pantalla nueva que guarde algo del hogar en el dispositivo tiene que
  * añadir aquí su prefijo, porque `/privacidad` §10 promete que al cerrar sesión
