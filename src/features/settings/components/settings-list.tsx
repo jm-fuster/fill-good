@@ -73,7 +73,14 @@ function RowBody({ icon: Icon, label, hint, value, destructive }: RowContent) {
         />
       ) : null}
       <span className="min-w-0 flex-1">
-        <span className={cn("block truncate", destructive && "text-destructive")}>
+        <span
+          className={cn(
+            // La letra de Nivel es más ancha: ahí el nombre pasa a otra línea antes
+            // que cortarse.
+            "block truncate nivel:whitespace-normal",
+            destructive && "text-destructive",
+          )}
+        >
           {label}
         </span>
         {hint ? (

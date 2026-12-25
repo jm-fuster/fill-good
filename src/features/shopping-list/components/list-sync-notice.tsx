@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Check, WifiOff } from "lucide-react";
 
 import { Fab } from "@/components/layout/fab";
+import { useIconSpriteUrl } from "@/components/product-icon-sprite-warmup";
 import { cn } from "@/lib/utils";
 import { LIST_PAGE_MARK } from "../saved-pages";
 import { useListSyncStatus } from "../sync-client";
@@ -31,6 +32,7 @@ export function ListSyncNotice({
   bottomClass: string;
 }) {
   const { offline, pending } = useListSyncStatus(listId);
+  const iconSprite = useIconSpriteUrl();
   // Se ha hecho algo sin conexión: hay que contar cuándo llega.
   const [owed, setOwed] = useState(false);
   if (offline && pending > 0 && !owed) setOwed(true);
@@ -52,8 +54,9 @@ export function ListSyncNotice({
       bottomClass={bottomClass}
     >
       {/* Siempre montado: un lector de pantalla solo lee lo que cambia DENTRO de
-          una región que ya estaba. */}
-      <div role="status" {...{ [LIST_PAGE_MARK]: "" }}>
+          una región que ya estaba. La marca lleva el sprite de los iconos para que
+          se guarde con la página (ver `saved-pages.ts`). */}
+      <div role="status" {...{ [LIST_PAGE_MARK]: iconSprite }}>
         {offline || sent ? (
           <p
             key={offline ? "sin" : "ya"}

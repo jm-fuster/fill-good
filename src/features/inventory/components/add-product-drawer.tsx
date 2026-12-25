@@ -91,7 +91,10 @@ export function AddProductDrawer({
       {/* Escritorio: acción en el header, junto a "Ver precios". */}
       <Button className="hidden md:inline-flex" onClick={() => setOpen(true)}>
         <Plus aria-hidden />
-        Añadir producto
+        {/* En Nivel va al lado del buscador, y hasta xl no caben los dos enteros. */}
+        <span>
+          Añadir<span className="nivel:max-xl:sr-only"> producto</span>
+        </span>
       </Button>
       {/* Móvil: botón flotante (FAB). */}
       <Fab className="md:hidden" bottomClass={fabBottomClass}>

@@ -3,13 +3,13 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { LocationIcon } from "@/components/location-icon";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { normalizeName } from "@/lib/normalize";
 import {
   effectivePackSize,
-  LOCATION_ICONS,
   LOCATION_LABELS,
   UNIT_LABELS,
 } from "@/lib/units";
@@ -252,7 +252,10 @@ export function ProductAutocomplete({
                     <span className="flex shrink-0 items-center gap-1.5">
                       {!onListProductIds ? (
                         <Badge variant="secondary">
-                          {LOCATION_ICONS[product.defaultLocation]}{" "}
+                          <LocationIcon
+                            location={product.defaultLocation}
+                            size={16}
+                          />
                           {LOCATION_LABELS[product.defaultLocation]}
                         </Badge>
                       ) : onListProductIds.has(product.id) ? (

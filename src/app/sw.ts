@@ -241,7 +241,7 @@ const serwist = new Serwist({
     // llegan los de otra: los de la lista guardada antes de actualizarse la app.
     {
       matcher: ({ url, sameOrigin }) =>
-        sameOrigin && /^\/_next\/static\/.+\.(js|css)$/.test(url.pathname),
+        sameOrigin && /^\/_next\/static\/.+\.(js|css|svg)$/.test(url.pathname),
       handler: async ({ request, url }) =>
         (await savedListAsset(url.pathname)) ?? fetch(request),
     },

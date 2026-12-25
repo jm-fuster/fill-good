@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { ChevronsUpDown, Plus } from "lucide-react";
 
+import { LocationIcon } from "@/components/location-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,7 +21,7 @@ import {
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { normalizeName } from "@/lib/normalize";
-import { LOCATION_ICONS, LOCATION_LABELS } from "@/lib/units";
+import { LOCATION_LABELS } from "@/lib/units";
 import type { LocationType } from "@/lib/supabase/types";
 
 /** Forma mínima de producto que necesita el combobox para filtrar y mostrar. */
@@ -129,9 +130,7 @@ export function ProductCombobox({
             {isCreateNew ? (
               <Plus aria-hidden className="size-4 shrink-0" />
             ) : selected?.defaultLocation ? (
-              <span aria-hidden className="shrink-0">
-                {LOCATION_ICONS[selected.defaultLocation]}
-              </span>
+              <LocationIcon location={selected.defaultLocation} />
             ) : null}
             <span className="truncate">{triggerText}</span>
           </span>
@@ -169,7 +168,7 @@ export function ProductCombobox({
                     <span className="truncate">{p.name}</span>
                     {p.defaultLocation ? (
                       <Badge variant="secondary" className="ml-auto shrink-0">
-                        {LOCATION_ICONS[p.defaultLocation]}{" "}
+                        <LocationIcon location={p.defaultLocation} size={16} />
                         {LOCATION_LABELS[p.defaultLocation]}
                       </Badge>
                     ) : null}

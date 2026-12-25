@@ -71,7 +71,7 @@ export function CommandPalette() {
         // Por si el reposo aún no llegó: el gesto de ir a pulsarlo ya basta.
         onPointerEnter={() => void loadDialog()}
         onFocus={() => void loadDialog()}
-        className="inline-flex h-9 items-center gap-2 rounded-lg border border-input bg-input/30 px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+        className="inline-flex h-9 items-center gap-2 rounded-lg border border-input bg-input/30 px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none nivel:bg-transparent nivel:hover:bg-muted nivel:dark:bg-input/30"
       >
         <Search className="size-4" aria-hidden />
         <span>Buscar…</span>

@@ -14,7 +14,6 @@ import {
   ICON_LABELS,
   ICON_SECTIONS,
 } from "@/lib/product-icons/catalog";
-import { resolveProductIcon } from "@/lib/product-icons/guess";
 
 /** Índice de búsqueda: slug → texto normalizado (etiqueta + sinónimos). */
 const SEARCH_INDEX: Array<{ slug: string; haystack: string }> = ICON_SECTIONS.flatMap(
@@ -78,9 +77,6 @@ export function ProductIconPickerView({
     ).map((e) => e.slug);
   }, [query]);
 
-  // Vista previa del icono automático (adivinado del nombre o de la categoría).
-  const autoResolved = resolveProductIcon({ icon: null, name, categoryIcon });
-
   function tile(slug: string) {
     const selected = value === slug;
     const label = ICON_LABELS[slug] ?? slug;
@@ -140,7 +136,8 @@ export function ProductIconPickerView({
         )}
       >
         <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
-          <ProductIcon resolved={autoResolved} size={24} />
+          {/* Sin `slug`: el que sale solo, del nombre o de la categoría. */}
+          <ProductIcon name={name} categoryIcon={categoryIcon} size={24} />
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5 font-medium">

@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@clerk/ui/themes/shadcn.css";
+@import "./nivel.css";
 
 @custom-variant dark (&:is(.dark *));
 

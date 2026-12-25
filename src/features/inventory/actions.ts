@@ -413,6 +413,7 @@ export async function updateInventoryAction(
     categoryId: formData.get("categoryId") || undefined,
     location: formData.get("location"),
     quantity: formData.get("quantity"),
+    levelPicked: formData.get("levelPicked") || undefined,
     expiryDate: formData.get("expiryDate") || undefined,
     useSoon: formData.get("useSoon") || undefined,
     minQuantity: formData.get("minQuantity") || undefined,
@@ -504,6 +505,7 @@ export async function updateInventoryAction(
     id: d.inventoryId,
     location: d.location,
     quantity: d.quantity,
+    isMove: d.levelPicked,
     unit: d.unit,
     expiryDate: d.expiryDate,
     useSoon: d.useSoon,
@@ -548,6 +550,8 @@ async function saveRow(
     expiryDate: string | null;
     useSoon: boolean;
     quantity?: number;
+    /** El cambio de cantidad es algo gastado o repuesto (ver `events.ts`). */
+    isMove?: boolean;
     unit?: UnitType;
   },
 ): Promise<{ error?: string; gone?: boolean }> {
@@ -658,6 +662,19 @@ async function saveRow(
       .select("id");
     if (invErr) return { error: "No se pudo guardar." };
     if (!written || written.length === 0) return { gone: true };
+  }
+
+  if (next.isMove && unit === before.unit) {
+    const moved = roundQuantity(quantity - Number(before.quantity));
+    await recordStockEvent(supabase, {
+      householdId,
+      productId: before.product_id,
+      quantity: Math.abs(moved),
+      unit,
+      kind: moved < 0 ? "consumed" : "restocked",
+      userId,
+      fold: true,
+    });
   }
 
   // Lo que sale del congelador para gastarlo no cambia de sitio habitual: la

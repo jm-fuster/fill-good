@@ -5,7 +5,7 @@ import { Package, RotateCcwClock, ScanLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/layout/empty-state";
 import { PageContainer } from "@/components/layout/page-container";
-import { PageHeader } from "@/components/layout/page-header";
+import { ScreenHeader } from "@/components/layout/screen-header";
 import { AddProductDrawer } from "@/features/inventory/components/add-product-drawer";
 import { InventoryList } from "@/features/inventory/components/inventory-list";
 import { StarterPicker } from "@/features/inventory/components/starter-picker";
@@ -24,9 +24,12 @@ import {
   starterDishes,
 } from "@/features/recipes/cookable-server";
 import { CookableCard } from "@/features/recipes/components/cookable-card";
+import { getLook, lookViewport } from "@/lib/look-server";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Inventario" };
+
+export const generateViewport = () => lookViewport({ jar: true });
 
 export default async function InventarioPage({
   searchParams,
@@ -36,9 +39,10 @@ export default async function InventarioPage({
   const { q, estado } = await searchParams;
   const estadoParam = estado ?? null;
   const initialFilter = isStatusFilter(estadoParam) ? estadoParam : null;
+  const nivel = (await getLook()) === "nivel";
   const [entries, categories, cooking, pinnedProductIds, householdChains] =
     await Promise.all([
-      getInventory(),
+      getInventory({ peaks: nivel }),
       getCategories(),
       getCookingContext(),
       getPinnedProductIds(),
@@ -49,32 +53,40 @@ export default async function InventarioPage({
   // vacío; solo entonces consultamos el catálogo sembrado que aún no está en él.
   const starterGroups = entries.length === 0 ? await getStarterCatalog() : [];
   const showStarter = starterGroups.length > 0;
+  const actions = (
+    <div className="flex items-center gap-2">
+      <Button
+        asChild
+        variant="outline"
+        size="icon"
+        aria-label="Historial de movimientos"
+      >
+        <Link href="/inventario/historial">
+          <RotateCcwClock aria-hidden />
+        </Link>
+      </Button>
+      {/* FAB en móvil, botón en el header en escritorio (mismo modal). */}
+      <AddProductDrawer
+        categories={categories}
+        productNames={cooking.catalog.map((p) => p.name)}
+        fabBottomClass={showStarter ? "bottom-fab-in-bar" : undefined}
+      />
+    </div>
+  );
+  // En Nivel, con algo que medir, la cabecera la pinta el listado.
+  const jar =
+    nivel && entries.length > 0
+      ? {
+          actions,
+          intro: cookable ? (
+            <CookableCard summary={cookable} className="mb-0" />
+          ) : null,
+        }
+      : undefined;
 
   return (
     <PageContainer>
-      <PageHeader
-        title="Inventario"
-        action={
-          <div className="flex items-center gap-2">
-            <Button
-              asChild
-              variant="outline"
-              size="icon"
-              aria-label="Historial de movimientos"
-            >
-              <Link href="/inventario/historial">
-                <RotateCcwClock aria-hidden />
-              </Link>
-            </Button>
-            {/* FAB en móvil, botón en el header en escritorio (mismo modal). */}
-            <AddProductDrawer
-              categories={categories}
-              productNames={cooking.catalog.map((p) => p.name)}
-              fabBottomClass={showStarter ? "bottom-fab-in-bar" : undefined}
-            />
-          </div>
-        }
-      />
+      {jar ? null : <ScreenHeader title="Inventario" action={actions} />}
 
       {entries.length === 0 ? (
         <div
@@ -111,8 +123,9 @@ export default async function InventarioPage({
         </div>
       ) : (
         <>
-          {cookable ? <CookableCard summary={cookable} /> : null}
+          {cookable && !jar ? <CookableCard summary={cookable} /> : null}
           <InventoryList
+            jar={jar}
             entries={entries}
             categories={categories}
             householdChains={householdChains.chains}

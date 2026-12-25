@@ -45,9 +45,13 @@ export function BottomNav() {
                   onClick={() => markPressed(tab.href)}
                   aria-current={isCurrent ? "page" : undefined}
                   aria-label={tab.label}
-                  className="absolute -top-5 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-95"
+                  className="absolute -top-5 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-95 nivel:rounded-fab nivel:bg-liquid nivel:text-on-liquid"
                 >
-                  <NavLinkIcon icon={tab.icon} className="size-6" />
+                  <NavLinkIcon
+                    item={tab}
+                    active={isHighlighted}
+                    className="size-6"
+                  />
                 </Link>
                 {/* En una línea aunque no quepa en su columna (móviles de 320 px):
                     en dos, el botón tapaba la primera. */}
@@ -70,12 +74,16 @@ export function BottomNav() {
                 className={cn(
                   "group flex h-full min-h-12 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors",
                   isHighlighted
-                    ? "text-primary"
+                    ? "text-primary nivel:font-bold nivel:text-foreground"
                     : "text-muted-foreground hover:text-foreground active:text-foreground",
                 )}
               >
                 <span className="relative transition-transform duration-100 group-active:scale-90">
-                  <NavLinkIcon icon={tab.icon} className="size-5" />
+                  <NavLinkIcon
+                    item={tab}
+                    active={isHighlighted}
+                    className="size-5"
+                  />
                   {tab.href === "/lista" ? (
                     <Suspense>
                       <ListCountBadge />

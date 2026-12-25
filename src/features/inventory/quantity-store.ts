@@ -17,17 +17,36 @@
   es una caché de lo que ya se ve, no un dato que deba sobrevivir a la pestaña.
 */
 
-type Confirmed = { quantity: number; updatedAt: string };
+type Confirmed = {
+  quantity: number;
+  updatedAt: string;
+  /** Lo máximo que ha habido, para el aspecto Nivel (ver `level.ts`). */
+  peak: number;
+};
+
+/** De una fila, lo que hace falta para compararla con lo confirmado. */
+type Row = { id: string; quantity: number; updatedAt: string; peak?: number };
 
 const confirmed = new Map<string, Confirmed>();
+const listeners = new Set<() => void>();
+
+/** Avisa de cada cantidad confirmada (lo usa `use-in-stock.ts`). */
+export function subscribeQuantities(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
 
 /** Apunta la cantidad que devolvió el servidor tras escribir. */
 export function rememberQuantity(
   id: string,
   quantity: number,
   updatedAt: string,
+  peak = quantity,
 ): void {
-  confirmed.set(id, { quantity, updatedAt });
+  confirmed.set(id, { quantity, updatedAt, peak });
+  for (const listener of listeners) listener();
 }
 
 /** Si el stepper ha cambiado algo después de ese momento del servidor (ms). */
@@ -37,18 +56,28 @@ export function quantitiesChangedSince(loadedAt: number): boolean {
   );
 }
 
+/** Lo último confirmado de una fila, si es posterior a lo que traen los props. */
+function newerThan(entry: Row): Confirmed | null {
+  const mine = confirmed.get(entry.id);
+  if (!mine) return null;
+  return Date.parse(mine.updatedAt) > Date.parse(entry.updatedAt) ? mine : null;
+}
+
 /**
  * La cantidad más reciente conocida de una fila: la de los props o la última
  * confirmada por el stepper, la que tenga el `updated_at` posterior.
  */
-export function latestQuantity(entry: {
-  id: string;
-  quantity: number;
-  updatedAt: string;
-}): number {
-  const mine = confirmed.get(entry.id);
-  if (!mine) return entry.quantity;
-  return Date.parse(mine.updatedAt) > Date.parse(entry.updatedAt)
-    ? mine.quantity
-    : entry.quantity;
+export function latestQuantity(entry: Row): number {
+  return newerThan(entry)?.quantity ?? entry.quantity;
+}
+
+/**
+ * Lo máximo que ha habido de una fila, contando lo que se ha cambiado en esta
+ * pestaña. De lo que ya venía agotado no vale lo de antes: lo que entre será otra
+ * compra.
+ */
+export function latestPeak(entry: Row): number {
+  const loaded =
+    entry.quantity > 0 ? Math.max(entry.quantity, entry.peak ?? 0) : 0;
+  return Math.max(loaded, newerThan(entry)?.peak ?? 0);
 }

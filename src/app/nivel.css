@@ -1,0 +1,291 @@
+/*
+ * Nivel, la identidad nueva, a prueba. Se enciende en Ajustes y solo la ve quien la
+ * enciende (`lib/look.ts`).
+ *
+ * La casa es una jarra medidora: el contorno va en berenjena, lo que hay dentro en
+ * amarillo, la altura dice cuánto queda y el líquido solo cambia de color si corre
+ * prisa.
+ *
+ * Todo cuelga de la marca que pinta `LookProvider`. Sin ella este archivo no cambia
+ * nada, así que si Nivel no se queda se borra entero, con su `@import`.
+ *
+ * Contraste WCAG 2.2 AA comprobado en los dos temas, como en `globals.css`: el texto
+ * no baja de 4,6 sobre ninguna superficie.
+ */
+
+/* La altura del líquido de un dibujo, de 0 a 1. Declarada así el navegador sabe que
+   es un número y puede ir de un nivel a otro; sin esto, saltaría. */
+@property --n-level {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
+/* Arial con las medidas de Parkinsans, para que nada se mueva cuando llegue. Son la
+   media entre la normal y la negrita, medidas con textos de la app. */
+@font-face {
+  font-family: "Parkinsans Fallback";
+  src: local(Arial);
+  size-adjust: 111%;
+  ascent-override: 94.6%;
+  descent-override: 31.5%;
+  line-gap-override: 0%;
+}
+
+@custom-variant nivel (&:is(html:has([data-look="nivel"]) *));
+
+@theme inline {
+  --color-ink: var(--n-ink);
+  --color-glass: var(--n-glass);
+  --color-liquid: var(--n-liquid);
+  --color-liquid-soon: var(--n-liquid-soon);
+  --color-liquid-expired: var(--n-liquid-expired);
+  --color-on-liquid: var(--n-on-liquid);
+  --color-jar: var(--n-jar);
+  --color-on-jar: var(--n-on-jar);
+}
+
+/* Las formas: arriba casi recto y abajo redondo, como un vaso. Las tarjetas y los
+   controles las cogen solos (abajo); estas son para lo que no lleva esas clases. */
+@utility rounded-control {
+  border-radius: var(--n-round-control);
+}
+@utility rounded-tag {
+  border-radius: 3px 3px 12px 12px;
+}
+@utility rounded-fab {
+  border-radius: 8px 8px 28px 28px;
+}
+
+html:has([data-look="nivel"]) {
+  --background: #f7f0fa;
+  --foreground: #2b1236;
+  --card: #ffffff;
+  --card-foreground: #2b1236;
+  --popover: #ffffff;
+  --popover-foreground: #2b1236;
+  --primary: #4a1d63;
+  --primary-foreground: #ffffff;
+  --secondary: #e6d7ee;
+  --secondary-foreground: #2b1236;
+  --muted: #ebe0f2;
+  --muted-foreground: #694d76;
+  --accent: #e6d7ee;
+  --accent-foreground: #2b1236;
+  --destructive: #b01f42;
+  --destructive-foreground: #ffffff;
+  /* «En stock» no lleva color propio: que haya es lo normal, y el color se guarda
+     para lo que corre prisa. */
+  --success: #4a1d63;
+  --success-foreground: #ffffff;
+  --warning: #9a4200;
+  --warning-foreground: #ffffff;
+  --border: #e0d0ea;
+  --input: #967aa6;
+  --ring: #4a1d63;
+  --price: #8a5200;
+  --chart-1: #4a1d63;
+  --chart-2: #2f74c8;
+  --chart-3: #b36b00;
+  --chart-4: #c43d7d;
+  --chart-5: #0d8577;
+  --ai-fill: linear-gradient(115deg, #4a1d63, #a34a00);
+  --sidebar: #f1e7f6;
+  --sidebar-foreground: #2b1236;
+  --sidebar-accent: #e6d7ee;
+  --sidebar-accent-foreground: #2b1236;
+  --sidebar-border: #e0d0ea;
+  --sidebar-ring: #4a1d63;
+
+  --n-ink: #4a1d63;
+  --n-glass: #f0e5f6;
+  --n-liquid: #f5b51f;
+  --n-liquid-soon: #f0791a;
+  --n-liquid-expired: #e0405c;
+  /* Lo que se dibuja por debajo de la línea del líquido. */
+  --n-sunk: #4a1d63;
+  /* Texto encima de cualquiera de los tres líquidos salvo el rojo, que lo lleva
+     blanco (`--destructive`). */
+  --n-on-liquid: #2b1236;
+  /* La jarra de las cabeceras es berenjena en los dos temas. */
+  --n-jar: #4a1d63;
+  --n-on-jar: #ffffff;
+  /* El borde que llevan por dentro las tarjetas, que por fuera no tienen. */
+  --n-hairline: #e0d0ea;
+
+  --n-round-control: 6px 6px 22px 22px;
+  --n-round-card: 6px 6px 26px 26px;
+
+  --font-geist-sans: var(--font-parkinsans), "Parkinsans Fallback", sans-serif;
+  accent-color: var(--primary);
+  scrollbar-color: var(--input) transparent;
+}
+
+/* Fuera de la impresora, que siempre va en claro (ver el final de `globals.css`). */
+@media not print {
+  html.dark:has([data-look="nivel"]) {
+    --background: #1a0b23;
+    --foreground: #f8effc;
+    --card: #2d173a;
+    --card-foreground: #f8effc;
+    --popover: #2d173a;
+    --popover-foreground: #f8effc;
+    --primary: #e6cbf3;
+    --primary-foreground: #2b1236;
+    --secondary: #48285a;
+    --secondary-foreground: #f8effc;
+    --muted: #3a2049;
+    --muted-foreground: #c6b0d2;
+    --accent: #48285a;
+    --accent-foreground: #f8effc;
+    --destructive: #ff8a9d;
+    --destructive-foreground: #2b0a14;
+    --success: #e6cbf3;
+    --success-foreground: #2b1236;
+    --warning: #ffb056;
+    --warning-foreground: #2b1236;
+    --border: rgb(243 230 249 / 16%);
+    --input: #8f74a0;
+    --ring: #e6cbf3;
+    --price: #f5c04a;
+    --chart-1: #e6cbf3;
+    --chart-2: #7fb2f5;
+    --chart-3: #f5b51f;
+    --chart-4: #f58ab8;
+    --chart-5: #5fd0bf;
+    --ai-fill: linear-gradient(115deg, #e6cbf3, #f5b51f);
+    --sidebar: #241030;
+    --sidebar-foreground: #f8effc;
+    --sidebar-accent: #48285a;
+    --sidebar-accent-foreground: #f8effc;
+    --sidebar-border: rgb(243 230 249 / 16%);
+    --sidebar-ring: #e6cbf3;
+
+    --n-ink: #f3e6f9;
+    --n-glass: #48285a;
+    --n-liquid-soon: #f58a2e;
+    --n-liquid-expired: #ea5a72;
+    --n-sunk: #2b1236;
+    --n-hairline: rgb(243 230 249 / 16%);
+  }
+
+  /* Va fuera de las capas de Tailwind a propósito: así una regla de aquí gana a la
+     utilidad de la pieza sin tener que tocar la pieza. */
+  html:has([data-look="nivel"]) {
+    ::selection {
+      background: var(--n-liquid);
+      color: var(--n-on-liquid);
+    }
+    :is(input, textarea) {
+      caret-color: var(--primary);
+    }
+
+    .rounded-lg {
+      border-radius: var(--n-round-control);
+    }
+    .rounded-xl {
+      border-radius: var(--n-round-card);
+    }
+    /* Las filas de Ajustes, que redondean ellas las puntas de su grupo. */
+    .first\:rounded-t-xl:first-child {
+      border-top-left-radius: 6px;
+      border-top-right-radius: 6px;
+    }
+    .last\:rounded-b-xl:last-child,
+    [data-slot="dialog-footer"] {
+      border-bottom-left-radius: 26px;
+      border-bottom-right-radius: 26px;
+    }
+
+    /* Una tarjeta se separa del fondo por el color. El borde sigue para lo de
+       dentro: con quitarlo a secas se irían también sus separadores, que cogen el
+       mismo token. */
+    .rounded-xl.border.bg-card:not(.border-dashed) {
+      --border: transparent;
+      > * {
+        --border: var(--n-hairline);
+      }
+    }
+    [data-slot="card"],
+    .rounded-xl.bg-card.ring-1 {
+      box-shadow: none;
+    }
+
+    [data-slot="button"] {
+      &[data-size="lg"],
+      &[data-size="icon-lg"] {
+        --n-round-control: 6px 6px 24px 24px;
+      }
+      &[data-size="xs"],
+      &[data-size="sm"],
+      &[data-size="icon-xs"],
+      &[data-size="icon-sm"] {
+        border-radius: 4px 4px 16px 16px;
+      }
+    }
+    /* La letra es más ancha que la de siempre, y a 320 px «Finalizar compra (5) →
+       inventario» se salía de su botón. */
+    @media (width < 22rem) {
+      [data-slot="button"][data-size="lg"] {
+        font-size: 14px;
+      }
+    }
+    [data-slot="badge"] {
+      border-radius: 3px 3px 10px 10px;
+    }
+    [data-slot="drawer-title"],
+    [data-slot="dialog-title"] {
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    [data-slot="tabs-trigger"] {
+      border-radius: 4px 4px 19px 19px;
+    }
+    [data-sonner-toaster] {
+      --border-radius: var(--n-round-control) !important;
+    }
+
+    /* La jarra de la cabecera es una tarjeta… */
+    [data-slot="jar"] {
+      --n-hang: 0px;
+      --n-notch: 0px;
+      --n-round-jar: 6px 6px 40px 40px;
+    }
+    /* …salvo en el móvil, donde cuelga del borde de la pantalla: sale de los márgenes
+       de la página y pasa por debajo de la barra de estado. Con un aviso o un repaso
+       encima vuelve a ser tarjeta, porque ya no está arriba del todo. */
+    @media (width < 48rem) {
+      #contenido:not(
+          :has(
+              > [data-slot="notice"],
+              > [data-slot="reviews"] > :not(template)
+            )
+        )
+        [data-slot="jar"] {
+        --n-hang: 1rem;
+        --n-notch: env(safe-area-inset-top);
+        --n-round-jar: 0 0 40px 40px;
+      }
+      [data-slot="jar-actions"] [data-variant="outline"] {
+        border-color: transparent;
+        background: color-mix(in srgb, var(--n-on-jar) 15%, transparent);
+        color: var(--n-on-jar);
+        outline-color: var(--n-liquid);
+        --ring: var(--n-liquid);
+      }
+    }
+
+    /* La casilla es un vasito: vacía o llena. */
+    [data-slot="checkbox"] {
+      border: 2px solid var(--n-ink);
+      border-radius: 3px 3px 8px 8px;
+      background: linear-gradient(var(--n-liquid) 0 0) bottom / 100% 0 no-repeat;
+      color: var(--n-on-liquid);
+      transition: background-size 0.3s cubic-bezier(0.3, 1.25, 0.5, 1);
+      &[data-state="checked"] {
+        background-size: 100% 100%;
+      }
+    }
+  }
+}

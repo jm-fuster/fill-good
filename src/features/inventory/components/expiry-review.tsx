@@ -161,6 +161,7 @@ function ReviewRow({
           name={entry.productName}
           categoryIcon={entry.categoryIcon}
           size={32}
+          tone={due && due.state !== "ok" ? due.state : undefined}
         />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="line-clamp-2 font-medium break-words">

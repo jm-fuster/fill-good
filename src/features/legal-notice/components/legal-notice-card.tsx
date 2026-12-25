@@ -59,6 +59,7 @@ export function LegalNoticeCard() {
 
   return (
     <section
+      data-slot="notice"
       aria-labelledby="aviso-legal-titulo"
       className="mb-4 flex flex-col gap-3 rounded-xl border bg-card p-4"
     >

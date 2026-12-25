@@ -18,7 +18,9 @@ import {
 import { isNavItemActive, SIDEBAR_ITEMS } from "@/components/layout/nav-items";
 import { NavLinkIcon } from "@/components/layout/nav-link-icon";
 import { useNavListCount } from "@/components/layout/nav-list-count";
+import { NivelLogo, NivelMark } from "@/components/layout/nivel-logo";
 import { useOptimisticNav } from "@/components/layout/use-optimistic-nav";
+import { useLook } from "@/components/look-provider";
 
 /**
  * Navegación lateral de escritorio (≥ md). Lleva las entradas de la bottom nav más
@@ -39,7 +41,7 @@ function ListCountBadge() {
     // cambio sin mirar la lista.
     <SidebarMenuBadge
       key={listCount}
-      className="animate-in zoom-in-50 duration-200"
+      className="animate-in zoom-in-50 duration-200 nivel:rounded-tag nivel:bg-liquid nivel:font-bold nivel:text-on-liquid"
     >
       {listCount > 99 ? "99+" : listCount}
     </SidebarMenuBadge>
@@ -48,6 +50,7 @@ function ListCountBadge() {
 
 export function AppSidebar() {
   const { pathname, navPath, markPressed } = useOptimisticNav();
+  const nivel = useLook() === "nivel";
 
   return (
     <Sidebar collapsible="icon">
@@ -60,18 +63,27 @@ export function AppSidebar() {
             href="/hoy"
             className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 py-1 transition-colors hover:bg-sidebar-accent group-data-[collapsible=icon]:px-0"
           >
-            {/* eslint-disable-next-line @next/next/no-img-element -- marca estática SVG local */}
-            <img
-              src="/brand/fillgood-logo.svg"
-              alt=""
-              width={28}
-              height={28}
-              className="size-7 shrink-0 rounded-md"
-              aria-hidden
-            />
-            <span className="font-heading text-lg font-semibold tracking-tight text-sidebar-foreground group-data-[collapsible=icon]:hidden">
-              Fill Good
-            </span>
+            {nivel ? (
+              <>
+                <NivelLogo className="h-9 text-ink group-data-[collapsible=icon]:hidden" />
+                <NivelMark className="hidden size-7 shrink-0 group-data-[collapsible=icon]:block" />
+              </>
+            ) : (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element -- marca estática SVG local */}
+                <img
+                  src="/brand/fillgood-logo.svg"
+                  alt=""
+                  width={28}
+                  height={28}
+                  className="size-7 shrink-0 rounded-md"
+                  aria-hidden
+                />
+                <span className="font-heading text-lg font-semibold tracking-tight text-sidebar-foreground group-data-[collapsible=icon]:hidden">
+                  Fill Good
+                </span>
+              </>
+            )}
           </Link>
           <SidebarTrigger
             aria-label="Mostrar u ocultar el menú lateral"
@@ -107,7 +119,7 @@ export function AppSidebar() {
                           onClick={() => markPressed(item.href)}
                           aria-current={isCurrent ? "page" : undefined}
                         >
-                          <NavLinkIcon icon={item.icon} />
+                          <NavLinkIcon item={item} active={isHighlighted} />
                           <span>{item.label}</span>
                         </Link>
                       </SidebarMenuButton>

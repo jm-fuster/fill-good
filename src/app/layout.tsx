@@ -1,6 +1,6 @@
 import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Parkinsans } from "next/font/google";
 import { SerwistProvider } from "@serwist/next/react";
 
 import { clerkAppearance, clerkLocalization } from "@/components/clerk-config";
@@ -26,6 +26,16 @@ const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
   preload: false,
+});
+
+// La letra de Nivel. Sin precarga por lo mismo: con el aspecto de siempre no la usa
+// nadie, y entonces ni se descarga. La de reserva va en `nivel.css`, que Next no
+// tiene las medidas de esta.
+const parkinsans = Parkinsans({
+  variable: "--font-parkinsans",
+  subsets: ["latin"],
+  preload: false,
+  adjustFontFallback: false,
 });
 
 export const metadata: Metadata = {
@@ -71,7 +81,7 @@ export default function RootLayout({
     <html
       lang="es"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${parkinsans.variable} h-full antialiased`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: INSTALL_CAPTURE_SCRIPT }} />

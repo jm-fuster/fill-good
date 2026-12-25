@@ -7,10 +7,12 @@ resumen está en /terminos#creditos.
 
 Además de las dos de abajo, el bundle incluye los iconos de interfaz de
 [Lucide](https://lucide.dev) (licencia ISC, © Lucide Contributors; derivados
-de Feather, MIT) y la tipografía [Geist](https://github.com/vercel/geist-font)
-(SIL Open Font License 1.1, © Vercel, que viaja con su aviso dentro de los
-propios ficheros de fuente). Las demás dependencias viven en `node_modules`
-con sus licencias.
+de Feather, MIT) y las tipografías [Geist](https://github.com/vercel/geist-font)
+(© Vercel) y, en el aspecto Nivel,
+[Parkinsans](https://github.com/redstonedesign/parkinsans) (© 2024 The
+Parkinsans Project Authors), con licencia SIL Open Font License 1.1, que viaja
+con su aviso dentro de los propios ficheros de fuente. Las demás dependencias
+viven en `node_modules` con sus licencias.
 
 **Historial.** Entre el 23 y el 26 de julio de 2026 (commits 5a88258 a
 7eadea5) el registro de iconos incluía 8 iconos de
@@ -23,8 +25,8 @@ en Ajustes. Ya no está ninguno en el código actual.
 Los iconos de producto de `src/lib/product-icons/registry.ts` son la variante
 Flat de [Fluent Emoji](https://github.com/microsoft/fluentui-emoji), obtenida a
 través de [Iconify](https://icon-sets.iconify.design/fluent-emoji-flat/), y
-algunos van recoloreados. Los 55 dibujos de `assets/product-icons/` son
-propios.
+algunos van recoloreados. Los 55 dibujos de `assets/product-icons/` y los de
+`assets/nivel/` son propios.
 
 ```text
 MIT License

@@ -26,7 +26,7 @@ export function ChainChip({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "flex min-h-11 shrink-0 items-center rounded-full border px-3.5 text-sm font-medium transition-colors",
+        "flex min-h-11 shrink-0 items-center rounded-full border px-3.5 text-sm font-medium transition-colors nivel:rounded-control",
         active
           ? "border-primary bg-primary text-primary-foreground"
           : "bg-background text-muted-foreground hover:bg-muted",

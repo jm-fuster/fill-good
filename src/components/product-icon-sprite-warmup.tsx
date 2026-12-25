@@ -2,7 +2,13 @@
 
 import { useEffect, useState } from "react";
 
+import { useLook } from "@/components/look-provider";
+import { NIVEL_SPRITE_URL } from "@/lib/product-icons/nivel/sprite-url";
 import { PRODUCT_ICON_SPRITE_URL } from "@/lib/product-icons/sprite-url";
+
+/** El sprite de los iconos de producto del aspecto elegido. */
+export const useIconSpriteUrl = () =>
+  useLook() === "nivel" ? NIVEL_SPRITE_URL : PRODUCT_ICON_SPRITE_URL;
 
 /**
  * Carga el sprite de iconos de producto en reposo, para que el primer icono que
@@ -21,6 +27,7 @@ import { PRODUCT_ICON_SPRITE_URL } from "@/lib/product-icons/sprite-url";
  */
 export function ProductIconSpriteWarmup() {
   const [ready, setReady] = useState(false);
+  const url = useIconSpriteUrl();
 
   useEffect(() => {
     const warm = () => setReady(true);
@@ -41,7 +48,7 @@ export function ProductIconSpriteWarmup() {
       focusable="false"
       className="pointer-events-none absolute"
     >
-      <use href={`${PRODUCT_ICON_SPRITE_URL}#precarga`} />
+      <use href={`${url}#precarga`} />
     </svg>
   );
 }

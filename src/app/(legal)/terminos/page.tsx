@@ -191,8 +191,9 @@ export default function TerminosPage() {
           propia licencia: los iconos de producto Fluent Emoji (© Microsoft
           Corporation) y los componentes de shadcn/ui (© 2023 shadcn), con
           licencia MIT; los iconos de interfaz de Lucide (© Lucide
-          Contributors, licencia ISC); y la tipografía Geist (© Vercel, SIL
-          Open Font License 1.1). Esas licencias permiten su uso siempre que se
+          Contributors, licencia ISC); y las tipografías Geist (© Vercel) y
+          Parkinsans (© The Parkinsans Project Authors), con licencia SIL Open
+          Font License 1.1. Esas licencias permiten su uso siempre que se
           conserve su aviso, y se ofrecen «tal cual», sin garantía de sus
           autores.
         </p>

@@ -1,7 +1,7 @@
 import { Bell } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
-import { ProductIcon } from "@/components/product-icon";
+import { ClassicProductIcon } from "@/components/product-icon-classic";
 import { cn } from "@/lib/utils";
 
 export type PantryStatus = "ok" | "soon" | "expired";
@@ -22,7 +22,7 @@ export function PantryRow({
 }) {
   return (
     <div className="flex items-center gap-3 rounded-xl border bg-card p-3">
-      <ProductIcon name={name} size={28} className="shrink-0" />
+      <ClassicProductIcon name={name} size={28} className="shrink-0" />
       <span className="min-w-0 flex-1 truncate text-sm font-medium">{name}</span>
       <Badge
         className={cn(

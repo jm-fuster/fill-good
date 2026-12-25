@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/layout/empty-state";
 import { PageContainer } from "@/components/layout/page-container";
 import { PageHeader } from "@/components/layout/page-header";
 import { RetryButton } from "@/components/layout/retry-button";
+import { ScreenHeader } from "@/components/layout/screen-header";
 import {
   getChainAisleOrders,
   getStoreCategories,
@@ -20,8 +21,11 @@ import {
   getTripPendingTicket,
 } from "@/features/shopping-list/queries";
 import { nowMs } from "@/lib/dates";
+import { getLook, lookViewport } from "@/lib/look-server";
 
 export const metadata: Metadata = { title: "Lista de la compra" };
+
+export const generateViewport = () => lookViewport({ jar: true });
 
 export default async function ListaPage() {
   // Nada de esto depende de list.id → todo en la primera tanda junto a
@@ -60,7 +64,7 @@ export default async function ListaPage() {
   if (!list) {
     return (
       <PageContainer>
-        <PageHeader title="Lista de la compra" />
+        <ScreenHeader title="Lista de la compra" jarTitle="Lista" />
         <EmptyState
           icon={ShoppingCart}
           title="No se pudo cargar la lista"
@@ -73,7 +77,10 @@ export default async function ListaPage() {
 
   return (
     <PageContainer>
-      <PageHeader title="Lista de la compra" />
+      {/* En Nivel la cabecera va dentro de la lista, que sabe cuánto falta. */}
+      {(await getLook()) === "nivel" ? null : (
+        <PageHeader title="Lista de la compra" />
+      )}
       <ShoppingListView
         key={list.id}
         listId={list.id}

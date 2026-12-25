@@ -391,6 +391,11 @@ export default function PrivacidadPage() {
             grandes.
           </li>
           <li>
+            Una cookie propia, <strong>«look»</strong> (dura un año), que
+            recuerda que has elegido el aspecto nuevo en Ajustes. Solo se crea si
+            lo eliges, y se borra al volver al de siempre.
+          </li>
+          <li>
             Cuatro cookies propias que recuerdan que has aplazado uno de los
             dos repasos, el de los platos de la semana o el de la despensa:{" "}
             <strong>«menu_checkin_snooze»</strong> y{" "}

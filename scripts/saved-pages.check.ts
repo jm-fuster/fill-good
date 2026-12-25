@@ -59,11 +59,12 @@ export async function checkSavedPages(check: Check) {
   const entorno = globalThis as unknown as Record<string, unknown>;
   entorno.caches = falsas;
 
-  /** Los archivos de una versión. El último solo lo usa el modo compra. */
+  /** Los archivos de una versión. `compra` solo lo usa el modo compra. */
   const de = (version: string) => [
     `app-${version}.css`,
     `app-${version}.js`,
     `compra-${version}.js`,
+    `iconos-${version}.svg`,
   ];
   /** Lo que tiene el service worker en marcha: los archivos de SU versión. */
   const desplegar = async (...archivos: string[]) => {
@@ -97,7 +98,10 @@ export async function checkSavedPages(check: Check) {
     await servidor.mientras();
     if (contesta === "nada") throw new TypeError("Failed to fetch");
     if (contesta === "sin sesión") return new Response(null, { status: 307 });
-    const marca = contesta === "bien" ? LIST_PAGE_MARK : "";
+    const marca =
+      contesta === "bien"
+        ? `${LIST_PAGE_MARK}="/_next/static/chunks/iconos-${version}.svg"`
+        : "";
     // Los dos sitios donde Next nombra un archivo: la etiqueta y sus datos.
     return new Response(
       `<link href="/_next/static/chunks/app-${version}.css"/>` +
@@ -191,12 +195,12 @@ export async function checkSavedPages(check: Check) {
     // Se despliega la 2: el servidor ya la sirve y en el móvil sigue la 1.
     pasan(4 * HORA);
     servidor.version = "2";
-    for (const falta of ["js", "css"]) {
-      const hay = falta === "js" ? "css" : "js";
-      await desplegar(...de("1"), `app-2.${hay}`, "compra-2.js");
+    for (const falta of ["app-2.js", "app-2.css", "iconos-2.svg"]) {
+      const hay = de("2").filter((archivo) => archivo !== falta);
+      await desplegar(...de("1"), ...hay);
       await pide();
       check(
-        `no se guarda una versión si su ${falta} aún no está en el móvil`,
+        `no se guarda una versión si ${falta} aún no está en el móvil`,
         (await guardada()) === "casa-a v1",
         await guardada(),
       );
@@ -227,7 +231,8 @@ export async function checkSavedPages(check: Check) {
       "mientras una de las dos siga siendo de la anterior, los suyos se quedan",
       (await guardada()) === "casa-a v3" &&
         (await guardada("/lista/compra")) === "casa-a v2" &&
-        archivos() === "app-2.css app-2.js app-3.css app-3.js compra-2.js",
+        archivos() ===
+          "app-2.css app-2.js app-3.css app-3.js compra-2.js iconos-2.svg iconos-3.svg",
       [await guardada(), await guardada("/lista/compra"), archivos()],
     );
     await pide();

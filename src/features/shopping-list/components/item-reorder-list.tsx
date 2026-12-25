@@ -122,12 +122,15 @@ function SortableRows({
                 name={item.name}
                 categoryIcon={item.categoryIcon}
                 size={18}
+                level={0}
               />
             </span>
-            <span className="min-w-0 flex-1 truncate text-sm">
-              {item.name}
+            <span className="min-w-0 flex-1 truncate text-sm nivel:flex">
+              <span className="nivel:truncate">{item.name}</span>
               {showQty ? (
-                <span className="ml-1.5 text-muted-foreground">{showQty}</span>
+                <span className="ml-1.5 text-muted-foreground nivel:shrink-0">
+                  {showQty}
+                </span>
               ) : null}
             </span>
             <Button

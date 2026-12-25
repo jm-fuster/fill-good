@@ -13,6 +13,9 @@
  *
  * El valor por defecto de la columna, que es quien fecha las filas nuevas de la
  * lista y del alta a mano, lo pone Postgres y aquí no se ve.
+ *
+ * Va también lo que se elige en «¿Cuánto queda?», en la ficha de Nivel: se anota como
+ * gastado, y un número escrito a mano en la misma ficha no.
  */
 import {
   addInventoryAction,
@@ -291,5 +294,17 @@ export async function checkStockDay(check: Check): Promise<void> {
     const t = casa([deHoy(A, 1, { location: "pantry" }), deHoy(B, 1)]);
     await mergeInventoryRowsAction(A);
     check("y juntar duplicados, igual: se guarda donde se juntan", habitual(t) === "pantry", habitual(t));
+  }
+
+  console.log("\n«¿Cuánto queda?», en la ficha de Nivel");
+  const cantidad = (t: Record<string, Fila[]>) => t.inventory_items?.[0]?.quantity;
+  const movimientos = (t: Record<string, Fila[]>) =>
+    (t.inventory_events ?? []).map((e) => `${e.kind} ${e.quantity}`).join(", ");
+  {
+    const t = casa([pollo(A, 6)]);
+    const r = await ficha({ quantity: "3", levelPicked: "true" });
+    check("el nivel elegido en la ficha es lo que se ha gastado, y se anota", !r.error && cantidad(t) === 3 && movimientos(t) === "consumed 3", { r, e: movimientos(t) });
+    await ficha({ quantity: "2" });
+    check("un número escrito a mano es una corrección, y no", cantidad(t) === 2 && movimientos(t) === "consumed 3", { q: cantidad(t), e: movimientos(t) });
   }
 }

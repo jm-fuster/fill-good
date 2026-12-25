@@ -65,8 +65,9 @@ export default function AcercaDePage() {
               </li>
               <li>
                 Iconos de la interfaz: Lucide (licencia ISC). Componentes:
-                shadcn/ui (licencia MIT). Tipografía: Geist (SIL Open Font
-                License 1.1). Los avisos completos están en los{" "}
+                shadcn/ui (licencia MIT). Tipografías: Geist y, en el aspecto
+                Nivel, Parkinsans (SIL Open Font License 1.1). Los avisos completos
+                están en los{" "}
                 <a
                   href="/terminos#creditos"
                   className="underline underline-offset-4 hover:text-foreground"

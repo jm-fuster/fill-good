@@ -175,23 +175,26 @@ console.log("");
 // entrada ni diferido: el navegador pinta desde el sprite, y el registro son
 // ~70 KB gz que hasta oct-2026 iban en cada pantalla con iconos. Lo único que
 // lo impide es una rama que Next elimina al compilar (`process.browser` en
-// `components/product-icon.tsx`), y un `import` estático en cualquier otro
-// componente de cliente la esquivaría sin que ningún tipo se quejara. Se buscan
-// trazos del registro en todos los trozos de `static/chunks`: son texto que
-// solo existe ahí (el sprite va aparte, en `static/media`).
+// `components/product-icon-classic.tsx`), y un `import` estático en cualquier
+// otro componente de cliente la esquivaría sin que ningún tipo se quejara. Se
+// buscan trazos del registro en todos los trozos de `static/chunks`: son texto
+// que solo existe ahí (el sprite va aparte, en `static/media`). Los de Nivel
+// (`nivel/bodies.ts`, que pinta `nivel-icon.tsx`) van igual.
 const iconPaths = [
-  ...readFileSync(join("src", "lib", "product-icons", "registry.ts"), "utf8")
-    .matchAll(/ d="([^"]{60,})"/g),
-]
-  .slice(0, 8)
-  .map((m) => m[1]);
-if (iconPaths.length === 0) {
-  fail(
-    "No se encontraron trazos en src/lib/product-icons/registry.ts: ¿cambió " +
-      "su formato? Sin ellos no se puede comprobar que el registro no llegue " +
-      "al navegador.",
-  );
-}
+  ["registry.ts", / d="([^"]{60,})"/g],
+  ["nivel/bodies.ts", / d=\\?"([^"\\]{60,})/g],
+].flatMap(([file, path]) => {
+  const source = readFileSync(join("src", "lib", "product-icons", file), "utf8");
+  const paths = [...source.matchAll(path)].slice(0, 8).map((m) => m[1]);
+  if (paths.length === 0) {
+    fail(
+      `No se encontraron trazos en src/lib/product-icons/${file}: ¿cambió su ` +
+        "formato? Sin ellos no se puede comprobar que los dibujos no lleguen " +
+        "al navegador.",
+    );
+  }
+  return paths;
+});
 const chunksDir = join(NEXT_DIR, "static", "chunks");
 const clientChunks = readdirSync(chunksDir, { recursive: true })
   .map(String)
@@ -202,10 +205,11 @@ const leaked = clientChunks
   .map(({ rel }) => rel);
 if (leaked.length > 0) {
   fail(
-    `El registro de iconos de producto ha vuelto al JS del navegador ` +
+    `Los dibujos de los productos han vuelto al JS del navegador ` +
       `(${leaked.join(", ")}).\n` +
-      `Algún componente de cliente importa src/lib/product-icons/registry.ts: ` +
-      `pinta con <ProductIcon>, que en el navegador usa el sprite.`,
+      `Algún componente de cliente importa registry.ts o nivel/bodies.ts, de ` +
+      `src/lib/product-icons: pinta con <ProductIcon>, que en el navegador usa ` +
+      `el sprite.`,
   );
 }
 
@@ -298,7 +302,7 @@ console.log(
     ` KB gzip)\x1b[0m`,
 );
 console.log(
-  `\x1b[32m✔ El registro de iconos no está en el JS del navegador ` +
+  `\x1b[32m✔ Los dibujos de los productos no están en el JS del navegador ` +
     `(${iconPaths.length} trazos buscados)\x1b[0m`,
 );
 console.log(

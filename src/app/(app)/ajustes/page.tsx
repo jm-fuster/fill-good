@@ -19,6 +19,7 @@ import { getPantryReviewPrefs } from "@/features/inventory/queries";
 import { PushStatusRow } from "@/features/push/components/push-status-row";
 import { UsageOptOutRow } from "@/features/usage/components/usage-opt-out-row";
 import { getUsageOptOut } from "@/features/usage/queries";
+import { LookSettingRow } from "@/features/settings/components/look-setting-row";
 import {
   SettingsControlRow,
   SettingsGroup,
@@ -199,6 +200,7 @@ export default async function AjustesPage() {
             hint="Claro, oscuro o el del sistema"
             control={<ThemeToggle />}
           />
+          <LookSettingRow />
         </SettingsGroup>
 
         <SettingsGroup title="Información">

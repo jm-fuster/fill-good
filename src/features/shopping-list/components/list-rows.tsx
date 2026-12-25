@@ -1,34 +1,22 @@
 "use client";
 
-import { Store, Trash, TrendingDown } from "lucide-react";
+import { Trash } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useLook } from "@/components/look-provider";
 import { ProductIcon } from "@/components/product-icon";
 import { cn } from "@/lib/utils";
 import { useSwipeAction } from "@/hooks/use-swipe-action";
-import { chainLabel } from "@/features/prices/chains";
-import type { ChainSavingsTip } from "@/features/prices/chain-savings";
 import { listTotalLabel } from "@/lib/units";
 import type { EditableList } from "../list-store";
 import type { ListItem } from "../queries";
 import { groupByCategory } from "../grouping";
+import { ChainBadge, SavingsBadge } from "./list-badges";
+import { NivelListRows } from "./nivel-list-rows";
 import { QuantityStepper } from "./quantity-stepper";
 
-/**
- * Los artículos de la lista: lo que falta por coger, de una pieza o por pasillos, y
- * debajo lo que ya está en el carro. La comparten `/lista` y la lista sin cuenta.
- */
-export function ListRows({
-  pending,
-  done,
-  grouped,
-  chainOrder,
-  onToggle,
-  onEdit,
-  onRemove,
-  onStep,
-}: {
+export type ListRowsProps = {
   pending: ListItem[];
   done: ListItem[];
   grouped: boolean;
@@ -38,7 +26,26 @@ export function ListRows({
   onEdit: (item: ListItem) => void;
   onRemove: (id: string) => void;
   onStep: EditableList["step"];
-}) {
+};
+
+/**
+ * Los artículos de la lista: lo que falta por coger, de una pieza o por pasillos, y
+ * debajo lo que ya está en el carro. La comparten `/lista` y la lista sin cuenta.
+ */
+export function ListRows(props: ListRowsProps) {
+  const nivel = useLook() === "nivel";
+  const {
+    pending,
+    done,
+    grouped,
+    chainOrder,
+    onToggle,
+    onEdit,
+    onRemove,
+    onStep,
+  } = props;
+  if (nivel) return <NivelListRows {...props} />;
+
   const row = (item: ListItem) => (
     <ListRow
       // La key incluye el estado marcado: al (des)marcar, la fila se desmonta y
@@ -213,28 +220,5 @@ function ListRow({
         </Button>
       </div>
     </div>
-  );
-}
-
-/** Pista discreta de la tienda preferida de un producto (L15). */
-function ChainBadge({ chain }: { chain: string }) {
-  return (
-    <span className="ml-1.5 inline-flex items-center gap-0.5 rounded-md bg-muted px-1.5 py-0.5 align-middle text-[11px] font-medium text-muted-foreground no-underline">
-      <Store className="size-3" aria-hidden />
-      {chainLabel(chain)}
-    </span>
-  );
-}
-
-/** Aviso de ahorro: otra cadena sale más barata (L15, fase 3; acento de precios). */
-function SavingsBadge({ tip }: { tip: ChainSavingsTip }) {
-  return (
-    <span
-      className="ml-1.5 inline-flex items-center gap-0.5 rounded-md bg-chart-3/10 px-1.5 py-0.5 align-middle text-[11px] font-medium text-price no-underline"
-      title={`Más barato en ${chainLabel(tip.cheaperChain)} que en ${chainLabel(tip.currentChain)}`}
-    >
-      <TrendingDown className="size-3" aria-hidden />
-      {chainLabel(tip.cheaperChain)} −{tip.savingsPct}%
-    </span>
   );
 }

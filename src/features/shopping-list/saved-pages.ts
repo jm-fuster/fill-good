@@ -36,6 +36,10 @@ export type SaveListPagesMessage = {
  * Atributo que solo lleva una página CON la lista (`ListSyncNotice`). «No se pudo
  * cargar» también responde 200, y guardarla encima de una buena dejaría sin lista
  * justo cuando hace falta.
+ *
+ * Su valor es el sprite de los iconos, que no sale en ningún otro sitio del HTML: los
+ * dibujos vienen dentro. Sin él, lo que se pinte ya sin cobertura (una fila que pasa
+ * al carro) saldría sin dibujo, y en Nivel el dibujo es la casilla.
  */
 export const LIST_PAGE_MARK = "data-lista-cargada";
 
@@ -71,7 +75,7 @@ export const savedListAsset = (
 
 /** Los archivos que nombra una página: en sus etiquetas y en los datos de Next. */
 const assetsIn = (html: string): string[] => [
-  ...new Set(html.match(/\/_next\/static\/[^"'\\\s?]+\.(?:js|css)/g)),
+  ...new Set(html.match(/\/_next\/static\/[^"'\\\s?]+\.(?:js|css|svg)/g)),
 ];
 
 /**

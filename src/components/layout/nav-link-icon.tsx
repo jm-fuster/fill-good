@@ -1,8 +1,10 @@
 "use client";
 
 import { useLinkStatus } from "next/link";
-import type { LucideIcon } from "lucide-react";
 
+import type { NavItem } from "@/components/layout/nav-items";
+import { NivelNavIcon } from "@/components/layout/nivel-nav-icon";
+import { useLook } from "@/components/look-provider";
 import { cn } from "@/lib/utils";
 
 /**
@@ -13,19 +15,23 @@ import { cn } from "@/lib/utils";
  * `<Link>` — requisito de `useLinkStatus`.
  */
 export function NavLinkIcon({
-  icon: Icon,
+  item: { href, icon: Icon },
+  active,
   className,
 }: {
-  icon: LucideIcon;
+  item: NavItem;
+  /** Resaltada. Solo se nota en Nivel, donde el icono se llena. */
+  active: boolean;
   className?: string;
 }) {
   const { pending } = useLinkStatus();
+  const nivel = useLook() === "nivel";
+  const icon = {
+    "aria-hidden": true,
+    "data-pending": pending || undefined,
+    className: cn("data-[pending]:animate-nav-pending", className),
+  };
 
-  return (
-    <Icon
-      aria-hidden
-      data-pending={pending || undefined}
-      className={cn("data-[pending]:animate-nav-pending", className)}
-    />
-  );
+  if (nivel) return <NivelNavIcon href={href} active={active} {...icon} />;
+  return <Icon {...icon} />;
 }

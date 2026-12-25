@@ -92,6 +92,11 @@ export const editInventorySchema = z.object({
     .refine((v) => Number.isFinite(v) && v >= 0, {
       message: "Cantidad no válida.",
     }),
+  // La cantidad sale de «¿Cuánto queda?» (Nivel) y no se ha escrito a mano.
+  levelPicked: z
+    .string()
+    .optional()
+    .transform((v) => v === "true"),
   expiryDate: z
     .string()
     .trim()

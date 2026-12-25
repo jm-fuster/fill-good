@@ -3,7 +3,8 @@ import "server-only";
 import { cache } from "react";
 
 import { createServerSupabaseClient } from "@/lib/supabase/server";
-import { nowMs } from "@/lib/dates";
+import { nowMs, startOfDayInSpain } from "@/lib/dates";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import type {
   InventoryEventKind,
   LocationType,
@@ -16,6 +17,8 @@ import {
   getHouseholdMembers,
 } from "@/features/household/queries";
 import type { ChainSavingsTip } from "@/features/prices/chain-savings";
+import { EVENT_FOLD_WINDOW_MS } from "./events";
+import { stockPeak, type StockMove } from "./level";
 import { pickPantryReview, type PantryReviewItem } from "./pantry-review";
 import { estimateFreshness } from "./shelf-life";
 import type { FreshnessEstimate } from "./status";
@@ -69,6 +72,8 @@ export type InventoryEntry = {
   inferredChain: string | null;
   /** Aviso de ahorro si otra cadena sale más barata (L15, fase 3); null si no. */
   savings: ChainSavingsTip | null;
+  /** Lo máximo que ha habido desde que entró. Solo si se pide (ver `level.ts`). */
+  peak?: number;
 };
 
 /** Item de inventario para «Qué gastar primero», tras la compra. */
@@ -387,7 +392,79 @@ type InventoryRow = {
   } | null;
 };
 
-export async function getInventory(): Promise<InventoryEntry[]> {
+type StockEvent = {
+  product_id: string;
+  quantity: number;
+  unit: UnitType;
+  kind: InventoryEventKind;
+  created_at: string;
+};
+
+/** Los movimientos de la casa, del más reciente al más antiguo. */
+async function getStockEvents(
+  supabase: ReturnType<typeof createServerSupabaseClient>,
+  householdId: string,
+): Promise<StockEvent[]> {
+  const { data, error } = await fetchAllRows<StockEvent>((from, to) =>
+    supabase
+      .from("inventory_events")
+      .select("id, product_id, quantity, unit, kind, created_at")
+      .eq("household_id", householdId)
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, to),
+  );
+  // Sin ellos el inventario se ve igual, con los niveles por lo que hay ahora.
+  if (error) console.warn("Sin movimientos para los niveles:", error.message);
+  return error ? [] : data;
+}
+
+/**
+ * Lo máximo que ha habido de cada fila desde el día que entró. Si el producto está en
+ * dos sitios no se sabe de cuál salió cada uno, y no se dice nada.
+ */
+function stockPeaks(
+  rows: InventoryRow[],
+  events: StockEvent[],
+): Map<string, number> {
+  const rowOf = new Map<string, InventoryRow | null>();
+  for (const row of rows) {
+    rowOf.set(row.product_id, rowOf.has(row.product_id) ? null : row);
+  }
+  const moves = new Map<InventoryRow, StockMove[]>();
+  for (const event of events) {
+    const row = rowOf.get(event.product_id);
+    if (!row) continue;
+    const since = row.stocked_at && startOfDayInSpain(row.stocked_at);
+    const at = Date.parse(event.created_at);
+    if (since && at < Date.parse(since)) continue;
+    const quantity = convertQuantity(
+      Number(event.quantity),
+      event.unit,
+      row.unit,
+    );
+    if (quantity === null) continue;
+    const move = { quantity, entered: event.kind === "restocked", at };
+    const own = moves.get(row);
+    if (own) own.push(move);
+    else moves.set(row, [move]);
+  }
+  return new Map(
+    [...moves].map(([row, own]) => [
+      row.id,
+      stockPeak(Number(row.quantity), own, EVENT_FOLD_WINDOW_MS),
+    ]),
+  );
+}
+
+/**
+ * El inventario del hogar. Con `peaks` trae además lo máximo que ha habido de cada
+ * cosa: se pide aparte porque lee todos los movimientos de la casa y solo lo usa el
+ * aspecto Nivel.
+ */
+export async function getInventory({
+  peaks = false,
+}: { peaks?: boolean } = {}): Promise<InventoryEntry[]> {
   const householdId = await getActiveHouseholdId();
   if (!householdId) return [];
   const supabase = createServerSupabaseClient();
@@ -395,16 +472,20 @@ export async function getInventory(): Promise<InventoryEntry[]> {
   // products (se recalculan al confirmar ticket / fusionar / cambiar preferencia,
   // ver features/prices/materialize.ts) en vez de escanear todo el histórico de
   // receipt_items en cada render.
-  const { data, error } = await supabase
-    .from("inventory_items")
-    .select(
-      "id, product_id, location, quantity, unit, expiry_date, use_soon, stocked_at, updated_at, product:products(name, min_quantity, pack_size, content_size, content_unit, content_is_estimate, preferred_chain, inferred_chain, savings_tip, icon, category:categories(id, name, icon))",
-    )
-    .eq("household_id", householdId)
-    .order("updated_at", { ascending: false });
+  const [{ data, error }, events] = await Promise.all([
+    supabase
+      .from("inventory_items")
+      .select(
+        "id, product_id, location, quantity, unit, expiry_date, use_soon, stocked_at, updated_at, product:products(name, min_quantity, pack_size, content_size, content_unit, content_is_estimate, preferred_chain, inferred_chain, savings_tip, icon, category:categories(id, name, icon))",
+      )
+      .eq("household_id", householdId)
+      .order("updated_at", { ascending: false }),
+    peaks ? getStockEvents(supabase, householdId) : [],
+  ]);
   if (error) throw error;
 
   const rows = (data ?? []) as unknown as InventoryRow[];
+  const peakOf = stockPeaks(rows, events);
   return rows
     .filter((r) => r.product)
     .map((r) => ({
@@ -435,6 +516,7 @@ export async function getInventory(): Promise<InventoryEntry[]> {
       preferredChain: r.product!.preferred_chain,
       inferredChain: r.product!.inferred_chain,
       savings: (r.product!.savings_tip as ChainSavingsTip | null) ?? null,
+      peak: peakOf.get(r.id),
     }));
 }
 

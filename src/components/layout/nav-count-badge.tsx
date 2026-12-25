@@ -26,7 +26,7 @@ export function NavCountBadge({
     <span
       aria-label={`${count} pendiente${count === 1 ? "" : "s"}`}
       className={cn(
-        "pointer-events-none inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-none font-semibold text-primary-foreground tabular-nums animate-in zoom-in-50 duration-200",
+        "pointer-events-none inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-none font-semibold text-primary-foreground tabular-nums animate-in zoom-in-50 duration-200 nivel:rounded-[2px_2px_7px_7px] nivel:bg-liquid nivel:font-bold nivel:text-on-liquid nivel:ring-2 nivel:ring-background",
         variant === "floating"
           ? "absolute -top-1 left-1/2 ml-1.5 h-4 shadow-sm"
           : "h-4",

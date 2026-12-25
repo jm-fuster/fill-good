@@ -57,7 +57,7 @@ export function SuggestionRow({
       >
         <span
           className={cn(
-            "flex size-8 shrink-0 items-center justify-center rounded-full",
+            "flex size-8 shrink-0 items-center justify-center rounded-full nivel:rounded-control",
             added
               ? "bg-success/10 text-success"
               : "bg-primary/10 text-primary",

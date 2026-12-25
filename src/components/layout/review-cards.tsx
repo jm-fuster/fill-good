@@ -24,7 +24,11 @@ export function ReviewCards({
 }) {
   const below = usePathname() === "/hoy";
   const review = (
-    <div key="repasos" className={below ? "mt-4" : undefined}>
+    <div
+      key="repasos"
+      data-slot="reviews"
+      className={below ? "mt-4" : undefined}
+    >
       {cards}
     </div>
   );

@@ -27,6 +27,7 @@ import { ActionBar } from "@/components/layout/action-bar";
 import { Fab, fabButtonClass } from "@/components/layout/fab";
 import { usePublishListCount } from "@/components/layout/nav-list-count";
 import { ChainChip } from "@/components/chain-chip";
+import { useLook } from "@/components/look-provider";
 import { cn } from "@/lib/utils";
 import { vibrateTick } from "@/lib/haptics";
 import { AisleOrderPanel } from "@/features/categories/components/aisle-order-panel";
@@ -62,6 +63,7 @@ import { addAllToList, addToList, removeFromList } from "./change-list";
 import { ItemReorderList } from "./item-reorder-list";
 import { ListRows } from "./list-rows";
 import { ListSyncNotice } from "./list-sync-notice";
+import { NivelListToolbar, NivelListTop } from "./nivel-list-top";
 import { QuickAddForm } from "./quick-add-form";
 import { SuggestionRow } from "./suggestion-row";
 import { useCheckout } from "./use-checkout";
@@ -99,6 +101,7 @@ export function ShoppingListView({
   /** Supermercados del hogar: cada uno puede guardar su propio orden. */
   chains: string[];
 }) {
+  const nivel = useLook() === "nivel";
   const toItem = useCallback(
     (row: ListItemRealtimeRow): ListItem => itemFromRow(row, catalog, categories),
     [catalog, categories],
@@ -181,24 +184,36 @@ export function ShoppingListView({
   const { suggestions: visibleSuggestions, dismiss: dismissSuggestion } =
     useSuggestions(suggestions, onListProductIds);
 
+  // En Nivel la cabecera la pinta la lista, que es quien sabe cuánto falta.
+  const withTop = (top: React.ReactNode) =>
+    nivel ? (
+      <NivelListTop pending={pending.length} total={allItems.length}>
+        {top}
+      </NivelListTop>
+    ) : (
+      top
+    );
+
   // L14 — Modo reordenar: vista enfocada solo con los pendientes arrastrables.
   if (reordering && pending.length > 0) {
     return (
       <div className="flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-sm font-medium">Reordenar la lista</p>
-            <p className="text-xs text-muted-foreground">
-              {grouped
-                ? "Arrastra el asa dentro de cada pasillo."
-                : "Arrastra el asa para cambiar el orden."}
-            </p>
-          </div>
-          <Button onClick={() => setReordering(false)}>
-            <Check aria-hidden />
-            Listo
-          </Button>
-        </div>
+        {withTop(
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-sm font-medium">Reordenar la lista</p>
+              <p className="text-xs text-muted-foreground">
+                {grouped
+                  ? "Arrastra el asa dentro de cada pasillo."
+                  : "Arrastra el asa para cambiar el orden."}
+              </p>
+            </div>
+            <Button onClick={() => setReordering(false)}>
+              <Check aria-hidden />
+              Listo
+            </Button>
+          </div>,
+        )}
 
         {/* Mover artículos a mano vale para ESTA lista; el orden de los pasillos
             se guarda y manda en todas las compras siguientes. Están juntos porque
@@ -265,6 +280,28 @@ export function ShoppingListView({
     );
   }
 
+  // Dos altas, cada una para lo suyo: el campo, para apuntar una cosa sin abrir nada,
+  // y el selector (L17), para montar la compra marcando. En móvil el selector es el
+  // FAB; en escritorio, donde no hay FAB, este botón.
+  const quickAdd = (
+    <div className="flex items-end gap-2 print:hidden">
+      <QuickAddForm
+        className="flex-1"
+        catalog={catalog}
+        onListProductIds={onListProductIds}
+        onAdd={(input) => addToList(list, catalog, input, stock)}
+      />
+      <Button
+        variant="outline"
+        className="hidden md:inline-flex"
+        onClick={() => setAdding(true)}
+      >
+        <Plus aria-hidden />
+        Añadir varios
+      </Button>
+    </div>
+  );
+
   return (
     // La reserva del final de la lista (se suma a la del shell) sigue al FAB:
     // sin ella, el botón flotante tapa el «+» del stepper de la última fila, y
@@ -275,26 +312,26 @@ export function ShoppingListView({
         done.length > 0 ? "pb-fab-over-bar" : "pb-fab",
       )}
     >
-      {/* Dos altas, cada una para lo suyo: el campo, para apuntar una cosa sin
-          abrir nada, y el selector (L17), para montar la compra marcando. En
-          móvil el selector es el FAB; en escritorio, donde no hay FAB, este
-          botón. */}
-      <div className="flex items-end gap-2 print:hidden">
-        <QuickAddForm
-          className="flex-1"
-          catalog={catalog}
-          onListProductIds={onListProductIds}
-          onAdd={(input) => addToList(list, catalog, input, stock)}
-        />
-        <Button
-          variant="outline"
-          className="hidden md:inline-flex"
-          onClick={() => setAdding(true)}
-        >
-          <Plus aria-hidden />
-          Añadir varios
-        </Button>
-      </div>
+      {withTop(
+        nivel ? (
+          // El campo va siempre en el mismo sitio del árbol, esté o no la fila de
+          // debajo: si cambiara, apuntar lo primero lo remontaría y se cerraría el
+          // teclado.
+          <div className="flex flex-col gap-3">
+            {quickAdd}
+            {pending.length > 0 ? (
+              <NivelListToolbar
+                canReorder={pending.length >= 2}
+                grouped={grouped}
+                onReorder={() => setReordering(true)}
+                onToggleGrouped={() => setGrouped(!grouped)}
+              />
+            ) : null}
+          </div>
+        ) : (
+          quickAdd
+        ),
+      )}
 
       {pendingTicket ? <ScanTicketNudge trip={pendingTicket} /> : null}
 
@@ -328,8 +365,9 @@ export function ShoppingListView({
         ) : (
           <>
             {/* Reordenar y Agrupar a 44 px: esta barra se toca con el pulgar
-                (h-9 / `sm` es solo para contextos densos no táctiles). */}
-            <div className="flex items-center justify-between gap-1">
+                (h-9 / `sm` es solo para contextos densos no táctiles). En Nivel va
+                en la cabecera, con el modo compra. */}
+            <div className="flex items-center justify-between gap-1 nivel:hidden">
               <p className="text-xs font-medium text-muted-foreground">
                 {allItems.length} producto{allItems.length === 1 ? "" : "s"}
               </p>
@@ -384,7 +422,7 @@ export function ShoppingListView({
               </div>
             ) : null}
 
-            {pending.length > 0 ? (
+            {pending.length > 0 && !nivel ? (
               <Button
                 asChild
                 variant="outline"

@@ -17,6 +17,8 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { CollapsibleFields } from "@/components/collapsible-fields";
+import { LocationIcon } from "@/components/location-icon";
+import { useLook } from "@/components/look-provider";
 import { ProductIcon } from "@/components/product-icon";
 import { ProductIconPickerView } from "@/components/product-icon-picker";
 import {
@@ -50,7 +52,6 @@ import { chainLabel, chainOptions, orderChains } from "@/features/prices/chains"
 import { relativeDaysLabel } from "@/lib/dates";
 import {
   formatQuantity,
-  LOCATION_ICONS,
   LOCATION_LABELS,
   LOCATION_ORDER,
   UNIT_OPTIONS,
@@ -72,8 +73,10 @@ import {
   getProductAliasesAction,
   type ProductAlias,
 } from "@/features/receipts/actions";
+import { levelLabel } from "../level";
 import { dueOf } from "../status";
 import { ExpiryQuickPicker } from "./expiry-quick-picker";
+import { LevelPicker } from "./nivel-level-picker";
 import { PackagingFields } from "./packaging-fields";
 
 const NO_CATEGORY = "__none__";
@@ -109,6 +112,7 @@ export function EditItemDrawer({
   listBusy: boolean;
 }) {
   const router = useRouter();
+  const nivel = useLook() === "nivel";
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -430,6 +434,16 @@ export function EditItemDrawer({
     setView("form");
   }
 
+  // Lo que pone en «Cantidad», que es un campo sin controlar, para saber qué dibujo
+  // de «¿Cuánto queda?» está elegido. `picked` es que se ha elegido ahí y no se ha
+  // escrito a mano: entonces dice lo que se ha gastado, y la acción lo anota.
+  // null = lo que trae la fila.
+  const quantityRef = useRef<HTMLInputElement>(null);
+  const [amount, setAmount] = useState<{
+    quantity: number;
+    picked: boolean;
+  } | null>(null);
+
   // Reinicia el panel al cerrarlo: confirmación de borrado y vista activa
   // (patrón de ajuste de estado en render, como el pin de arriba). El
   // temporizador se limpia al desmontar, en el efecto de más arriba.
@@ -442,6 +456,7 @@ export function EditItemDrawer({
       setConfirmDelete(false);
       setView("form");
       setError(null);
+      setAmount(null);
     }
   }
 
@@ -544,7 +559,9 @@ export function EditItemDrawer({
             {view === "icon"
               ? "Busca por nombre o elige de la lista. El automático se ajusta al nombre del producto."
               : [
-                  `${formatQuantity(entry.quantity, entry.unit)} en existencias`,
+                  nivel
+                    ? levelLabel(entry)
+                    : `${formatQuantity(entry.quantity, entry.unit)} en existencias`,
                   due?.label,
                 ]
                   .filter(Boolean)
@@ -637,10 +654,35 @@ export function EditItemDrawer({
             </Select>
           </div>
 
+          {/* Con otra unidad los niveles ya no valen: son de la que tenía. */}
+          {nivel && unit === entry.unit ? (
+            <>
+              <LevelPicker
+                entry={entry}
+                quantity={amount?.quantity ?? entry.quantity}
+                onPick={(quantity) => {
+                  if (!quantityRef.current) return;
+                  quantityRef.current.value = String(quantity);
+                  setAmount({ quantity, picked: true });
+                }}
+              />
+              {amount?.picked ? (
+                <input type="hidden" name="levelPicked" value="true" />
+              ) : null}
+            </>
+          ) : null}
+
           <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-2">
               <Label htmlFor="edit-quantity">Cantidad</Label>
               <Input
+                ref={quantityRef}
+                onInput={(e) =>
+                  setAmount({
+                    quantity: e.currentTarget.valueAsNumber,
+                    picked: false,
+                  })
+                }
                 id="edit-quantity"
                 name="quantity"
                 type="number"
@@ -694,7 +736,7 @@ export function EditItemDrawer({
                     className={cn(
                       "flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-colors select-none has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
                       checked
-                        ? "border-transparent bg-primary text-primary-foreground"
+                        ? "border-transparent bg-primary text-primary-foreground [--n-glass:var(--primary)] [--n-ink:var(--primary-foreground)]"
                         : "hover:bg-muted",
                     )}
                   >
@@ -706,7 +748,7 @@ export function EditItemDrawer({
                       onChange={() => setLocation(loc)}
                       className="sr-only"
                     />
-                    <span aria-hidden>{LOCATION_ICONS[loc]}</span>
+                    <LocationIcon location={loc} size={22} />
                     {LOCATION_LABELS[loc]}
                   </label>
                 );
@@ -767,7 +809,7 @@ export function EditItemDrawer({
             }
             badge={
               hasSuspiciousAliases ? (
-                <span className="rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning">
+                <span className="rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning nivel:rounded-tag">
                   Revisa los nombres
                 </span>
               ) : null
@@ -1003,7 +1045,7 @@ export function EditItemDrawer({
                                 grupo sin identificar mezcla tiendas y no prueba
                                 nada. */}
                             {group.chain && group.aliases.length > 1 ? (
-                              <span className="rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning">
+                              <span className="rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning nivel:rounded-tag">
                                 {group.aliases.length} nombres
                               </span>
                             ) : null}

@@ -90,7 +90,7 @@ export function QuantityStepper({
       </Button>
       <span
         className={cn(
-          "text-center text-sm tabular-nums",
+          "text-center text-sm tabular-nums nivel:text-[15px] nivel:font-semibold",
           // A granel el número lleva unidad ("0,75 kg"): un suelo algo mayor
           // evita el baile de anchura, y los valores largos crecen solos.
           countable ? "min-w-6" : "min-w-10",

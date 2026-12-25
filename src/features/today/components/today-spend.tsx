@@ -117,6 +117,8 @@ function SpendRow({
           name={item.name}
           categoryIcon={item.categoryIcon}
           size={28}
+          level={finished ? 0 : 1}
+          tone="soon"
           className={cn(finished && "opacity-50")}
         />
         <span className="min-w-0">

@@ -4,11 +4,14 @@ import { useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Search, Star, X } from "lucide-react";
 
+import { JarActions, JarHeader } from "@/components/layout/nivel-jar";
+import { LocationIcon } from "@/components/location-icon";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { normalizeName } from "@/lib/normalize";
-import { LOCATION_ICONS, LOCATION_LABELS, LOCATION_ORDER } from "@/lib/units";
+import { LOCATION_LABELS, LOCATION_ORDER } from "@/lib/units";
+import type { LocationType } from "@/lib/supabase/types";
 import { InventoryItemCard } from "./inventory-item-card";
 import { InventorySection, type SectionUrgency } from "./inventory-section";
 import type { Category, InventoryEntry } from "../queries";
@@ -18,6 +21,59 @@ import {
   urgencyRank,
   type StatusFilter,
 } from "../status";
+import { useInStock } from "../use-in-stock";
+
+/** El dibujo de un sitio, que en Nivel se llena según lo que quede en él. */
+function PlaceIcon({
+  location,
+  items,
+}: {
+  location: LocationType;
+  items: InventoryEntry[];
+}) {
+  const inStock = useInStock(items);
+  return (
+    <LocationIcon
+      location={location}
+      size={30}
+      level={inStock / items.length}
+    />
+  );
+}
+
+/** La cabecera de Nivel: cuántas cosas de las que se tienen siguen en casa. */
+function InventoryJar({
+  entries,
+  children,
+}: {
+  entries: InventoryEntry[];
+  children: React.ReactNode;
+}) {
+  const total = entries.length;
+  const inStock = useInStock(entries);
+  const all = total === 1 ? "producto en casa" : "productos en casa";
+  return (
+    <JarHeader
+      title="Inventario"
+      level={inStock / total}
+      reading={{
+        lead: String(inStock),
+        rest: inStock < total ? `de ${total} en casa` : all,
+        total,
+      }}
+    >
+      {children}
+    </JarHeader>
+  );
+}
+
+/** El color del chip encendido en Nivel, el mismo del líquido que filtra. */
+const NIVEL_CHIP: Record<StatusFilter, string> = {
+  soon: "nivel:bg-liquid-soon nivel:text-on-liquid",
+  expired: "nivel:bg-destructive nivel:text-destructive-foreground",
+  out: "nivel:bg-liquid nivel:text-on-liquid",
+  low: "nivel:bg-liquid nivel:text-on-liquid",
+};
 
 /** Lo urgente de un grupo, para resumirlo en su cabecera aunque esté plegado. */
 function countUrgency(items: InventoryEntry[]): SectionUrgency {
@@ -46,6 +102,7 @@ export function InventoryList({
   pinnedProductIds,
   initialQuery,
   initialFilter,
+  jar,
 }: {
   entries: InventoryEntry[];
   categories: Category[];
@@ -55,6 +112,11 @@ export function InventoryList({
   pinnedProductIds: string[];
   initialQuery: string;
   initialFilter: StatusFilter | null;
+  /**
+   * Lo que va en la cabecera de Nivel. La pinta el listado y no la página porque su
+   * nivel se mueve con lo que se toca aquí; sin esto no sale ninguna.
+   */
+  jar?: { actions: React.ReactNode; intro: React.ReactNode };
 }) {
   const pathname = usePathname();
   const [query, setQuery] = useState(initialQuery);
@@ -139,10 +201,10 @@ export function InventoryList({
   const locked = query.trim().length > 0 || filter !== null;
   const urgencyOf = (u: SectionUrgency) => (filter === null ? u : null);
 
-  return (
-    <div className="flex flex-col gap-4 pb-fab md:pb-0">
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-col gap-1.5">
+  const controls = (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <Label htmlFor="inv-search" className="sr-only">
             Buscar producto o categoría
           </Label>
@@ -171,44 +233,64 @@ export function InventoryList({
             ) : null}
           </div>
         </div>
+        {jar ? <JarActions>{jar.actions}</JarActions> : null}
+      </div>
 
-        <div
-          className="-mx-4 flex gap-2 overflow-x-auto px-4 no-scrollbar md:mx-0 md:flex-wrap md:overflow-visible md:px-0"
-          role="group"
-          aria-label="Filtrar por estado"
-        >
-          {STATUS_FILTERS.map(({ key, label }) => {
-            const active = filter === key;
-            const count = counts[key];
-            const isExpired = key === "expired";
-            return (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={active}
-                disabled={count === 0 && !active}
-                onClick={() => setFilter(active ? null : key)}
+      <div
+        className="-mx-4 flex gap-2 overflow-x-auto px-4 no-scrollbar md:mx-0 md:flex-wrap md:overflow-visible md:px-0"
+        role="group"
+        aria-label="Filtrar por estado"
+      >
+        {STATUS_FILTERS.map(({ key, label }) => {
+          const active = filter === key;
+          const count = counts[key];
+          const isExpired = key === "expired";
+          return (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={active}
+              disabled={count === 0 && !active}
+              onClick={() => setFilter(active ? null : key)}
+              className={cn(
+                "flex h-11 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition-[color,background-color,border-color,transform] active:scale-95 disabled:opacity-40",
+                "nivel:rounded-control nivel:border-transparent nivel:px-4",
+                active
+                  ? NIVEL_CHIP[key]
+                  : "nivel:bg-card nivel:hover:bg-muted",
+                active && isExpired && "border-transparent bg-destructive/15 text-destructive",
+                active && !isExpired && "border-transparent bg-warning/15 text-warning",
+                !active && "border-border text-foreground hover:bg-muted",
+              )}
+            >
+              {label}
+              <span
                 className={cn(
-                  "flex h-11 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition-[color,background-color,border-color,transform] active:scale-95 disabled:opacity-40",
-                  active && isExpired && "border-transparent bg-destructive/15 text-destructive",
-                  active && !isExpired && "border-transparent bg-warning/15 text-warning",
-                  !active && "border-border text-foreground hover:bg-muted",
+                  "tabular-nums",
+                  !active && "text-muted-foreground",
                 )}
               >
-                {label}
-                <span
-                  className={cn(
-                    "tabular-nums",
-                    !active && "text-muted-foreground",
-                  )}
-                >
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                {count}
+              </span>
+            </button>
+          );
+        })}
       </div>
+    </div>
+  );
+
+  return (
+    <div className="flex flex-col gap-4 pb-fab md:pb-0">
+      {jar ? (
+        <InventoryJar entries={entries}>
+          <div className="flex flex-col gap-4 xl:gap-3">
+            {jar.intro}
+            {controls}
+          </div>
+        </InventoryJar>
+      ) : (
+        controls
+      )}
 
       {pinnedItems.length === 0 && groups.length === 0 ? (
         <p className="py-10 text-center text-sm text-muted-foreground animate-in fade-in duration-150">
@@ -224,7 +306,9 @@ export function InventoryList({
         >
           {pinnedItems.length > 0 ? (
             <InventorySection
-              icon={<Star className="size-4 fill-chart-3 text-chart-3" />}
+              icon={
+                <Star className="size-4 fill-chart-3 text-chart-3 nivel:size-6.5 nivel:fill-liquid nivel:text-ink" />
+              }
               title="Mis habituales"
               count={pinnedItems.length}
               urgency={urgencyOf(countUrgency(pinnedItems))}
@@ -247,7 +331,7 @@ export function InventoryList({
           {groups.map((group) => (
             <InventorySection
               key={group.location}
-              icon={LOCATION_ICONS[group.location]}
+              icon={<PlaceIcon location={group.location} items={group.items} />}
               title={LOCATION_LABELS[group.location]}
               count={group.items.length}
               urgency={urgencyOf(group.urgency)}

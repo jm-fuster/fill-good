@@ -6,7 +6,7 @@ import sprite from "./sprite.svg";
  * precachea con el resto de `_next/static`.
  *
  * En un módulo aparte, sin nada más, porque la importa también el shell de la
- * app (`ProductIconSpriteWarmup`): desde `components/product-icon.tsx` arrastraba
- * el catálogo y las reglas de adivinar iconos (~8 KB gz) a TODAS las pantallas.
+ * app (`ProductIconSpriteWarmup`): desde el icono arrastraba el catálogo y las
+ * reglas de adivinar iconos (~8 KB gz) a TODAS las pantallas.
  */
 export const PRODUCT_ICON_SPRITE_URL: string = sprite.src;

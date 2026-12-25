@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Clock, TriangleAlert } from "lucide-react";
 
+import { useLook } from "@/components/look-provider";
+import { NivelCount } from "@/components/nivel-count";
 import { Badge } from "@/components/ui/badge";
 import { usePersistedFlag } from "@/hooks/use-persisted-flag";
 import { vibrateTick } from "@/lib/haptics";
@@ -140,6 +142,7 @@ export function InventorySection({
 }) {
   const [collapsed, setCollapsed] = usePersistedFlag(storageKey);
   const open = locked || !collapsed;
+  const nivel = useLook() === "nivel";
   const sentinelRef = useRef<HTMLSpanElement>(null);
   const headerRef = useRef<HTMLHeadingElement>(null);
   const stuck = useStuck(sentinelRef, headerRef);
@@ -148,15 +151,22 @@ export function InventorySection({
     <>
       <span
         aria-hidden
-        className="flex size-5 shrink-0 items-center justify-center text-base leading-none"
+        className="flex size-5 shrink-0 items-center justify-center text-base leading-none nivel:size-7.5"
       >
         {icon}
       </span>
       <span className="truncate">{title}</span>
-      <span className="shrink-0 text-sm font-normal text-muted-foreground tabular-nums">
-        ({count})
-        <span className="sr-only"> artículos</span>
-      </span>
+      {nivel ? (
+        <NivelCount>
+          {count}
+          <span className="sr-only"> artículos</span>
+        </NivelCount>
+      ) : (
+        <span className="shrink-0 text-sm font-normal text-muted-foreground tabular-nums">
+          ({count})
+          <span className="sr-only"> artículos</span>
+        </span>
+      )}
       {/* Solo el número a la vista (la cabecera no puede crecer más en móvil);
           el lector de pantalla sí oye de qué va cada cifra.
           El tinte es /12 y no el /15 de los badges de la tarjeta: aquellos se
@@ -204,6 +214,7 @@ export function InventorySection({
         ref={headerRef}
         className={cn(
           "sticky top-[env(safe-area-inset-top)] z-20 border-b bg-background/95 pb-3 text-base font-semibold backdrop-blur-sm transition-colors md:top-14",
+          "nivel:pb-1.5 nivel:text-[19px] nivel:font-bold nivel:tracking-[-0.01em]",
           stuck ? "border-border" : "border-transparent",
         )}
       >
@@ -235,6 +246,9 @@ export function InventorySection({
         <div
           className={cn(
             "flex flex-col gap-2 md:grid md:grid-cols-2 md:gap-3 xl:grid-cols-3",
+            // La fila de Nivel lleva el dibujo más grande y las dos teclas: por
+            // debajo de 21 rem no cabe el nombre, y entonces va una por línea.
+            "nivel:md:grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))]",
             STAGGER,
           )}
         >

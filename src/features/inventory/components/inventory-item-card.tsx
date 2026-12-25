@@ -8,6 +8,7 @@ import { safeAction } from "@/lib/action-error";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useLook } from "@/components/look-provider";
 import { ProductIcon } from "@/components/product-icon";
 import { cn } from "@/lib/utils";
 import { useSwipeAction } from "@/hooks/use-swipe-action";
@@ -27,8 +28,14 @@ import {
 import type { Category, InventoryEntry } from "../queries";
 import { dueOf, getInventoryStatus } from "../status";
 import { changeInventoryQuantityAction } from "../actions";
-import { latestQuantity, rememberQuantity } from "../quantity-store";
+import { peakAfter, type PeakMemory } from "../level";
+import {
+  latestPeak,
+  latestQuantity,
+  rememberQuantity,
+} from "../quantity-store";
 import { EditItemDrawer } from "./edit-item-drawer";
+import { NivelItemCard } from "./nivel-item-card";
 
 export function InventoryItemCard({
   entry,
@@ -46,6 +53,7 @@ export function InventoryItemCard({
   /** El producto está en "Mis habituales" del usuario actual (E5). */
   pinned?: boolean;
 }) {
+  const look = useLook();
   // Nace con la cantidad más reciente conocida, no con la de los props: la
   // página no se revalida tras el stepper, así que al remontarse (chip de
   // estado, plegar una ubicación, buscar, volver a la página) los props traen
@@ -53,6 +61,9 @@ export function InventoryItemCard({
   const [qty, setQty] = useState(() => latestQuantity(entry));
   const propsKey = `${entry.quantity}|${entry.updatedAt}`;
   const [seenPropsKey, setSeenPropsKey] = useState(propsKey);
+  // Lo más que ha habido, contando lo que se cambia aquí: es con lo que compara
+  // Nivel (`level.ts`).
+  const [peak, setPeak] = useState(() => latestPeak(entry));
   const [editing, setEditing] = useState(false);
   // «Está en la lista» lo sabe el servidor (`onList`), pero el botón lo cambia
   // sin recargar la página: este override manda hasta que llega un valor nuevo.
@@ -63,6 +74,7 @@ export function InventoryItemCard({
   const [listBusy, startListWork] = useTransition();
   // Ref para que clics rápidos consecutivos acumulen (evita el closure obsoleto).
   const qtyRef = useRef(qty);
+  const peakRef = useRef<PeakMemory>({ peak, plus: null });
   // Escrituras del stepper todavía en vuelo: mientras quede alguna, el número
   // optimista manda sobre lo que conteste el servidor.
   const pendingRef = useRef(0);
@@ -72,6 +84,7 @@ export function InventoryItemCard({
   if (seenPropsKey !== propsKey) {
     setSeenPropsKey(propsKey);
     setQty(latestQuantity(entry));
+    setPeak(latestPeak(entry));
   }
 
   // Igual con la lista: cuando el servidor trae un valor nuevo manda él y el
@@ -86,13 +99,16 @@ export function InventoryItemCard({
   // render.
   useEffect(() => {
     if (pendingRef.current === 0) {
-      qtyRef.current = latestQuantity({
+      const row = {
         id: entry.id,
         quantity: entry.quantity,
         updatedAt: entry.updatedAt,
-      });
+        peak: entry.peak,
+      };
+      qtyRef.current = latestQuantity(row);
+      peakRef.current = { peak: latestPeak(row), plus: null };
     }
-  }, [entry.id, entry.quantity, entry.updatedAt]);
+  }, [entry.id, entry.quantity, entry.updatedAt, entry.peak]);
 
   /*
     Se manda el DELTA, no la cantidad final: el servidor lo aplica sobre lo que
@@ -104,8 +120,15 @@ export function InventoryItemCard({
     const next = Math.max(0, roundQuantity(qtyRef.current + delta));
     const applied = roundQuantity(next - qtyRef.current);
     if (applied === 0) return;
+    peakRef.current = peakAfter(
+      peakRef.current,
+      qtyRef.current,
+      next,
+      Date.now(),
+    );
     qtyRef.current = next;
     setQty(next);
+    setPeak(peakRef.current.peak);
     pendingRef.current += 1;
     startTransition(async () => {
       const result = await safeAction(
@@ -118,10 +141,17 @@ export function InventoryItemCard({
         // Se deshace solo ESTE toque: los que ya se guardaron siguen en la base.
         qtyRef.current = Math.max(0, roundQuantity(qtyRef.current - applied));
         setQty(qtyRef.current);
+        peakRef.current = { peak: latestPeak(entry), plus: null };
+        setPeak(peakRef.current.peak);
         return;
       }
       if (result.quantity === undefined || !result.updatedAt) return;
-      rememberQuantity(entry.id, result.quantity, result.updatedAt);
+      rememberQuantity(
+        entry.id,
+        result.quantity,
+        result.updatedAt,
+        peakRef.current.peak,
+      );
       // Con la última escritura asentada, manda lo que dice el servidor: recoge
       // lo que cambió otro móvil o Alexa, y el recorte a 0.
       if (pendingRef.current === 0) {
@@ -197,6 +227,7 @@ export function InventoryItemCard({
   const live: InventoryEntry = {
     ...entry,
     quantity: qty,
+    peak: Math.max(peak, qty),
     ...(entry.quantity > 0 ? {} : { expiryDate: null, useSoon: false }),
   };
   // Estado desde el helper compartido (misma clasificación que chips/página).
@@ -262,10 +293,46 @@ export function InventoryItemCard({
   // que puede pasar es apuntar algo de más, y eso se deshace con el mismo gesto.
   // Con ratón no existe: en escritorio esto se hace con el interruptor de la
   // ficha.
-  const { armed, swipeProps, actionProps } = useSwipeAction(
-    inList ? removeFromList : addToList,
-    { direction: "right", instant: true },
+  const swipe = useSwipeAction(inList ? removeFromList : addToList, {
+    direction: "right",
+    instant: true,
+  });
+  const { armed, swipeProps, actionProps } = swipe;
+
+  const drawer = (
+    <EditItemDrawer
+      entry={live}
+      categories={categories}
+      householdChains={householdChains}
+      open={editing}
+      onOpenChange={setEditing}
+      pinned={pinned}
+      onList={inList}
+      onToggleList={(next) => (next ? addToList() : removeFromList())}
+      listBusy={listBusy}
+    />
   );
+
+  if (look === "nivel") {
+    return (
+      <>
+        <NivelItemCard
+          entry={live}
+          due={dueShown}
+          low={status.low}
+          useSoon={useSoon}
+          inList={inList}
+          listBusy={listBusy}
+          stateLabel={stateLabel}
+          swipe={swipe}
+          onEdit={() => setEditing(true)}
+          onStep={(direction) => changeBy(direction * step)}
+          onToggleList={inList ? removeFromList : addToList}
+        />
+        {drawer}
+      </>
+    );
+  }
 
   return (
     <>
@@ -494,17 +561,7 @@ export function InventoryItemCard({
         </div>
       </div>
 
-      <EditItemDrawer
-        entry={live}
-        categories={categories}
-        householdChains={householdChains}
-        open={editing}
-        onOpenChange={setEditing}
-        pinned={pinned}
-        onList={inList}
-        onToggleList={(next) => (next ? addToList() : removeFromList())}
-        listBusy={listBusy}
-      />
+      {drawer}
     </>
   );
 }

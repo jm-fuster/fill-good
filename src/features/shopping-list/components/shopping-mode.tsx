@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/responsive-modal";
 import { Fab, fabButtonClass } from "@/components/layout/fab";
 import { usePublishListCount } from "@/components/layout/nav-list-count";
+import { useLook } from "@/components/look-provider";
 import { ProductIcon } from "@/components/product-icon";
 import { ChainChip } from "@/components/chain-chip";
 import { cn } from "@/lib/utils";
@@ -65,7 +66,9 @@ import { QuantityStepper } from "./quantity-stepper";
 import { suggestedQuantityLabel } from "../suggested-quantity";
 import { suggestionReasonLabel } from "../suggestion-reason";
 import { useCheckout } from "./use-checkout";
+import { useSettling } from "./use-settling";
 import { CheckoutLabel } from "./checkout-label";
+import { VesselCheckbox } from "./vessel-checkbox";
 
 /** Clave del único bloque cuando la lista va sin agrupar (no lleva cabecera). */
 const FLAT_GROUP = "__lista__";
@@ -171,7 +174,12 @@ export function ShoppingMode({
   // ocupadas (ver `useWakeLock`).
   useWakeLock();
 
+  // En Nivel la fila espera un poco antes de irse, para que se vea llenarse.
+  const nivel = useLook() === "nivel";
+  const { hold, inCart } = useSettling();
+
   function toggle(id: string, checked: boolean) {
+    if (nivel) hold({ id, isChecked: !checked });
     if (checked) vibrateTick();
     list.change(id, { checked });
   }
@@ -260,14 +268,14 @@ export function ShoppingMode({
           : [];
     }
     for (const g of groupsArr) {
-      g.items.sort((a, b) => Number(a.isChecked) - Number(b.isChecked));
+      g.items.sort((a, b) => Number(inCart(a)) - Number(inCart(b)));
     }
 
     const otherGroupsArr = orderChains([...byChain.keys()]).map((chain) => ({
       chain,
       items: byChain
         .get(chain)!
-        .sort((a, b) => Number(a.isChecked) - Number(b.isChecked)),
+        .sort((a, b) => Number(inCart(a)) - Number(inCart(b))),
     }));
 
     return {
@@ -275,7 +283,7 @@ export function ShoppingMode({
       otherGroups: otherGroupsArr,
       otherPending: otherPendingCount,
     };
-  }, [visible, effectiveChain, chainOrder, grouped]);
+  }, [visible, effectiveChain, chainOrder, grouped, inCart]);
 
   // Coste de cada línea CON LA CANTIDAD QUE HAY EN PANTALLA: en el pasillo se
   // corrige con el stepper (eran 3 cajas y solo quedaban 2), y el total tiene que
@@ -396,7 +404,7 @@ export function ShoppingMode({
         </div>
         {visible.length > 0 ? (
           <div
-            className="mx-auto mt-2 h-1 w-full max-w-2xl overflow-hidden rounded-full bg-muted"
+            className="mx-auto mt-2 h-1 w-full max-w-2xl overflow-hidden rounded-full bg-muted nivel:h-2"
             role="progressbar"
             aria-valuemin={0}
             aria-valuemax={visible.length}
@@ -404,7 +412,7 @@ export function ShoppingMode({
             aria-label="Progreso de la compra"
           >
             <div
-              className="h-full rounded-full bg-success transition-[width] duration-300"
+              className="h-full rounded-full bg-success transition-[width] duration-300 nivel:bg-liquid"
               style={{ width: `${(checkedCount / visible.length) * 100}%` }}
             />
           </div>
@@ -471,8 +479,8 @@ export function ShoppingMode({
           ) : (
             <div className="flex flex-col gap-4">
               {groups.map((g) => {
-                const uncheckedItems = g.items.filter((i) => !i.isChecked);
-                const checkedItems = g.items.filter((i) => i.isChecked);
+                const uncheckedItems = g.items.filter((i) => !inCart(i));
+                const checkedItems = g.items.filter(inCart);
                 const isExpanded = expanded.has(g.key);
                 return (
                   <section
@@ -480,8 +488,11 @@ export function ShoppingMode({
                     aria-label={g.name ?? "Artículos de la lista"}
                   >
                     {g.name ? (
-                      <h2 className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-muted-foreground">
-                        <ProductIcon categoryIcon={g.icon} size={18} />
+                      <h2 className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-muted-foreground nivel:mb-0.5 nivel:text-[15px] nivel:font-bold nivel:text-foreground">
+                        {/* En Nivel los dibujos son las casillas de debajo. */}
+                        {nivel ? null : (
+                          <ProductIcon categoryIcon={g.icon} size={18} />
+                        )}
                         {g.name}
                       </h2>
                     ) : null}
@@ -755,6 +766,7 @@ function ShoppingModeRowItem({
     item.packSize,
   );
   const { swipeProps, actionProps } = useSwipeAction(() => onRemove(item.id));
+  const nivel = useLook() === "nivel";
 
   return (
     <li
@@ -782,21 +794,31 @@ function ShoppingModeRowItem({
       >
         <label
           htmlFor={cbId}
-          className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-3 pl-2"
+          className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-3 pl-2 nivel:min-h-13.5 nivel:gap-0 nivel:pl-0"
         >
-          <Checkbox
-            id={cbId}
-            checked={item.isChecked}
-            onCheckedChange={(v) => onToggle(item.id, v === true)}
-            className="size-6"
-          />
-          <ProductIcon
-            slug={item.productIcon}
-            name={item.name}
-            categoryIcon={item.categoryIcon}
-            size={22}
-            className={cn(item.isChecked && "opacity-50")}
-          />
+          {nivel ? (
+            <VesselCheckbox
+              id={cbId}
+              item={item}
+              onCheckedChange={(v) => onToggle(item.id, v === true)}
+            />
+          ) : (
+            <>
+              <Checkbox
+                id={cbId}
+                checked={item.isChecked}
+                onCheckedChange={(v) => onToggle(item.id, v === true)}
+                className="size-6"
+              />
+              <ProductIcon
+                slug={item.productIcon}
+                name={item.name}
+                categoryIcon={item.categoryIcon}
+                size={22}
+                className={cn(item.isChecked && "opacity-50")}
+              />
+            </>
+          )}
           <span
             // `break-words`: el `min-w-0` deja encoger la caja, pero un nombre
             // sin espacios no tiene por dónde partirse y desbordaba pintándose
@@ -935,7 +957,7 @@ function RecommendedSection({
                   className="flex min-h-12 w-full items-center gap-3 rounded-lg px-2 text-left transition-colors hover:bg-muted"
                   aria-label={`Añadir ${s.name}${quantity ? `, ${quantity}` : ""}`}
                 >
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary nivel:rounded-control">
                     <Plus className="size-4" aria-hidden />
                   </span>
                   <span className="min-w-0 flex-1">

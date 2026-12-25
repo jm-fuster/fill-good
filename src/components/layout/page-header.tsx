@@ -61,7 +61,7 @@ export function PageHeader({
           {/* `break-words`: un nombre largo sin espacios (el del hogar, el de una
               receta) ensancharía la página, y el móvil la aleja para que quepa. */}
           <div className="min-w-0 break-words">
-            <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
+            <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance nivel:text-[30px] nivel:leading-[1.1] nivel:font-bold nivel:tracking-[-0.02em]">
               {title}
             </h1>
             {description ? (

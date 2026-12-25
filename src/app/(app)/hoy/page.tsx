@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { TodayView } from "@/features/today/components/today-view";
 import { getToday } from "@/features/today/queries";
 import { getSessionUserClaims } from "@/lib/current-user";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Hoy" };
 
@@ -49,7 +50,10 @@ function ProfileLink({ imageUrl }: { imageUrl: string | null }) {
       variant="outline"
       size="icon"
       aria-label="Perfil"
-      className="rounded-full md:hidden"
+      className={cn(
+        "rounded-full md:hidden",
+        !imageUrl && "nivel:rounded-control",
+      )}
     >
       <Link href="/perfil">
         {imageUrl ? (

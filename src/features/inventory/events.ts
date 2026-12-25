@@ -27,7 +27,9 @@ export const EVENT_FOLD_WINDOW_MS = 15 * 60 * 1000;
              órdenes de Alexa;
     NO     → el alta y la edición manual del formulario de inventario
              (`addInventoryAction`, `updateInventoryAction`), aunque cambien la
-             cantidad.
+             cantidad. Salvo el nivel que se elige en la ficha de Nivel
+             («¿Cuánto queda?»): dice lo que se ha gastado, igual que el «−», y sin
+             anotarlo no se sabría cuánto es lleno (`level.ts`).
 
   La asimetría está VISTA, no es un olvido: la detectó la auditoría del
   2026-07-31 y quedó como decisión de producto pendiente, porque depende de qué
