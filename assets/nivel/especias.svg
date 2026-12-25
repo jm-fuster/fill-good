@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path d="M16 18H32A4 4 0 0 1 36 22V39.5A4 4 0 0 1 32 43.5H16A4 4 0 0 1 12 39.5V22A4 4 0 0 1 16 18Z" fill="#F5B51F" stroke="#4A1D63" stroke-width="3.3"/>
+<circle cx="18" cy="38" r="1.8" fill="#4A1D63"/>
+<circle cx="24" cy="38.3" r="1.8" fill="#4A1D63"/>
+<circle cx="30" cy="38" r="1.8" fill="#4A1D63"/>
+<circle cx="21" cy="33" r="1.8" fill="#4A1D63"/>
+<circle cx="27" cy="33" r="1.8" fill="#4A1D63"/>
+<circle cx="18" cy="28" r="1.8" fill="#4A1D63"/>
+<circle cx="24" cy="28" r="1.8" fill="#4A1D63"/>
+<circle cx="30" cy="28" r="1.8" fill="#4A1D63"/>
+<path d="M14 18L12.5 9.5H35.5L34 18Z" fill="#F0E5F6" stroke="#4A1D63" stroke-width="3.3"/>
+<path d="M20 10V17" stroke="#4A1D63" stroke-width="2.4"/>
+<path d="M28 10V17" stroke="#4A1D63" stroke-width="2.4"/>
+<path d="M19 4H29A2 2 0 0 1 31 6V7.5A2 2 0 0 1 29 9.5H19A2 2 0 0 1 17 7.5V6A2 2 0 0 1 19 4Z" fill="#F0E5F6" stroke="#4A1D63" stroke-width="3.3"/>
+</svg>

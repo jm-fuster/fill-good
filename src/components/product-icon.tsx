@@ -14,9 +14,6 @@ import { resolveNivelIcon } from "@/lib/product-icons/nivel/resolve";
  *
  * En celdas de producto: `<ProductIcon slug={productIcon} name={productName}
  * categoryIcon={categoryIcon} />`. En cabeceras de categoría basta `categoryIcon`.
- *
- * En Nivel no todo está dibujado: un producto sin dibujo sale en su envase, y un
- * icono suelto (los del selector), con el de siempre.
  */
 export function ProductIcon({
   level,
@@ -28,11 +25,10 @@ export function ProductIcon({
   /** Si corre prisa. */
   tone?: LiquidTone;
 }) {
-  const drawing = useLook() === "nivel" ? resolveNivelIcon(props) : null;
-  if (!drawing) return <ClassicProductIcon {...props} />;
+  if (useLook() !== "nivel") return <ClassicProductIcon {...props} />;
   return (
     <NivelIcon
-      {...drawing}
+      {...resolveNivelIcon(props)}
       level={level}
       tone={tone}
       size={props.size}

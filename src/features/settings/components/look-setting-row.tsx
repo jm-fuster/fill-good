@@ -29,7 +29,7 @@ export function LookSettingRow() {
     <SettingsControlRow
       icon={GlassWater}
       label="Aspecto Nivel"
-      hint="La imagen nueva, a prueba. Solo cambia en este dispositivo"
+      hint="La imagen nueva. Solo cambia en este dispositivo"
       control={
         <Button
           variant={nivel ? "outline" : "default"}

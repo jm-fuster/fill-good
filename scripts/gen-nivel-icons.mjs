@@ -2,8 +2,7 @@
 //
 //   src/lib/product-icons/nivel/bodies.ts   los dibujos, solo para el servidor
 //   src/lib/product-icons/nivel/sprite.svg  los mismos, para el navegador
-//   src/lib/product-icons/nivel/slugs.ts    qué hay dibujado y qué envase lleva
-//                                           el nombre escrito
+//   src/lib/product-icons/nivel/labels.ts   dónde van las letras de cada envase
 //
 // Los SVG son la fuente: se abren y se retocan en Figma, y aquí no se edita nada
 // a mano. Lo que cada trazo es lo dice su color, así que hay que respetarlos:
@@ -21,6 +20,15 @@
 // o detrás de una pieza cerrada se quedan como están, y es donde tiene que ir lo
 // que asoma por fuera (el tallo de una hoja) o lo que va sobre un tapón.
 //
+// Hay un dibujo por cada icono del catálogo (`../slugs.ts`), y tres por los sitios
+// de casa. En la lista de la compra el dibujo es la casilla: el recipiente tiene
+// que ser grande, o no se nota si algo está cogido.
+//
+// Falla si falta uno o si sobra, y por dos cosas que no se ven al dibujar: lo que
+// asoma de un recipiente y está detrás de él desaparece en el tema oscuro cuando
+// se llena (le pasaba a la pezuña del jamón), y lo que llega al borde del lienzo se
+// corta en los tamaños pequeños, que llevan el trazo más gordo.
+//
 // Uso:
 //   node scripts/gen-nivel-icons.mjs           # escribe los tres archivos
 //   node scripts/gen-nivel-icons.mjs --check   # falla si no cuadran
@@ -30,7 +38,8 @@ import { join } from "node:path";
 
 const ROOT = join(import.meta.dirname, "..");
 const SRC = join(ROOT, "assets", "nivel");
-const OUT = join(ROOT, "src", "lib", "product-icons", "nivel");
+const ICONS = join(ROOT, "src", "lib", "product-icons");
+const OUT = join(ICONS, "nivel");
 
 const INK = "#4a1d63";
 const LIQUID = "#f5b51f";
@@ -38,8 +47,12 @@ const GLASS = "#f0e5f6";
 /** Los dos grosores del juego. Cualquier otro se queda como venga. */
 const OUTLINE = 3.3;
 const DETAIL = 2.7;
+/** Lo que engordan, a lo sumo, en los tamaños pequeños (`NivelIcon`). */
+const SMALL_SIZES = 0.5;
 /** Los envases genéricos: no son un producto, llevan dos letras de su nombre. */
 const VESSEL_PREFIX = "envase-";
+/** Los sitios de casa (`location-icon.tsx`), que no están en el catálogo. */
+const PLACES = ["nevera", "congelador", "despensa"];
 
 const check = process.argv.includes("--check");
 const lf = (text) => text.replace(/\r\n/g, "\n");
@@ -50,10 +63,14 @@ function fail(msg) {
   process.exit(1);
 }
 
-// ── Caja real de un trazado ─────────────────────────────────────────────────
+/** El archivo que se está leyendo, para los avisos. */
+let reading = "";
+
+// ── Por dónde pasa un trazado ───────────────────────────────────────────────
 // El nivel se mide desde lo más alto hasta lo más bajo del recipiente, y eso no
 // sale de los puntos de control: en una curva quedan fuera del dibujo. Se recorre
-// el trazado y se mira por dónde pasa.
+// el trazado y se mira por dónde pasa. Con los mismos puntos se comprueba después
+// qué se sale de un recipiente o del lienzo.
 
 const ARGS = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7, Z: 0 };
 
@@ -66,7 +83,9 @@ function commands(d) {
     if (/[a-zA-Z]/.test(tokens[i])) {
       op = tokens[i];
       i += 1;
-      if (!(op.toUpperCase() in ARGS)) fail(`Orden de trazado sin soporte: ${op}`);
+      if (!(op.toUpperCase() in ARGS)) {
+        fail(`${reading}: hay un trazado roto o con una orden sin soporte, ${op}.`);
+      }
       if (/z/i.test(op)) {
         out.push([op]);
         continue;
@@ -81,7 +100,7 @@ function commands(d) {
   return out;
 }
 
-function arcYs(x1, y1, [rx0, ry0, tilt, large, sweep], x2, y2) {
+function arcPoints(x1, y1, [rx0, ry0, tilt, large, sweep], x2, y2) {
   let rx = rx0;
   let ry = ry0;
   const phi = (tilt * Math.PI) / 180;
@@ -101,6 +120,7 @@ function arcYs(x1, y1, [rx0, ry0, tilt, large, sweep], x2, y2) {
   const k = Math.sqrt(num / den) * (large === sweep ? -1 : 1);
   const cxp = (k * rx * yp) / ry;
   const cyp = (-k * ry * xp) / rx;
+  const cx = cos * cxp - sin * cyp + (x1 + x2) / 2;
   const cy = sin * cxp + cos * cyp + (y1 + y2) / 2;
   const from = Math.atan2((yp - cyp) / ry, (xp - cxp) / rx);
   let span = Math.atan2((-yp - cyp) / ry, (-xp - cxp) / rx) - from;
@@ -108,13 +128,14 @@ function arcYs(x1, y1, [rx0, ry0, tilt, large, sweep], x2, y2) {
   if (!sweep && span > 0) span -= 2 * Math.PI;
   return Array.from({ length: 33 }, (_, i) => {
     const a = from + (span * i) / 32;
-    return cy + rx * Math.cos(a) * sin + ry * Math.sin(a) * cos;
+    const [u, v] = [rx * Math.cos(a), ry * Math.sin(a)];
+    return [cx + u * cos - v * sin, cy + u * sin + v * cos];
   });
 }
 
-/** Lo más alto y lo más bajo por donde pasa el trazado. */
-function verticalExtent(d) {
-  const ys = [];
+/** Los puntos por los que pasa, una lista por cada tramo que empieza de nuevo. */
+function pointsOf(d) {
+  const parts = [];
   let x = 0;
   let y = 0;
   let startX = 0;
@@ -125,19 +146,23 @@ function verticalExtent(d) {
     const up = op.toUpperCase();
     const ax = (n) => (op === up ? n : x + n);
     const ay = (n) => (op === up ? n : y + n);
-    if (up === "Z") {
-      x = startX;
-      y = startY;
-    } else if (up === "H") {
-      x = ax(v[0]);
-    } else if (up === "V") {
-      y = ay(v[0]);
-    } else if (up === "M" || up === "L") {
+    if (up === "M") parts.push([]);
+    const points = parts[parts.length - 1];
+    if (up === "M") {
       [x, y] = [ax(v[0]), ay(v[1])];
-      if (up === "M") [startX, startY] = [x, y];
+      [startX, startY] = [x, y];
+      points.push([x, y]);
+    } else if ("ZHVL".includes(up)) {
+      const nx = up === "Z" ? startX : up === "V" ? x : ax(v[0]);
+      const ny = up === "Z" ? startY : up === "H" ? y : ay(v[v.length - 1]);
+      const steps = Math.ceil(Math.hypot(nx - x, ny - y));
+      for (let i = 1; i <= steps; i += 1) {
+        points.push([x + ((nx - x) * i) / steps, y + ((ny - y) * i) / steps]);
+      }
+      [x, y] = [nx, ny];
     } else if (up === "A") {
       const [nx, ny] = [ax(v[5]), ay(v[6])];
-      ys.push(...arcYs(x, y, v, nx, ny));
+      points.push(...arcPoints(x, y, v, nx, ny), [nx, ny]);
       [x, y] = [nx, ny];
     } else {
       // Bézier, cúbica o cuadrática, con su punto de control reflejado si toca.
@@ -151,24 +176,29 @@ function verticalExtent(d) {
       for (let i = 0; i < v.length; i += 2) pts.push([ax(v[i]), ay(v[i + 1])]);
       const [nx, ny] = pts[pts.length - 1];
       const controls = [...(smooth ? [mirrored] : []), ...pts.slice(0, -1)];
-      for (let i = 1; i <= 48; i += 1) {
-        const t = i / 48;
+      const at = (t, a, b, axis) => {
         const u = 1 - t;
-        ys.push(
-          controls.length === 2
-            ? u ** 3 * y +
-                3 * u * u * t * controls[0][1] +
-                3 * u * t * t * controls[1][1] +
-                t ** 3 * ny
-            : u * u * y + 2 * u * t * controls[0][1] + t * t * ny,
-        );
+        return controls.length === 2
+          ? u ** 3 * a +
+              3 * u * u * t * controls[0][axis] +
+              3 * u * t * t * controls[1][axis] +
+              t ** 3 * b
+          : u * u * a + 2 * u * t * controls[0][axis] + t * t * b;
+      };
+      for (let i = 1; i <= 48; i += 1) {
+        points.push([at(i / 48, x, nx, 0), at(i / 48, y, ny, 1)]);
       }
       ctrl = controls[controls.length - 1];
       [x, y] = [nx, ny];
     }
-    ys.push(y);
     prev = up;
   }
+  return parts;
+}
+
+/** Lo más alto y lo más bajo por donde pasa el trazado. */
+function verticalExtent(d) {
+  const ys = pointsOf(d).flatMap((points) => points.map(([, y]) => y));
   return { top: Math.min(...ys), bottom: Math.max(...ys) };
 }
 
@@ -231,6 +261,70 @@ function parse(file) {
   return { shapes, label };
 }
 
+// ── Lo que no se ve al dibujar ──────────────────────────────────────────────
+
+const shapePoints = (s) =>
+  s.d
+    ? pointsOf(s.d)
+    : [
+        Array.from({ length: 24 }, (_, i) => [
+          Number(s.cx) + s.r * Math.cos((i * Math.PI) / 12),
+          Number(s.cy) + s.r * Math.sin((i * Math.PI) / 12),
+        ]),
+      ];
+
+/** Si un punto está dentro de una forma. Lo recorrido al revés es un agujero. */
+function contains(parts, [px, py]) {
+  let turns = 0;
+  for (const points of parts) {
+    points.forEach(([x1, y1], i) => {
+      const [x2, y2] = points[(i + 1) % points.length];
+      if (y1 <= py === y2 <= py) return;
+      if (px < x1 + ((py - y1) * (x2 - x1)) / (y2 - y1)) turns += y2 > y1 ? 1 : -1;
+    });
+  }
+  return turns !== 0;
+}
+
+/**
+ * Falla si con el dibujo lleno desaparecería algo en el tema oscuro, o si un trazo
+ * se sale del lienzo en los tamaños pequeños. Lo que no pasa de una unidad, que en
+ * pantalla es un píxel, no se nota.
+ */
+function checkHidden(shapes, { top, bottom }) {
+  const bodies = shapes
+    .filter((s) => s.role === "vessel" || s.role === "closed")
+    .map(shapePoints);
+  const edges = bodies.flat(2);
+  const outside = (point) =>
+    bodies.some((parts) => contains(parts, point))
+      ? 0
+      : Math.min(...edges.map(([x, y]) => Math.hypot(x - point[0], y - point[1])));
+
+  let open = false;
+  for (const shape of shapes) {
+    const points = shapePoints(shape).flat();
+    const grows = shape.width === OUTLINE || shape.width === DETAIL;
+    const reach = (shape.width + (grows ? SMALL_SIZES : 0)) / 2;
+    if (points.flat().some((n) => n < reach - 0.3 || n > 48.3 - reach)) {
+      fail(`${reading}: un trazo se sale del lienzo y en pequeño se cortaría.`);
+    }
+    if (shape.role === "vessel") open = true;
+    else if (shape.role === "closed") open = false;
+    else if (open && shape.role !== "light") {
+      // El contorno del recipiente va encima y tapa lo que asoma menos que él.
+      const seen = 1 + (OUTLINE - shape.width) / 2;
+      const sunk = points.filter(([, y]) => y > top && y < bottom);
+      if (sunk.some((point) => outside(point) > seen)) {
+        fail(
+          `${reading}: al llenarse, en el tema oscuro desaparece un trazo que asoma ` +
+            "del recipiente. Ponlo delante de él en el orden del archivo.",
+        );
+      }
+    }
+  }
+}
+
 // ── De los papeles al dibujo ────────────────────────────────────────────────
 // Los colores y el nivel los pone quien lo pinta (`nivel.css` y `NivelIcon`), con
 // variables: el mismo dibujo vale para los dos temas y para cualquier cantidad.
@@ -263,6 +357,7 @@ function draw({ shapes }) {
   // de lo más bajo a lo más alto entre todos.
   const top = Math.min(...[...extents.values()].map((e) => e.top));
   const bottom = Math.max(...[...extents.values()].map((e) => e.bottom));
+  checkHidden(shapes, { top, bottom });
   const cut = (from) =>
     `calc(${r2(bottom - from)}px - var(--n-level,1)*${r2(bottom - top)}px)`;
 
@@ -311,8 +406,8 @@ function draw({ shapes }) {
 const files = readdirSync(SRC)
   .filter((f) => f.endsWith(".svg"))
   .sort();
-if (files.length === 0) fail("No hay ningún dibujo en assets/nivel.");
 const icons = files.map((file) => {
+  reading = file;
   const icon = parse(file);
   const slug = file.slice(0, -".svg".length);
   if (slug.startsWith(VESSEL_PREFIX) !== Boolean(icon.label)) {
@@ -320,6 +415,19 @@ const icons = files.map((file) => {
   }
   return { slug, label: icon.label, body: draw(icon) };
 });
+
+// Uno por icono del catálogo. Sin el suyo, un producto saldría en blanco.
+const drawn = new Set(icons.filter((i) => !i.label).map((i) => i.slug));
+const wanted = new Set([
+  ...[...readFileSync(join(ICONS, "slugs.ts"), "utf8").matchAll(/^ {2}"([^"]+)": "/gm)].map(
+    ([, slug]) => slug,
+  ),
+  ...PLACES,
+]);
+const missing = [...wanted].filter((slug) => !drawn.has(slug));
+const unknown = [...drawn].filter((slug) => !wanted.has(slug));
+if (missing.length > 0) fail(`Sin dibujar en assets/nivel: ${missing.join(", ")}.`);
+if (unknown.length > 0) fail(`Dibujos que no son de ningún icono: ${unknown.join(", ")}.`);
 
 const header =
   `// GENERADO - no editar a mano. Sale de assets/nivel/*.svg con\n` +
@@ -343,15 +451,8 @@ const sprite =
     .join("\n") +
   `\n</svg>\n`;
 
-const slugs =
+const labels =
   header +
-  `/** Lo que está dibujado en Nivel, sin los envases genéricos. */\n` +
-  `export const NIVEL_SLUGS: ReadonlySet<string> = new Set([\n` +
-  icons
-    .filter((i) => !i.label)
-    .map(({ slug }) => `  "${slug}",\n`)
-    .join("") +
-  `]);\n\n` +
   `/** Hueco de la etiqueta de cada envase, en el lienzo de 48 × 48. */\n` +
   `export const NIVEL_LABELS = {\n` +
   icons
@@ -365,7 +466,7 @@ const slugs =
 const outputs = [
   ["bodies.ts", bodies],
   ["sprite.svg", sprite],
-  ["slugs.ts", slugs],
+  ["labels.ts", labels],
 ];
 if (check) {
   const stale = outputs.filter(([name, expected]) => {

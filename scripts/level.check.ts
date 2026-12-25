@@ -8,7 +8,7 @@
  * bote dibujado como si estuviera entero.
  *
  * No cubre la consulta que reúne los movimientos (`getInventory` con `peaks`), ni el
- * pintado.
+ * pintado. Que cada icono tenga su dibujo lo mira `check:iconos`.
  */
 import {
   levelChoices,
@@ -121,15 +121,17 @@ igual("al peso y sin saber cuánto es lleno, ninguno", cantidades(cosa({ quantit
 
 console.log("\nQué dibujo le toca");
 const dibujo = (name: string, categoryIcon?: string) => resolveNivelIcon({ name, categoryIcon });
-igual("el que está dibujado", dibujo("Leche semidesnatada"), { id: "leche" });
-igual("el que no, su envase con dos letras", dibujo("Lentejas pardinas"), { id: "envase-tarro", letters: "Le" });
-igual("una fruta va en cuenco", dibujo("Fresas"), { id: "envase-cuenco", letters: "Fr" });
-igual("con acento y en mayúsculas", dibujo("ÑORAS secas"), { id: "envase-caja", letters: "Ño" });
+igual("el de su nombre", dibujo("Leche semidesnatada"), { id: "leche" });
+igual("o el que se eligió a mano", resolveNivelIcon({ slug: "fresa", name: "Leche" }), { id: "fresa" });
+igual("en el selector, el que se pide", resolveNivelIcon({ slug: "fresa" }), { id: "fresa" });
+igual("lo que no se reconoce, un envase con dos letras", dibujo("ÑORAS secas"), { id: "envase-caja", letters: "Ño" });
 igual("la cifra de delante no es el nombre", dibujo("2 Skyr", "🥛"), { id: "envase-tarro", letters: "Sk" });
+igual("y el envase es el de su sección", dibujo("Skyr", "🍎"), { id: "envase-cuenco", letters: "Sk" });
 // Con el icono de su categoría, un skyr saldría con el cartón de leche.
-igual("el de la categoría no pasa al producto", dibujo("Skyr", "🥛")?.id, "envase-tarro");
+igual("el de la categoría no pasa al producto", dibujo("Skyr", "🥛").id, "envase-tarro");
 igual("pero sí es el suyo", resolveNivelIcon({ categoryIcon: "🥛" }), { id: "leche" });
-igual("en el selector, el que falta no se disfraza", resolveNivelIcon({ slug: "fresa" }), null);
+igual("el de los congelados es el congelador", resolveNivelIcon({ categoryIcon: "🧊" }), { id: "congelador" });
+igual("y el de unos hielos, los cubitos", dibujo("Cubitos de hielo", "🧊"), { id: "hielo" });
 igual("sin nada que saber, una caja", resolveNivelIcon({ name: "X9" }), { id: "envase-caja" });
 
 if (fallos > 0) {

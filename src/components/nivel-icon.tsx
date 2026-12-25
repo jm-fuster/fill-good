@@ -1,9 +1,9 @@
 import type { ProductIconProps } from "@/components/product-icon-classic";
+import { NIVEL_LABELS } from "@/lib/product-icons/nivel/labels";
 import {
   resolveNivelIcon,
   type NivelDrawing,
 } from "@/lib/product-icons/nivel/resolve";
-import { NIVEL_LABELS } from "@/lib/product-icons/nivel/slugs";
 import { NIVEL_SPRITE_URL } from "@/lib/product-icons/nivel/sprite-url";
 import { cn } from "@/lib/utils";
 
@@ -99,7 +99,7 @@ export function NivelIcon({
   );
 }
 
-/** El de un producto. Si no está dibujado sale su envase con dos letras. */
+/** El de un producto. Si la app no sabe qué es, sale un envase con sus dos letras. */
 export function NivelProductIcon({
   slug,
   name,
@@ -107,6 +107,5 @@ export function NivelProductIcon({
   ...icon
 }: Omit<React.ComponentProps<typeof NivelIcon>, "id" | "letters"> &
   Pick<ProductIconProps, "slug" | "categoryIcon"> & { name: string }) {
-  const drawing = resolveNivelIcon({ slug, name, categoryIcon });
-  return drawing ? <NivelIcon {...drawing} {...icon} /> : null;
+  return <NivelIcon {...resolveNivelIcon({ slug, name, categoryIcon })} {...icon} />;
 }

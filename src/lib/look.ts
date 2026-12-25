@@ -2,11 +2,11 @@
  * El aspecto de la app: el de siempre o «Nivel», la identidad nueva, que se
  * enciende en Ajustes y solo cambia el dispositivo donde se enciende.
  *
- * Está así para poder probarla con la despensa de verdad sin cambiarle la app a
- * nadie más. Cuando se decida, sobra una de las dos mitades. Se encuentran siguiendo
- * los usos de `useLook` y `getLook`, que es donde se elige pieza, y los de la
- * variante `nivel:`, donde solo cambia una clase; los colores están en `nivel.css`
- * y los dibujos, en `assets/nivel`.
+ * Nació así para probarla con la despensa de verdad sin cambiarle la app a nadie más,
+ * y desde el 25-dic-2026 se queda. El día que sea la de todos sobra la otra mitad. Se
+ * encuentra siguiendo los usos de `useLook` y `getLook`, que es donde se elige pieza, y
+ * los de la variante `nivel:`, donde solo cambia una clase; los colores están en
+ * `nivel.css` y los dibujos, en `assets/nivel`.
  *
  * Va en una cookie y no en `localStorage` porque el servidor tiene que saberlo al
  * pintar: elegido en el navegador, la página llegaría con un aspecto y cambiaría al

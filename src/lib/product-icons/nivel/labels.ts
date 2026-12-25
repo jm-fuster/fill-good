@@ -1,44 +1,6 @@
 // GENERADO - no editar a mano. Sale de assets/nivel/*.svg con
 // scripts/gen-nivel-icons.mjs.
 
-/** Lo que está dibujado en Nivel, sin los envases genéricos. */
-export const NIVEL_SLUGS: ReadonlySet<string> = new Set([
-  "aceite",
-  "arroz",
-  "atun",
-  "bote-spray",
-  "brocoli",
-  "cafe",
-  "calabacin",
-  "carne",
-  "cebolla",
-  "chocolate",
-  "congelador",
-  "conserva",
-  "despensa",
-  "espinacas",
-  "huevo",
-  "jamon",
-  "leche",
-  "lechuga",
-  "nevera",
-  "pan",
-  "papel",
-  "pasta",
-  "patata",
-  "pepino",
-  "pescado",
-  "pimiento",
-  "platano",
-  "pollo",
-  "queso",
-  "salmon",
-  "sopa",
-  "tomate",
-  "yogur",
-  "zanahoria",
-]);
-
 /** Hueco de la etiqueta de cada envase, en el lienzo de 48 × 48. */
 export const NIVEL_LABELS = {
   "envase-botella": { x: 15, y: 25.5, w: 18, h: 13, rx: 2.5 },
