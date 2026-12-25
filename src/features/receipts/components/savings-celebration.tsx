@@ -46,11 +46,14 @@ export function SavingsCelebration({
   summary,
   trip,
   open,
+  leaving,
   onContinue,
 }: {
   summary: ReceiptSavingsSummary;
   trip?: TripComparison;
   open: boolean;
+  /** Ya se ha pedido la página siguiente: esto se queda hasta que llegue. */
+  leaving: boolean;
   onContinue: () => void;
 }) {
   const months = Math.round(SAVINGS_WINDOW_DAYS / 30);
@@ -174,7 +177,9 @@ export function SavingsCelebration({
         </div>
 
         <ResponsiveModalFooter>
-          <Button onClick={onContinue}>Continuar</Button>
+          <Button loading={leaving} onClick={onContinue}>
+            Continuar
+          </Button>
         </ResponsiveModalFooter>
       </ResponsiveModalContent>
     </ResponsiveModal>

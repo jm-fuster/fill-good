@@ -53,9 +53,15 @@ export function DeleteReceiptButton({
           return;
         }
         toast.success("Ticket descartado");
+        if (redirectTo) {
+          // Sin cerrar antes el modal, que se va con la página: en el móvil, cerrarlo
+          // da un paso atrás en el historial y cancela la navegación. Se quedaba en
+          // la revisión de un ticket que ya no existe.
+          startTransition(() => router.replace(redirectTo));
+          return;
+        }
         setOpen(false);
-        if (redirectTo) router.push(redirectTo);
-        else router.refresh();
+        router.refresh();
       } catch {
         toast.error("No se pudo descartar el ticket. Inténtalo de nuevo.");
       }

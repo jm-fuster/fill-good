@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useId, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+  useTransition,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format, parseISO } from "date-fns";
@@ -98,7 +105,9 @@ export function ReceiptReview({
   const [total, setTotal] = useState(
     receipt.total === null ? "" : String(receipt.total),
   );
-  const [pending, setPending] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [leaving, startLeaving] = useTransition();
+  const pending = saving || leaving;
   // Celebración de la hucha (G1): retiene la navegación al destino hasta que el
   // usuario cierra el modal. El ticket ya está confirmado en cuanto se abre, así
   // que ninguna vía de cierre puede perder trabajo.
@@ -140,6 +149,15 @@ export function ReceiptReview({
       ),
   );
 
+  // A un ticket ya guardado se llega con un enlace viejo o con el botón de atrás, y no
+  // hay nada que repasar. Se mira al entrar y no en la página con `redirect()`: al
+  // confirmar, el servidor la vuelve a pintar en la misma respuesta, y eso cerraba la
+  // celebración a la décima de segundo de abrirse.
+  const [alreadySaved] = useState(receipt.status === "confirmed");
+  useEffect(() => {
+    if (alreadySaved) router.replace("/inventario");
+  }, [alreadySaved, router]);
+
   // Estable, para que escribir en una línea no repinte las demás.
   const update = useCallback(
     (itemId: string, patch: Partial<ReviewLine>) =>
@@ -151,8 +169,13 @@ export function ReceiptReview({
     [],
   );
 
+  /** Con `replace`, porque a un ticket ya guardado no se vuelve con el botón de atrás. */
+  function leave(href: string) {
+    startLeaving(() => router.replace(href));
+  }
+
   async function confirm() {
-    setPending(true);
+    setSaving(true);
     try {
       const result = await confirmReceiptAction({
         receiptId: receipt.id,
@@ -211,15 +234,17 @@ export function ReceiptReview({
         setCelebration({ summary, trip, href });
         return;
       }
-      router.push(href);
+      leave(href);
     } catch (err) {
       // Si la Server Action lanza, el botón debe recuperarse en vez de quedarse
       // en «Guardando…» para siempre.
       toast.error(actionErrorMessage("No se pudo confirmar el ticket.", err));
     } finally {
-      setPending(false);
+      setSaving(false);
     }
   }
+
+  if (alreadySaved) return null;
 
   // La IA no detectó ninguna línea de producto: sin nada que revisar, un estado vacío
   // con salida clara en vez de un formulario en blanco.
@@ -391,16 +416,15 @@ export function ReceiptReview({
         </Button>
       </ActionBar>
 
+      {/* Seguir no la cierra: se va con la página. En el móvil, cerrar un modal da un
+          paso atrás en el historial, que llega después y cancela la navegación. */}
       {celebration ? (
         <SavingsCelebration
           summary={celebration.summary}
           trip={celebration.trip}
           open
-          onContinue={() => {
-            const { href } = celebration;
-            setCelebration(null);
-            router.push(href);
-          }}
+          leaving={leaving}
+          onContinue={() => leave(celebration.href)}
         />
       ) : null}
     </div>

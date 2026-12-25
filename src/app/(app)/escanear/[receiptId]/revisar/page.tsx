@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 
 import { PageContainer } from "@/components/layout/page-container";
 import { PageHeader } from "@/components/layout/page-header";
@@ -23,8 +23,8 @@ export default async function RevisarPage({
 }) {
   const { receiptId } = await params;
   const receipt = await getReceipt(receiptId);
-  if (!receipt) notFound();
-  if (receipt.status === "confirmed") redirect("/inventario");
+  // Se descartó, o es de otro hogar: a los tickets que sí hay.
+  if (!receipt) redirect("/escanear");
 
   const [
     items,
