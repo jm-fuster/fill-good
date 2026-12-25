@@ -117,6 +117,7 @@ function Blocks({
           ideas={page.ideas}
           slot={page.slot}
           pantryEmpty={page.pantryEmpty}
+          staleness={page.staleness}
           onList={onList}
         />
         <TodaySpend spend={spend} restock={restock} />

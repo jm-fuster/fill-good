@@ -11,12 +11,19 @@ import type {
   UnitType,
 } from "@/lib/supabase/types";
 import { convertQuantity, roundQuantity, type UnitContent } from "@/lib/units";
+import { getStoreCategories } from "@/features/categories/queries";
 import {
   getActiveHouseholdId,
   getCurrentHousehold,
   getHouseholdMembers,
 } from "@/features/household/queries";
 import type { ChainSavingsTip } from "@/features/prices/chain-savings";
+import { NO_CATEGORY_SORT, withAisle } from "@/features/shopping-list/grouping";
+import {
+  pantryStaleness,
+  probablyGone,
+  type PantryStaleness,
+} from "./catch-up";
 import { EVENT_FOLD_WINDOW_MS } from "./events";
 import { placeFinder } from "./guess-location";
 import { stockPeak, type StockMove } from "./level";
@@ -686,6 +693,126 @@ export async function getPantryReviewCandidates(): Promise<PantryReviewEntry[]> 
     );
 
   return pickPantryReview(entries, nowMs());
+}
+
+/**
+ * Si la despensa lleva tiempo parada (`pantryStaleness`), o null si es de fiar. La
+ * piden el aviso del shell, Hoy y el inventario, y no tumba ninguno: sin saberlo, se
+ * enseñan como siempre.
+ */
+export const getPantryStaleness = cache(
+  async (): Promise<PantryStaleness | null> => {
+    const householdId = await getActiveHouseholdId();
+    if (!householdId) return null;
+    const { data, error } = await createServerSupabaseClient()
+      .from("inventory_items")
+      .select("location, reviewed_at, updated_at")
+      .eq("household_id", householdId)
+      .gt("quantity", 0);
+    if (error) {
+      console.warn("Sin saber si la despensa está al día:", error.message);
+      return null;
+    }
+    return pantryStaleness(
+      data.map((r) => ({
+        location: r.location,
+        reviewedAt: r.reviewed_at,
+        updatedAt: r.updated_at,
+      })),
+      nowMs(),
+    );
+  },
+);
+
+/** Una cosa de la casa en «¿Qué tienes en casa?». */
+export type CatchUpItem = {
+  id: string;
+  productId: string;
+  name: string;
+  /** Icono manual del producto (L16); null = automático. */
+  productIcon: string | null;
+  categoryIcon: string | null;
+  location: LocationType;
+  updatedAt: string;
+  /** Si sale marcada: hay existencias y aún puede estar. */
+  here: boolean;
+  /** Hay existencias, pero ya no puede seguir en casa: sale sin marcar. */
+  gone: boolean;
+};
+
+type CatchUpRow = {
+  id: string;
+  product_id: string;
+  location: LocationType;
+  quantity: number;
+  reviewed_at: string | null;
+  updated_at: string;
+  product: {
+    name: string;
+    icon: string | null;
+    category: { name: string; icon: string | null; sort_order: number } | null;
+  } | null;
+};
+
+/**
+ * El inventario entero para ponerlo al día, por pasillos: en la nevera la fruta está
+ * con la fruta. Va también lo que está a cero, que tras unos meses es lo que más veces
+ * se ha vuelto a comprar.
+ */
+export async function getCatchUpItems(): Promise<CatchUpItem[]> {
+  const householdId = await getActiveHouseholdId();
+  if (!householdId) return [];
+  const [{ data, error }, aisles] = await Promise.all([
+    createServerSupabaseClient()
+      .from("inventory_items")
+      .select(
+        "id, product_id, location, quantity, reviewed_at, updated_at, product:products(name, icon, category:categories(name, icon, sort_order))",
+      )
+      .eq("household_id", householdId),
+    getStoreCategories(),
+  ]);
+  if (error) throw error;
+
+  const now = nowMs();
+  return ((data ?? []) as unknown as CatchUpRow[])
+    .flatMap(({ product, ...row }) => {
+      if (!product) return [];
+      const { name, category } = product;
+      const aisle = withAisle(
+        {
+          name,
+          categoryName: category?.name ?? null,
+          categoryIcon: category?.icon ?? null,
+          categorySort: category?.sort_order ?? NO_CATEGORY_SORT,
+        },
+        aisles,
+      );
+      const inStock = Number(row.quantity) > 0;
+      const evidence = {
+        name,
+        location: row.location,
+        reviewedAt: row.reviewed_at,
+        updatedAt: row.updated_at,
+      };
+      const gone = inStock && probablyGone(evidence, now);
+      const item: CatchUpItem = {
+        id: row.id,
+        productId: row.product_id,
+        name,
+        productIcon: product.icon,
+        categoryIcon: aisle.categoryIcon,
+        location: row.location,
+        updatedAt: row.updated_at,
+        here: inStock && !gone,
+        gone,
+      };
+      return [{ item, sort: aisle.categorySort }];
+    })
+    .sort(
+      (a, b) =>
+        a.sort - b.sort || a.item.name.localeCompare(b.item.name, "es"),
+    )
+    .map(({ item }) => item);
 }
 
 /** Ajustes del repaso de despensa que guarda el hogar. */

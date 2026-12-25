@@ -123,3 +123,23 @@ export async function recordStockEvent(
     return null;
   }
 }
+
+/** Varios movimientos en una sola escritura, sin agrupar. **Best-effort**, igual. */
+export async function recordStockEvents(
+  supabase: Supabase,
+  inputs: readonly Omit<StockEventInput, "fold">[],
+): Promise<void> {
+  const rows = inputs
+    .filter(({ quantity }) => quantity > 0)
+    .map(({ householdId, productId, quantity, unit, kind, userId }) => ({
+      household_id: householdId,
+      product_id: productId,
+      quantity,
+      unit,
+      kind,
+      created_by: userId,
+    }));
+  if (rows.length === 0) return;
+  const { error } = await supabase.from("inventory_events").insert(rows);
+  if (error) console.warn("Sin anotar en el historial:", error.message);
+}

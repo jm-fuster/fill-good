@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { normalizeName } from "@/lib/normalize";
 import { isKnownIcon } from "@/lib/product-icons/catalog";
-import { earliestDate, shiftDays, todayLocalISO } from "@/lib/dates";
+import { earliestDate, nowMs, shiftDays, todayLocalISO } from "@/lib/dates";
 import { trackUsage } from "@/lib/usage";
 import { getCurrentHousehold } from "@/features/household/queries";
 import { refreshPriceInsights } from "@/features/prices/materialize";
@@ -17,17 +17,24 @@ import {
   addStockQuantity,
   formatQuantity,
   LOCATION_LABELS,
+  quantityStep,
   roundQuantity,
   UNIT_LABELS,
   type UnitContent,
 } from "@/lib/units";
+import { planCatchUp, type CatchUpAnswer } from "./catch-up";
 import {
   addInventorySchema,
+  catchUpSchema,
   editInventorySchema,
   expiryReviewSchema,
   starterItemsSchema,
 } from "./schemas";
-import { EVENT_FOLD_WINDOW_MS, recordStockEvent } from "./events";
+import {
+  EVENT_FOLD_WINDOW_MS,
+  recordStockEvent,
+  recordStockEvents,
+} from "./events";
 import { getPlaceFinder } from "./queries";
 import { answerToQuantity, type PantryAnswer } from "./pantry-review";
 import { estimateFreshness, restocked } from "./shelf-life";
@@ -1171,21 +1178,7 @@ export async function savePantryReviewAction(
   // que hace que la tarjeta no vuelva a salir esta semana, y si dependiera de un
   // paso final, quien contesta cuatro y se va se encontraría la pregunta otra
   // vez. Es un timestamp, así que reescribirlo ocho veces no cuesta nada.
-  //
-  // Su fallo NO se devuelve como error: la respuesta ya está guardada en su
-  // fila, y revertirla en pantalla por el sello del hogar sería mentir al
-  // revés. Pero tampoco se calla: sin sello la tarjeta vuelve con los ocho
-  // siguientes. Así estuvo en producción desde el primer día sin que nada lo
-  // dijera: faltaba el grant de la columna (migración
-  // `20260923085437_repaso_despensa_permisos.sql`) y este `await` tiraba el
-  // error.
-  const { error: selloErr } = await supabase
-    .from("households")
-    .update({ pantry_reviewed_at: new Date().toISOString() })
-    .eq("id", household.id);
-  if (selloErr) {
-    console.error("Repaso de despensa: no se pudo sellar la semana:", selloErr);
-  }
+  await sealPantryReview(supabase, household.id);
 
   // Medición de uso: una respuesta por evento, y es de ahí de donde sale si el
   // repaso se termina (respuestas frente a los productos ofrecidos al abrirlo).
@@ -1201,6 +1194,150 @@ export async function savePantryReviewAction(
   // pregunta (el mismo motivo por el que el repaso de platos aplaza el refresco
   // al cierre). Lo refresca el cliente al cerrar.
   return { ok: true };
+}
+
+/**
+ * Anota que en esta casa se ha repasado la despensa: calla la tarjeta hasta la semana
+ * que viene.
+ *
+ * Su fallo NO se devuelve como error: las respuestas ya están guardadas en su fila,
+ * y revertirlas en pantalla por el sello del hogar sería mentir al revés. Pero
+ * tampoco se calla: sin sello la tarjeta vuelve con los ocho siguientes. Así estuvo
+ * en producción desde el primer día sin que nada lo dijera: faltaba el grant de la
+ * columna (migración `20260923085437_repaso_despensa_permisos.sql`) y el `await`
+ * tiraba el error.
+ */
+async function sealPantryReview(
+  supabase: ReturnType<typeof createServerSupabaseClient>,
+  householdId: string,
+): Promise<void> {
+  const { error } = await supabase
+    .from("households")
+    .update({ pantry_reviewed_at: new Date().toISOString() })
+    .eq("id", householdId);
+  if (error) {
+    console.error("Repaso de despensa: no se pudo sellar la semana:", error);
+  }
+}
+
+/** Ids por escritura al poner la despensa al día: van en la dirección. */
+const CATCH_UP_CHUNK = 100;
+
+/**
+ * Guarda «¿Qué tienes en casa?»: lo marcado sigue ahí y lo demás se ha acabado. Qué
+ * le toca a cada fila lo decide `planCatchUp`.
+ *
+ * Aquí las respuestas van juntas, al revés que en el repaso: sin marcar quiere decir
+ * «no hay» solo cuando se ha terminado de mirar. Si se corta a medias, basta con
+ * volver a guardar: lo ya escrito dice lo mismo que lo marcado.
+ *
+ * @returns `gone`: cuántas se han acabado. `conflicts`: cuántas no se han tocado
+ * porque alguien las ha cambiado mientras tanto y dice lo contrario.
+ */
+export async function savePantryCatchUpAction(
+  answers: CatchUpAnswer[],
+): Promise<ActionState & { gone?: number; conflicts?: number }> {
+  const household = await getCurrentHousehold();
+  if (!household) return { error: "No perteneces a ningún hogar." };
+  const { userId } = await auth();
+
+  const parsed = catchUpSchema.safeParse({ answers });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
+  }
+
+  const supabase = createServerSupabaseClient();
+  const { data, error } = await supabase
+    .from("inventory_items")
+    .select(
+      "id, product_id, location, quantity, unit, reviewed_at, updated_at, product:products(name)",
+    )
+    .eq("household_id", household.id);
+  if (error) return { error: "No se pudo guardar la despensa." };
+
+  const wanted = new Set(parsed.data.answers.map((a) => a.id));
+  const rows = data
+    .filter((r) => wanted.has(r.id))
+    .map((r) => ({
+      id: r.id,
+      productId: r.product_id,
+      name: r.product?.name ?? "",
+      location: r.location,
+      quantity: Number(r.quantity),
+      unit: r.unit,
+      reviewedAt: r.reviewed_at,
+      updatedAt: r.updated_at,
+    }));
+  if (rows.length === 0) {
+    return { error: "Esos productos ya no están en tu inventario." };
+  }
+
+  const plan = planCatchUp(rows, parsed.data.answers, nowMs());
+  // Ya estaba en casa cuando se marcó, así que lleva por lo menos un día.
+  const bought = restocked(true, shiftDays(todayLocalISO(), -1));
+  const units = [...new Set(plan.returned.map((r) => r.unit))];
+  const writes = [
+    { rows: plan.gone, patch: { quantity: 0 } },
+    { rows: plan.kept, patch: {} },
+    { rows: plan.renewed, patch: bought },
+    // Cuánto hay no lo ha dicho nadie: lo que suma un «+».
+    ...units.map((unit) => ({
+      rows: plan.returned.filter((r) => r.unit === unit),
+      patch: { ...bought, quantity: quantityStep(unit) },
+    })),
+  ].flatMap(({ rows, patch }) =>
+    Array.from({ length: Math.ceil(rows.length / CATCH_UP_CHUNK) }, (_, i) => ({
+      ids: rows
+        .slice(i * CATCH_UP_CHUNK, (i + 1) * CATCH_UP_CHUNK)
+        .map((r) => r.id),
+      patch,
+    })),
+  );
+
+  const seen = { reviewed_at: new Date().toISOString(), updated_by: userId };
+  // Lo que alguien cambie después de leerlo aquí lleva una fecha posterior a todas.
+  const newest = rows.map((r) => r.updatedAt).sort().at(-1)!;
+  const results = await Promise.all(
+    writes.map(({ ids, patch }) =>
+      supabase
+        .from("inventory_items")
+        .update({ ...seen, ...patch })
+        .eq("household_id", household.id)
+        .in("id", ids)
+        .lte("updated_at", newest)
+        .select("id"),
+    ),
+  );
+  const written = new Set(
+    results.flatMap((r) => (r.data ?? []).map((row) => row.id)),
+  );
+
+  const gone = plan.gone.filter((r) => written.has(r.id));
+  await recordStockEvents(
+    supabase,
+    gone.map((r) => ({
+      householdId: household.id,
+      productId: r.productId,
+      quantity: r.quantity,
+      unit: r.unit,
+      kind: "consumed" as const,
+      userId,
+    })),
+  );
+  // Cambia lo que dicen casi todas las pantallas, y el aviso del shell.
+  if (written.size > 0) revalidatePath("/", "layout");
+  if (results.some((r) => r.error)) {
+    return { error: "No se pudo guardar todo. Vuelve a intentarlo." };
+  }
+  await sealPantryReview(supabase, household.id);
+
+  const planned = writes.flatMap((w) => w.ids);
+  return {
+    ok: true,
+    gone: gone.length,
+    conflicts:
+      plan.conflicts.length + planned.filter((id) => !written.has(id)).length,
+  };
 }
 
 /**

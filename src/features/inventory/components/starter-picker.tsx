@@ -7,17 +7,12 @@ import { toast } from "sonner";
 
 import { safeAction } from "@/lib/action-error";
 
-import { Button } from "@/components/ui/button";
-import { ActionBar } from "@/components/layout/action-bar";
 import { ProductIcon } from "@/components/product-icon";
 import { cn } from "@/lib/utils";
-import {
-  countDishes,
-  dishesLabel,
-  type DishNeeds,
-} from "@/features/recipes/starter-dishes";
+import { dishesNews, type DishNeeds } from "@/features/recipes/starter-dishes";
 import type { StarterGroup } from "../queries";
 import { addStarterItemsAction } from "../actions";
+import { PantrySaveBar } from "./pantry-save-bar";
 
 /**
  * Selector "¿Qué tienes ya en casa?" del empty state del inventario (E12). Chips
@@ -25,9 +20,7 @@ import { addStarterItemsAction } from "../actions";
  * `inventory_items` reales. Es un atajo opcional, no un paso de onboarding: el
  * alta manual (FAB) y el escaneo de ticket (nav) siguen accesibles.
  *
- * Mientras se marca, el botón dice cuántos platos salen ya, y al terminar se va a
- * verlos: es lo que hace que apuntar la despensa sirva para algo ese mismo
- * minuto y no dentro de un mes.
+ * Si con lo marcado sale algún plato, al terminar se va a verlos.
  */
 export function StarterPicker({
   groups,
@@ -41,16 +34,7 @@ export function StarterPicker({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [pending, startTransition] = useTransition();
   const count = selected.size;
-  const { ready, almost } = useMemo(
-    () => countDishes(dishes, selected),
-    [dishes, selected],
-  );
-  const dishesLine =
-    ready > 0
-      ? dishesLabel(true, ready)
-      : almost > 0
-        ? dishesLabel(false, almost)
-        : null;
+  const news = useMemo(() => dishesNews(dishes, selected), [dishes, selected]);
 
   function toggle(id: string) {
     setSelected((prev) => {
@@ -66,7 +50,7 @@ export function StarterPicker({
     const ids = [...selected];
     startTransition(async () => {
       const r = await safeAction(
-        addStarterItemsAction(ids, dishesLine !== null),
+        addStarterItemsAction(ids, news !== null),
         "No se pudieron añadir los productos.",
       );
       // Aquí solo se llega con un fallo o si se queda en el inventario: con platos
@@ -132,40 +116,23 @@ export function StarterPicker({
         </section>
       ))}
 
-      <ActionBar>
-        <Button
-          size="lg"
-          className="h-14 md:h-12"
-          disabled={count === 0}
-          loading={pending}
-          onClick={confirm}
-        >
-          <span className="flex flex-col items-center leading-tight">
-            {pending
-              ? "Añadiendo…"
-              : count === 0
-                ? "Añadir productos"
-                : `Añadir ${count} producto${count === 1 ? "" : "s"}`}
-            {dishesLine ? (
-              /* La clave la vuelve a animar cuando cambia la cuenta. Se lee
-                 aparte, en la región de abajo. */
-              <span
-                key={dishesLine}
-                className="text-xs font-normal animate-in fade-in duration-200"
-                aria-hidden
-              >
-                {dishesLine}
-              </span>
-            ) : null}
-          </span>
-        </Button>
-        <p role="status" className="sr-only">
-          {dishesLine}
-        </p>
+      <PantrySaveBar
+        label={
+          pending
+            ? "Añadiendo…"
+            : count === 0
+              ? "Añadir productos"
+              : `Añadir ${count} producto${count === 1 ? "" : "s"}`
+        }
+        news={news}
+        disabled={count === 0}
+        saving={pending}
+        onSave={confirm}
+      >
         {/* El sitio del FAB de alta manual, que aquí va dentro de la barra
             (`bottom-fab-in-bar`). En escritorio no hay FAB. */}
         <div className="size-14 shrink-0 md:hidden" aria-hidden />
-      </ActionBar>
+      </PantrySaveBar>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import "server-only";
 
-import { getInventory } from "@/features/inventory/queries";
+import type { PantryStaleness } from "@/features/inventory/catch-up";
+import { getInventory, getPantryStaleness } from "@/features/inventory/queries";
 import {
   getMenuPrefs,
   getTodayMenu,
@@ -49,6 +50,8 @@ export type TodayOverview = {
   ideas: Dish[] | null;
   /** No hay nada en casa, o nadie lo ha apuntado. */
   pantryEmpty: boolean;
+  /** La despensa lleva tiempo parada: las ideas saldrían de lo que ya no hay. */
+  staleness: PantryStaleness | null;
   spend: SpendItem[];
   /** null si no se pudo cargar. */
   list: { id: string; items: ListItem[] } | null;
@@ -71,6 +74,7 @@ export async function getToday(): Promise<TodayOverview> {
     { planBreakfast },
     inventory,
     context,
+    staleness,
     list,
     items,
     suggestions,
@@ -80,6 +84,7 @@ export async function getToday(): Promise<TodayOverview> {
     getMenuPrefs(),
     getInventory(),
     getCookingContext(),
+    getPantryStaleness(),
     listPromise,
     listPromise.then((l) => (l ? getListItems(l.id) : [])),
     getSuggestions(),
@@ -110,6 +115,7 @@ export async function getToday(): Promise<TodayOverview> {
         )
       : null,
     pantryEmpty: inventory.every((i) => i.quantity <= 0),
+    staleness,
     spend: whatToSpend(inventory),
     list: list && { id: list.id, items },
     suggestions,

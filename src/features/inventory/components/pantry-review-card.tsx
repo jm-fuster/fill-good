@@ -8,10 +8,11 @@ import { PackageSearch, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { safeAction } from "@/lib/action-error";
-import { getWeekStart, todayLocalISO } from "@/lib/dates";
+import { todayLocalISO } from "@/lib/dates";
 import { trackFromClient } from "@/features/usage/track";
 import { setPantryReviewEnabledAction } from "../actions";
 import type { PantryReviewEntry } from "../queries";
+import { setReviewCookie, silencePantryWeek } from "./review-silence";
 // Diferido: esta tarjeta vive en el shell, o sea en TODAS las rutas, y el
 // modal arrastra `ProductIcon` y con él el registro de iconos (~78 KB gz).
 // Importado directo, ese registro se cargaba en /ajustes, /perfil o /precios,
@@ -20,17 +21,6 @@ const PantryReviewModal = dynamic(
   () => import("./pantry-review-modal").then((m) => m.PantryReviewModal),
   { ssr: false },
 );
-
-/**
- * Snooze diario y silencio semanal viven en COOKIES por dispositivo, no en la
- * base: son "molestia personal", no dato del hogar. Que un miembro aparte la
- * pregunta hoy no debe callarla para el otro, que puede estar en la cocina y
- * contestarla en veinte segundos. El estado durable del hogar son las dos
- * columnas de `households` (activado, y cuándo se repasó por última vez).
- */
-function setCookie(name: string, value: string, days: number) {
-  document.cookie = `${name}=${value}; path=/; max-age=${days * 86_400}; samesite=lax`;
-}
 
 /**
  * Tarjeta del repaso semanal de despensa: aparece en cualquier página de la app,
@@ -64,7 +54,7 @@ export function PantryReviewCard({ items }: { items: PantryReviewEntry[] }) {
 
   /** La X no niega nada: solo aparta la pregunta hasta mañana. */
   function snooze() {
-    setCookie("pantry_review_snooze", todayLocalISO(), 2);
+    setReviewCookie("pantry_review_snooze", todayLocalISO(), 2);
     setDismissed(true);
     trackFromClient({
       name: "pantry_review_postponed",
@@ -73,14 +63,9 @@ export function PantryReviewCard({ items }: { items: PantryReviewEntry[] }) {
   }
 
   function silenceWeek() {
-    setCookie("pantry_review_silenced_week", getWeekStart(), 14);
+    silencePantryWeek();
     setOpen(false);
     setDismissed(true);
-    toast.success("No preguntaremos más esta semana");
-    trackFromClient({
-      name: "pantry_review_postponed",
-      props: { until: "week" },
-    });
   }
 
   function disable() {

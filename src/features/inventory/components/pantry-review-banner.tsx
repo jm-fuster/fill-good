@@ -6,8 +6,9 @@ import { shouldYieldToDishes } from "../pantry-review";
 import {
   getPantryReviewCandidates,
   getPantryReviewPrefs,
-  type PantryReviewEntry,
+  getPantryStaleness,
 } from "../queries";
+import { CatchUpCard } from "./catch-up-card";
 import { PantryReviewCard } from "./pantry-review-card";
 
 /**
@@ -24,9 +25,12 @@ import { PantryReviewCard } from "./pantry-review-card";
  *   5. No hay un repaso de platos pendiente (ver abajo).
  *   6. Hay suficientes candidatos (lo decide `pickPantryReview`).
  *
+ * Con las cinco primeras y la despensa parada (`pantryStaleness`), en vez de los ocho
+ * de la semana se ofrece ponerla al día entera: de ocho en ocho no se alcanza nunca.
+ *
  * Si algo falla, devuelve null: una tarjeta opcional no puede tumbar el shell.
  */
-async function loadPantryReview(): Promise<PantryReviewEntry[] | null> {
+async function loadPantryReview() {
   try {
     const cookieStore = await cookies();
     if (cookieStore.get("pantry_review_snooze")?.value === todayLocalISO()) {
@@ -84,17 +88,22 @@ async function loadPantryReview(): Promise<PantryReviewEntry[] | null> {
       return null;
     }
 
-    const items = await getPantryReviewCandidates();
-    if (items.length === 0) return null;
+    const staleness = await getPantryStaleness();
+    if (staleness) return { staleness };
 
-    return items;
+    const items = await getPantryReviewCandidates();
+    return items.length > 0 ? { items } : null;
   } catch {
     return null;
   }
 }
 
 export async function PantryReviewBanner() {
-  const items = await loadPantryReview();
-  if (!items) return null;
-  return <PantryReviewCard items={items} />;
+  const review = await loadPantryReview();
+  if (!review) return null;
+  return review.staleness ? (
+    <CatchUpCard {...review.staleness} />
+  ) : (
+    <PantryReviewCard items={review.items} />
+  );
 }

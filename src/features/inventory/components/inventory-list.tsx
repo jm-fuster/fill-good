@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Search, Star, X } from "lucide-react";
 
@@ -350,6 +351,18 @@ export function InventoryList({
             </InventorySection>
           ))}
         </div>
+      )}
+
+      {locked ? null : (
+        <p className="text-center text-sm text-muted-foreground">
+          ¿No cuadra con lo que hay en casa?{" "}
+          <Link
+            href="/inventario/al-dia"
+            className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline"
+          >
+            Ponlo al día
+          </Link>
+        </p>
       )}
     </div>
   );

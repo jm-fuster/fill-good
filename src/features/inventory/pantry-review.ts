@@ -48,7 +48,7 @@ export const MAX_PER_CATEGORY = 3;
  * no se mueve y a la despensa se le presupone el término medio. Es la única
  * heurística del módulo que habla de comida y no de fechas.
  */
-const LOCATION_DRIFT: Record<LocationType, number> = {
+export const LOCATION_DRIFT: Record<LocationType, number> = {
   fridge: 1.6,
   pantry: 1,
   other: 1,
@@ -87,7 +87,9 @@ export type PantryReviewItem = {
  * «queda» —no volver a preguntar— colgando de un trigger de Postgres, que es una
  * dependencia invisible desde este archivo.
  */
-function lastKnownMs(item: PantryReviewItem): number {
+export function lastKnownMs(
+  item: Pick<PantryReviewItem, "reviewedAt" | "updatedAt">,
+): number {
   const updated = Date.parse(item.updatedAt);
   const reviewed = item.reviewedAt === null ? NaN : Date.parse(item.reviewedAt);
   // Una fecha ilegible no debe dar por fresco lo que no lo está: si las dos
@@ -99,7 +101,7 @@ function lastKnownMs(item: PantryReviewItem): number {
 }
 
 /** Días transcurridos (con decimales) entre dos instantes. */
-function daysSince(ms: number, nowMs: number): number {
+export function daysSince(ms: number, nowMs: number): number {
   return (nowMs - ms) / 86_400_000;
 }
 

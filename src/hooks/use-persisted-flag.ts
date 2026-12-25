@@ -78,11 +78,12 @@ export function usePersistedFlag(
  * Igual que {@link usePersistedFlag} pero para una elección entre varias (la
  * tienda de la compra, p. ej.), con `null` = «sin elegir». Snapshot de servidor
  * `null`, así que el primer render es siempre el de «sin elegir» y el valor
- * guardado entra al hidratar.
+ * guardado entra al hidratar. Como con `useState`, vale también una función del valor
+ * que haya, y entonces quien la llama no tiene que leerlo.
  */
 export function usePersistedChoice(
   key: string,
-): [string | null, (next: string | null) => void] {
+): [string | null, React.Dispatch<React.SetStateAction<string | null>>] {
   const value = React.useSyncExternalStore(
     subscribe,
     () => read(key),
@@ -92,7 +93,8 @@ export function usePersistedChoice(
   const setValue = React.useCallback(
     // Se BORRA la clave en vez de guardar "null": así «sin elegir» es un solo
     // estado (ausencia) y no dos que haya que tratar igual en cada lectura.
-    (next: string | null) => write(key, next),
+    (next: React.SetStateAction<string | null>) =>
+      write(key, typeof next === "function" ? next(read(key)) : next),
     [key],
   );
 

@@ -27,8 +27,9 @@
  *
  * Lo de la lista de la compra va en su propio archivo, `list-server.check.ts`; lo
  * de la invitación a un hogar, en `invite.check.ts`; lo de los botones de «Qué
- * puedes cocinar», en `cookable-actions.check.ts`, y el día en que entra cada cosa
- * en casa, en `stock-day.check.ts`.
+ * puedes cocinar», en `cookable-actions.check.ts`; el día en que entra cada cosa en
+ * casa, en `stock-day.check.ts`, y poner al día la despensa, en
+ * `catch-up-actions.check.ts`.
  *
  * Lo que NO cubre: el cliente falso entiende `.eq()`/`.is()`/`.gte()` sobre
  * listas y da una fila única por tabla para `maybeSingle()` (que puede
@@ -65,6 +66,7 @@ import {
   todayLocalISO,
 } from "@/lib/dates";
 import type { Database } from "@/lib/supabase/types";
+import { checkCatchUpActions } from "./catch-up-actions.check";
 import { checkCookableActions } from "./cookable-actions.check";
 import { checkInvite } from "./invite.check";
 import { checkListServer } from "./list-server.check";
@@ -1244,6 +1246,12 @@ await checkCookableActions(check);
 // ---------------------------------------------------------------------------
 
 await checkStockDay(check);
+
+// ---------------------------------------------------------------------------
+// 16. Poner al día una despensa parada
+// ---------------------------------------------------------------------------
+
+await checkCatchUpActions(check);
 
 console.log(
   fallos === 0

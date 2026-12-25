@@ -43,8 +43,9 @@ type Escritura = { tabla: string; op: string; filtros: string[] };
 
 /**
  * Lo justo de PostgREST para las consultas de la lista. La usan también los
- * botones de «Qué puedes cocinar» (`cookable-actions.check.ts`) y quien escribe el
- * día en que entra cada cosa (`stock-day.check.ts`).
+ * botones de «Qué puedes cocinar» (`cookable-actions.check.ts`), quien escribe el
+ * día en que entra cada cosa (`stock-day.check.ts`) y quien pone al día la despensa
+ * (`catch-up-actions.check.ts`).
  *
  * @param rpc Lo que contesta cada función de la base; sin decirlo, nada.
  */
@@ -53,8 +54,8 @@ export function enMemoria(
   rpc: Record<string, (args: Fila) => unknown> = {},
 ) {
   const escrituras: Escritura[] = [];
-  /** Tabla cuyas consultas fallan, para ver qué se contesta entonces. */
-  const averia: { tabla: string | null } = { tabla: null };
+  /** Tabla cuyas consultas fallan, para ver qué se contesta entonces; con `op`, solo esas. */
+  const averia: { tabla: string | null; op?: string } = { tabla: null };
   const from = (tabla: string): unknown => {
     const filtros: [string, (valor: unknown) => boolean][] = [];
     let op = "select";
@@ -105,7 +106,7 @@ export function enMemoria(
         return cadena;
       };
     const contesta = (elige: (filas: Fila[]) => unknown) =>
-      averia.tabla === tabla
+      averia.tabla === tabla && (averia.op ?? op) === op
         ? { data: null, error: new Error("la base no contesta") }
         : { data: elige(resultado()), error: null };
     const metodos: Record<string, unknown> = {
@@ -116,6 +117,8 @@ export function enMemoria(
       neq: (c: string, v: unknown) => (filtros.push([c, (x) => x !== v]), cadena),
       is: (c: string, v: unknown) => (filtros.push([c, (x) => (x ?? null) === v]), cadena),
       in: (c: string, vs: unknown[]) => (filtros.push([c, (x) => vs.includes(x)]), cadena),
+      gt: (c: string, v: number) => (filtros.push([c, (x) => Number(x) > v]), cadena),
+      lte: (c: string, v: string) => (filtros.push([c, (x) => String(x) <= v]), cadena),
       // Solo por `position`, que es la única que decide algo aquí (la siguiente).
       order: (columna: string, opciones?: { ascending?: boolean }) => {
         if (columna === "position") orden = { columna, sentido: opciones?.ascending === false ? -1 : 1 };

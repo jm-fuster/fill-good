@@ -44,8 +44,12 @@ export function TodayMenu({
   ideas,
   slot,
   pantryEmpty,
+  staleness,
   onList,
-}: Pick<TodayOverview, "dishes" | "ideas" | "slot" | "pantryEmpty"> & {
+}: Pick<
+  TodayOverview,
+  "dishes" | "ideas" | "slot" | "pantryEmpty" | "staleness"
+> & {
   onList: OnList | null;
 }) {
   const answers = useDishAnswers(dishes);
@@ -95,6 +99,7 @@ export function TodayMenu({
           }
           ideas={ideas.map(live)}
           pantryEmpty={pantryEmpty}
+          staleness={staleness}
           className={cn(dishes.length > 0 && "border-t")}
           onOpen={openDish}
         />
@@ -208,15 +213,40 @@ function Ideas({
   intro,
   ideas,
   pantryEmpty,
+  staleness,
   className,
   onOpen,
-}: {
+}: Pick<TodayOverview, "pantryEmpty" | "staleness"> & {
   intro: string;
   ideas: Dish[];
-  pantryEmpty: boolean;
   className?: string;
   onOpen: (dish: Dish) => void;
 }) {
+  if (staleness) {
+    return (
+      <div
+        // Aquí ya se pide: la tarjeta del shell no sale (ver `CatchUpCard`).
+        data-slot="catch-up"
+        className={cn("flex flex-col items-start gap-3 p-3", className)}
+      >
+        <p className="text-sm text-pretty text-muted-foreground">
+          {intro} Para darte ideas hace falta saber qué queda en casa: lo que hay
+          apuntado lleva más de {staleness.since} sin tocarse.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild>
+            <Link href="/inventario/al-dia?desde=hoy">
+              Poner la despensa al día
+            </Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link href="/inventario/platos?desde=hoy">Ver platos igualmente</Link>
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   if (ideas.length === 0) {
     return (
       <div className={cn("flex flex-col items-start gap-3 p-3", className)}>

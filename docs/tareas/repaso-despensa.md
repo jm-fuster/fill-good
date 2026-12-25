@@ -5,7 +5,8 @@
 > `node_modules/next/dist/docs/` — este proyecto usa Next.js 16 con cambios que
 > pueden diferir de tus datos de entrenamiento.
 >
-> Estado: **implementado** (ago-2026). Este documento es el porqué, no un backlog.
+> Estado: **implementado** (ago-2026; ponerla al día de una vez, dic-2026). Este
+> documento es el porqué, no un backlog.
 
 ## De dónde sale
 
@@ -93,7 +94,7 @@ verdad está mal. Casi todo el código de `pantry-review.ts` es esa aritmética.
 |---|---|
 | `supabase/migrations/20260813120000_repaso_despensa.sql` | `inventory_items.reviewed_at`, índice parcial, y `households.pantry_review_enabled` / `pantry_reviewed_at` |
 | `src/features/inventory/pantry-review.ts` | **El núcleo**: a quién se pregunta, en qué orden, qué escribe cada respuesta. Puro, sin I/O |
-| `scripts/pantry-review.check.ts` + `check-pantry-review.mjs` | `npm run check:repaso` (31 comprobaciones) |
+| `scripts/pantry-review.check.ts` + `check-pantry-review.mjs` | `npm run check:repaso` |
 | `src/features/inventory/queries.ts` | `getPantryReviewCandidates`, `getPantryReviewPrefs` |
 | `src/features/inventory/actions.ts` | `savePantryReviewAction`, `setPantryReviewEnabledAction` |
 | `.../components/pantry-review-{banner,card,modal,setting-row}.tsx` | Portero en servidor, tarjeta, repaso y la fila de Ajustes |
@@ -155,7 +156,55 @@ versión con tope devuelven las dos un booleano, y el check solo sabe lo que le
 cuentas. Lo que lo destapó fue preguntarle a la base «¿esto saldría?» en vez de
 «¿esto compila?».
 
+## Cuando lleva meses parada: ponerla al día de una vez
+
+El repaso corrige ocho filas por semana y da por bueno el resto. Le vale a una casa
+que usa la app. Medido en la base el 25-dic-2026, ya no quedaba ninguna así:
+
+- las 266 filas con existencias, en siete hogares, llevaban más de tres meses sin
+  tocarse;
+- la despensa más grande tiene 81: once semanas de repasos para verla entera;
+- la app daba por hechos 29 platos y, quitando lo que ya no puede estar bueno, salían
+  tres.
+
+O sea que quien vuelve se encuentra una app que propone cenar comida de agosto. Con la
+despensa parada, la tarjeta del shell y el menú de Hoy llevan a `/inventario/al-dia`:
+el inventario entero, con una casilla por producto. Marcado es que hay.
+
+1. **Parada son dos tercios de lo que hay sin tocar en 30 días.** Con la mitad, a una
+   casa que usa la app se le pediría repasar cien cosas por culpa de la sal y el laurel.
+   Los días cuentan más en la nevera y menos en el congelador, con los pesos del
+   repaso.
+2. **Sale sin marcar lo que ya no puede seguir en casa** (`probablyGone`): pasado el
+   doble de lo que suele aguantar (`shelf-life.ts`), o dos meses en la nevera si no se
+   sabe. El congelador sale entero. Con una copia de la despensa más grande, la nevera
+   salía a cero de 48 y la despensa con 34 de 43: lo que hay que hacer es mirar la
+   nevera.
+3. **Va también lo que está a cero**, porque tras unos meses es lo que más veces se ha
+   vuelto a comprar. Lo que no está en la lista se añade desde la propia pantalla y
+   aparece ya marcado.
+4. **No se preguntan cantidades.** Lo que sigue ahí conserva la suya y lo que vuelve
+   entra con lo que suma un «+» en su unidad.
+5. **Se guarda todo al final**, al revés que el repaso (decisión 7): a medio mirar, lo
+   que está sin marcar no quiere decir «no hay». A cambio, lo marcado se guarda en el
+   dispositivo durante un día, para que no lo tire una llamada.
+6. **Una fila que ha cambiado desde que se abrió la pantalla no se toca**, y se dice. Se
+   compara su `updated_at`, en la acción y otra vez al escribir.
+7. **Marcar algo que no podía seguir es haberlo comprado otra vez**: la fila estrena
+   fecha de entrada y pierde la caducidad de la anterior.
+8. **Filas y no fichas**, que es como pregunta el primer día: los nombres vienen de los
+   tickets, no caben dos en una línea, y con casi todo marcado las fichas eran un muro
+   verde.
+
+Se quedó fuera el «Deshacer». Lo que pasa a agotado sigue en el inventario y se puede
+volver a marcar en la misma pantalla, pero sin la cantidad que tenía.
+
 ## Sin validar
+
+- **Poner la despensa al día solo se ha hecho con dobles y con una copia de una casa.**
+  Los 30 días, los dos tercios y el doble de lo que aguanta son conjeturas razonadas. Si
+  alguien la usa se ve en la base sin medir nada nuevo: muchas filas con el mismo
+  `reviewed_at`.
 
 - **Nada de esto se ha probado con una despensa real.** Los pesos de
   `driftScore` (nevera ×1,6, congelador ×0,6, mínimo +6, habitualidad ×0,8 con
@@ -163,11 +212,8 @@ cuentas. Lo que lo destapó fue preguntarle a la base «¿esto saldría?» en ve
 - **Los ocho productos y los tres días de ventana** son la misma clase de
   conjetura. El número que habría que mirar es cuántos repasos se terminan frente
   a cuántos se abren.
-- **No hay instrumentación**, así que no se puede saber si el repaso se usa. El
-  análisis del que sale esta feature ya señalaba eso como pendiente previo:
-  sin eventos (primera lista, primer ticket, segundo ticket, invitación
-  aceptada, repaso terminado) la siguiente pregunta sobre retención se seguirá
-  respondiendo con hipótesis.
+- **Si el repaso se usa** lo dice `npm run informe:uso` desde sep-2026
+  (`usage_events`): abierto, contestado y aplazado.
 
 ## Lo que se dejó fuera a propósito
 
@@ -176,10 +222,9 @@ cuentas. Lo que lo destapó fue preguntarle a la base «¿esto saldría?» en ve
   ritual funciona cuando el usuario ya está dentro; un push semanal más sobre una
   mecánica no validada es la forma rápida de que se apaguen todas las
   notificaciones.
-- **Entrada permanente en `/inventario`.** Hoy el único acceso es la tarjeta del
-  shell. Si se añade, hay que excluir esa ruta en la tarjeta (como hace
-  `ROUTE_WITH_OWN_CHECKIN` con `/menus`) para no ofrecer dos puertas al mismo
-  sitio en la misma pantalla.
+- **Entrada permanente al repaso de ocho.** El único acceso es la tarjeta del
+  shell. Lo que sí está siempre, al final del inventario, es el enlace para ponerlo
+  entero al día.
 - **Cadencia de compra como señal.** `getSuggestions` ya calcula la mediana de
   intervalos entre compras desde `receipt_items`, y sería la mejor señal de «esto
   ya se ha acabado». Se deja fuera porque depende de tickets escaneados, que es

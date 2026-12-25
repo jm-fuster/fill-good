@@ -21,6 +21,9 @@
  * Lo que NO se prueba: la consulta que reúne las filas
  * (`getPantryReviewCandidates`, contra la base), la escritura
  * (`savePantryReviewAction`) ni el pintado. Aquí solo se fija la elección.
+ *
+ * Lo de ponerla al día de una vez cuando lleva tiempo parada va en su propio archivo,
+ * `catch-up.check.ts`.
  */
 import {
   answerToQuantity,
@@ -34,6 +37,7 @@ import {
   YIELD_MAX_DAYS,
   type PantryReviewItem,
 } from "@/features/inventory/pantry-review";
+import { checkCatchUp } from "./catch-up.check";
 
 let fallos = 0;
 function check(nombre: string, condicion: boolean, extra?: unknown) {
@@ -419,6 +423,8 @@ seccion("Qué escribe cada respuesta");
   check("«poco» también va a la lista", answerWantsRestock("low"));
   check("«queda» no va a la lista", !answerWantsRestock("have"));
 }
+
+checkCatchUp(check);
 
 console.log(
   fallos === 0

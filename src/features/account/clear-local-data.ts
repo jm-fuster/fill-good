@@ -45,7 +45,7 @@ const PRESERVED_CACHE_SUBSTRING = "precache";
  * una preferencia, igual que `lista:` ya se llevaba `lista:grouped`: un prefijo
  * por pantalla se mantiene solo; una lista de excepciones, no.
  */
-const HOUSEHOLD_LOCALSTORAGE_PREFIXES = ["lista:", "cocinar:"];
+const HOUSEHOLD_LOCALSTORAGE_PREFIXES = ["lista:", "cocinar:", "al-dia:"];
 
 /**
  * Cancela la suscripción push de ESTE dispositivo: borra la fila del servidor y

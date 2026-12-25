@@ -13,6 +13,7 @@ import { isStatusFilter } from "@/features/inventory/status";
 import {
   getCategories,
   getInventory,
+  getPantryStaleness,
   getPinnedProductIds,
   getStarterCatalog,
 } from "@/features/inventory/queries";
@@ -40,15 +41,25 @@ export default async function InventarioPage({
   const estadoParam = estado ?? null;
   const initialFilter = isStatusFilter(estadoParam) ? estadoParam : null;
   const nivel = (await getLook()) === "nivel";
-  const [entries, categories, cooking, pinnedProductIds, householdChains] =
-    await Promise.all([
-      getInventory({ peaks: nivel }),
-      getCategories(),
-      getCookingContext(),
-      getPinnedProductIds(),
-      getHouseholdChains(),
-    ]);
-  const cookable = summarizeDishes(dishesFor(cooking, entries));
+  const [
+    entries,
+    categories,
+    cooking,
+    pinnedProductIds,
+    householdChains,
+    staleness,
+  ] = await Promise.all([
+    getInventory({ peaks: nivel }),
+    getCategories(),
+    getCookingContext(),
+    getPinnedProductIds(),
+    getHouseholdChains(),
+    getPantryStaleness(),
+  ]);
+  // Con la despensa parada, los platos que salen son los de hace meses.
+  const cookable = staleness
+    ? null
+    : summarizeDishes(dishesFor(cooking, entries));
   // El selector "¿Qué tienes ya en casa?" solo tiene sentido con el inventario
   // vacío; solo entonces consultamos el catálogo sembrado que aún no está en él.
   const starterGroups = entries.length === 0 ? await getStarterCatalog() : [];

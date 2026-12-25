@@ -15,6 +15,7 @@ import {
   getCookingContext,
 } from "@/features/recipes/cookable-server";
 import { CookableDishes } from "@/features/recipes/components/cookable-dishes";
+import { backTo } from "@/lib/back-to";
 
 export const metadata: Metadata = { title: "Qué puedes cocinar" };
 
@@ -35,12 +36,7 @@ export default async function PlatosPage({
     getTodayRecipeIds(),
   ]);
   const groups = groupDishes(dishesFor(context, inventory));
-  const back =
-    desde === "hoy"
-      ? { href: "/hoy", label: "Hoy" }
-      : desde === "menus"
-        ? { href: "/menus", label: "Menús" }
-        : { href: "/inventario", label: "Inventario" };
+  const back = backTo(desde);
   const nothingAtHome = inventory.every((i) => i.quantity <= 0);
 
   return (

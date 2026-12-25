@@ -148,6 +148,21 @@ export const starterItemsSchema = z.object({
     .max(100, "Demasiados productos a la vez."),
 });
 
+/** «¿Qué tienes en casa?»: el inventario entero, con lo que se ha marcado. */
+export const catchUpSchema = z.object({
+  answers: z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        updatedAt: z.string().max(40),
+        here: z.boolean(),
+      }),
+    )
+    .min(1, "No hay nada que guardar.")
+    // Lo que cabe en una lectura del inventario.
+    .max(1000, "Demasiados productos a la vez."),
+});
+
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 
 /** «Qué gastar primero», tras la compra: cambios en lote (id → fecha, marca y sitio). */

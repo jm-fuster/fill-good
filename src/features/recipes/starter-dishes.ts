@@ -1,8 +1,9 @@
 /**
- * La cuenta de platos mientras se marca lo que hay en casa por primera vez
- * (`StarterPicker`). Va aparte de `cookable.ts` porque corre en el navegador, a
- * cada toque: el servidor manda ya resuelto qué productos valen por cada cosa
- * (`dishNeeds`) y aquí solo queda mirar cuáles están marcados.
+ * La cuenta de platos mientras se marca lo que hay en casa, la primera vez
+ * (`StarterPicker`) o al ponerla al día (`CatchUp`). Va aparte de `cookable.ts`
+ * porque corre en el navegador, a cada toque: el servidor manda ya resuelto qué
+ * productos valen por cada cosa (`dishNeeds`) y aquí solo queda mirar cuáles están
+ * marcados.
  */
 
 /** Por cada cosa que lleva un plato, los ids de los productos que valen por ella. */
@@ -30,4 +31,14 @@ export function countDishes(
     else if (away.length === 1 && needs.length > 1) almost += 1;
   }
   return { ready, almost };
+}
+
+/** Lo que se dice de lo marcado, o null si todavía no sale ningún plato. */
+export function dishesNews(
+  dishes: readonly DishNeeds[],
+  selected: ReadonlySet<string>,
+): string | null {
+  const { ready, almost } = countDishes(dishes, selected);
+  if (ready > 0) return dishesLabel(true, ready);
+  return almost > 0 ? dishesLabel(false, almost) : null;
 }
