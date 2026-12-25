@@ -18,7 +18,7 @@ export function LandingHero() {
   return (
     <section className="w-full">
       <PageContainer className="px-4 pt-8 pb-16 sm:px-6 md:pt-16 md:pb-24 lg:pt-24">
-        <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-8">
+        <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-8">
           <div className="lg:col-span-7">
             <h1
               className={cn(

@@ -37,7 +37,9 @@ export function LandingBento() {
         </Reveal>
 
         <Reveal delayMs={80}>
-          <div className="mt-10 grid gap-4 md:mt-14 md:grid-cols-4">
+          {/* `grid-cols-1` no sobra: sin él la columna mide lo que su fila más larga, y
+              en un móvil de 360 px la página se movía de lado. */}
+          <div className="mt-10 grid grid-cols-1 gap-4 md:mt-14 md:grid-cols-4">
             {/* Grande: caducidades con preview viva. */}
             <div className={cn(CELL, "bg-card md:col-span-2 md:row-span-2")}>
               <h3 className="font-heading text-lg font-medium">
