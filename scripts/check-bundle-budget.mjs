@@ -235,6 +235,40 @@ if (zodLeaked.length > 0) {
   );
 }
 
+// ── `:has()` colgado de la página ──────────────────────────────────────────
+// No es peso, es lo que tarda cada toque, y tampoco lo ve nadie más. Con una
+// regla como `main:has(.x) .y`, Chrome vuelve a calcular los estilos de la
+// pantalla entera cada vez que entra o sale un icono: con 40 productos en la
+// lista, 19.000 elementos en cinco toques en vez de 450. Se publicó dos veces
+// (dic-2026), con la marca de Nivel y con una tarjeta del shell. Solo se ven las
+// anclas que se nombran aquí; una clase puesta en `<main>` se escapa.
+const PAGE_HAS =
+  /(?:^|[\s>+~,(])(?:html|body|main|:root|#contenido)[^\s>+~,]*:has\(.*\)[^\s>+~,()]*[\s>+~]/;
+const styles = readdirSync(join(NEXT_DIR, "static"), { recursive: true })
+  .map(String)
+  .filter((rel) => rel.endsWith(".css"))
+  .map((rel) => readFileSync(join(NEXT_DIR, "static", rel), "utf8"));
+const hasRules = styles
+  .flatMap((css) => css.match(/[^{};]*:has\([^{};]*(?=\{)/g) ?? [])
+  .map((selector) => selector.trim());
+if (hasRules.length === 0) {
+  fail(
+    "No se encontró ningún :has() en el CSS de .next/static, y los de shadcn " +
+      "están siempre: ¿cambió de sitio o de formato? Sin leerlo no se puede " +
+      "comprobar que no cuelguen de la página.",
+  );
+}
+const pageHas = hasRules.filter((selector) => PAGE_HAS.test(selector));
+if (pageHas.length > 0) {
+  fail(
+    `Hay ${pageHas.length} reglas con un :has() colgado de la página:\n` +
+      pageHas.slice(0, 5).map((s) => `  ${s.slice(0, 120)}\n`).join("") +
+      `Cada toque recalcularía la pantalla entera. Cuélgalo del elemento más ` +
+      `pequeño que sirva, pon la marca arriba (LookProvider) o deja que la ` +
+      `página traiga su estilo (HideCatchUpCard).`,
+  );
+}
+
 const isUpdate = process.argv.includes("--update");
 if (isUpdate) {
   console.log(
@@ -307,5 +341,9 @@ console.log(
 );
 console.log(
   `\x1b[32m✔ zod no está en el JS del navegador ` +
-    `(${clientChunks.length} trozos revisados)\x1b[0m\n`,
+    `(${clientChunks.length} trozos revisados)\x1b[0m`,
+);
+console.log(
+  `\x1b[32m✔ Ningún :has() cuelga de la página ` +
+    `(${hasRules.length} reglas revisadas)\x1b[0m\n`,
 );

@@ -5,6 +5,7 @@ import { PageContainer } from "@/components/layout/page-container";
 import { PageHeader } from "@/components/layout/page-header";
 import { AddProductDrawer } from "@/features/inventory/components/add-product-drawer";
 import { CatchUp } from "@/features/inventory/components/catch-up";
+import { HideCatchUpCard } from "@/features/inventory/components/hide-catch-up-card";
 import { getCatchUpItems, getCategories } from "@/features/inventory/queries";
 import {
   getCookingContext,
@@ -37,35 +38,34 @@ export default async function AlDiaPage({
 
   return (
     <PageContainer>
-      <div data-slot="catch-up">
-        <PageHeader
-          title="¿Qué tienes en casa?"
-          description={
-            <>
-              Marca lo que hay ahora. Lo que dejes sin marcar pasará a agotado.
-              {items.some((item) => item.gone)
-                ? " Lo que ya no puede seguir bueno va sin marcar."
-                : null}
-            </>
-          }
-          // Lo que hay en casa y no está en la lista: al añadirlo sale ya marcado.
-          action={
-            <AddProductDrawer
-              categories={categories}
-              productNames={cooking.catalog.map((p) => p.name)}
-              fabBottomClass="bottom-fab-in-bar"
-            />
-          }
-          backHref={back.href}
-          backLabel={back.label}
-        />
-        <CatchUp
-          items={items}
-          dishes={starterDishes(cooking)}
-          loadedAt={loadedAt}
-          backHref={back.href}
-        />
-      </div>
+      <HideCatchUpCard />
+      <PageHeader
+        title="¿Qué tienes en casa?"
+        description={
+          <>
+            Marca lo que hay ahora. Lo que dejes sin marcar pasará a agotado.
+            {items.some((item) => item.gone)
+              ? " Lo que ya no puede seguir bueno va sin marcar."
+              : null}
+          </>
+        }
+        // Lo que hay en casa y no está en la lista: al añadirlo sale ya marcado.
+        action={
+          <AddProductDrawer
+            categories={categories}
+            productNames={cooking.catalog.map((p) => p.name)}
+            fabBottomClass="bottom-fab-in-bar"
+          />
+        }
+        backHref={back.href}
+        backLabel={back.label}
+      />
+      <CatchUp
+        items={items}
+        dishes={starterDishes(cooking)}
+        loadedAt={loadedAt}
+        backHref={back.href}
+      />
     </PageContainer>
   );
 }

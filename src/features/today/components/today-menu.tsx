@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { keepFocusIn } from "@/hooks/use-focus-return";
 import { aiProvenanceAttrs } from "@/lib/ai/provenance";
 import { cn } from "@/lib/utils";
+import { HideCatchUpCard } from "@/features/inventory/components/hide-catch-up-card";
 import { CookedDeductionsDrawer } from "@/features/menus/components/cooked-deductions-drawer";
 import {
   DishAnswerButtons,
@@ -224,11 +225,8 @@ function Ideas({
 }) {
   if (staleness) {
     return (
-      <div
-        // Aquí ya se pide: la tarjeta del shell no sale (ver `CatchUpCard`).
-        data-slot="catch-up"
-        className={cn("flex flex-col items-start gap-3 p-3", className)}
-      >
+      <div className={cn("flex flex-col items-start gap-3 p-3", className)}>
+        <HideCatchUpCard />
         <p className="text-sm text-pretty text-muted-foreground">
           {intro} Para darte ideas hace falta saber qué queda en casa: lo que hay
           apuntado lleva más de {staleness.since} sin tocarse.

@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import { PackageSearch, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import type { PantryStaleness } from "../catch-up";
 import { silencePantryWeek } from "./review-silence";
 
@@ -14,8 +13,8 @@ import { silencePantryWeek } from "./review-silence";
  * La tarjeta del repaso cuando la despensa lleva tiempo parada: en vez de ocho
  * preguntas, la casa entera de una vez (`CatchUp`).
  *
- * Donde la página ya lo pide (la propia pantalla, y el menú de Hoy) no sale. Es CSS
- * porque la monta el shell, que no sabe qué hay debajo: `data-slot="catch-up"`.
+ * Donde la página ya lo pide (la propia pantalla, y el menú de Hoy) no sale: la
+ * esconde esa página, con `HideCatchUpCard`.
  */
 export function CatchUpCard({ count, since }: PantryStaleness) {
   const from = usePathname().split("/")[1];
@@ -24,10 +23,8 @@ export function CatchUpCard({ count, since }: PantryStaleness) {
 
   return (
     <div
-      className={cn(
-        "mb-4 flex items-start gap-3 rounded-xl border bg-card p-3 print:hidden",
-        "[main:has([data-slot=catch-up])_&]:hidden",
-      )}
+      data-slot="catch-up-card"
+      className="mb-4 flex items-start gap-3 rounded-xl border bg-card p-3 print:hidden"
     >
       <span
         aria-hidden
