@@ -1,5 +1,5 @@
 /**
- * Dos cosas que en una casa se saben y que comparar nombres no ve (puro, sin
+ * Tres cosas que en una casa se saben y que comparar nombres no ve (puro, sin
  * I/O). Las usa la cuenta de «lo que falta» de `missing.ts` y, por ella, todas
  * las pantallas que contestan si un plato se puede hacer.
  *
@@ -15,11 +15,17 @@
  *      productos, y el nombre exacto ganaba aunque estuviera a cero. La app
  *      decía «te falta leche» con la leche en la nevera.
  *
- * Las dos reglas se equivocan hacia «falta»: decir que falta algo que está se ve
+ *   3. **La galleta con mantequilla no es mantequilla** (`couldBe`). Lo que el
+ *      catálogo no tiene con ese nombre se busca por parecido, y el parecido es de
+ *      letras. Medido el 25-dic-2026 en las casas reales: de 23 parejas distintas,
+ *      seis estaban mal —unas alitas hacían de pechugas; el tomate frito, de tomate
+ *      en la ensalada—, y a una casa se le proponía un puré hecho con sus galletas.
+ *
+ * Las tres reglas se equivocan hacia «falta»: decir que falta algo que está se ve
  * y se corrige de un vistazo; dar por hecho un plato que no sale, no.
  */
 import { guessProductIcon } from "@/lib/product-icons/guess";
-import { productWords, sameWord } from "@/lib/product-words";
+import { productWords, sameStart, sameWord } from "@/lib/product-words";
 
 /**
  * Lo que se da por hecho que hay, con los nombres con que lo escriben las
@@ -84,6 +90,14 @@ const CHANGES_THE_PRODUCT =
   /^(ahumad|frit|prefrit|rallad|triturad|concentrad|condensad|evaporad|polvo|deshidratad|liofilizad|confitad|caramelizad|escarchad|merengad|chocolate|almibar|escabeche|encurtid|asad|piquillo|choricer|empanad|rebozad|rellen|hilad|precocinad|bravas|ondulad|chips|snack|paja|ajillo|sec[oa]s?$|vegetal|vegan|infantil|corporal|hidratante|limpiador)/;
 
 /**
+ * Y las que en la receta no son un detalle: quien pide macarrones sin gluten no
+ * puede con los otros, y el salmón ahumado no sale del fresco. Lo demás que añade
+ * una receta es cosa de quien cocina: su «Zanahoria rallada» es la que hay en casa.
+ */
+const HAS_TO_SAY_IT =
+  /^(gluten|lactosa|alcohol|vegan|vegetal|ahumad|piquillo|choricer|almibar|escabeche)/;
+
+/**
  * Cómo viene, que no es qué es. El pack pide «Atún en lata» y «Guisantes
  * congelados»; en la despensa hay «Atún claro» y «Guisantes extrafinos», y el
  * plato sale igual. Solo se quita de lo que pide la RECETA.
@@ -146,4 +160,52 @@ export function varietyOf(ingredient: string): (product: string) => boolean {
     if (family === undefined) family = productFamily(ingredient);
     return family !== null && family === productFamily(product);
   };
+}
+
+/** Lo que va detrás de cada «de»: de qué es la harina, de qué el filete. */
+function afterDe(normalizedName: string): string[] {
+  const words = normalizedName.split(" ");
+  return words.filter((_, i) => words[i - 1] === "de" || words[i - 1] === "del");
+}
+
+/**
+ * ¿Puede ser lo que pide la receta un producto que se llama PARECIDO? Es la criba de
+ * los trigramas (`resolveIngredient`), que cuentan letras y no saben qué es cada
+ * palabra. Es más laxa que `varietyOf` —acepta erratas, y que el producto diga menos
+ * que la receta— y pide:
+ *
+ *   · que ninguno de los dos lleve algo que lo cambia y que el otro no dice;
+ *   · que no sean de otra cosa, ni por lo que va detrás del «de» (la harina de maíz
+ *     no es la de trigo) ni para el diccionario de iconos (la bebida de avena no es
+ *     leche);
+ *   · que empiecen por lo mismo. La receta puede empezar por el corte o el envase
+ *     («Filete de merluza», «Lata de atún»): entonces el producto tiene que empezar
+ *     por algo que ella diga, y el diccionario, confirmar que es lo mismo.
+ */
+export function couldBe(ingredient: string, product: string): boolean {
+  const wanted = productWords(ingredient);
+  const offered = productWords(product);
+  const asked = (word: string) => wanted.some((w) => sameWord(w, word));
+  const said = (word: string) => offered.some((w) => sameWord(w, word));
+
+  if (offered.some((w) => CHANGES_THE_PRODUCT.test(w) && !asked(w))) return false;
+  if (wanted.some((w) => HAS_TO_SAY_IT.test(w) && !said(w))) return false;
+
+  const wantedOf = afterDe(ingredient);
+  const offeredOf = afterDe(product);
+  if (
+    wantedOf.length > 0 &&
+    offeredOf.length > 0 &&
+    !wantedOf.some(said) &&
+    !offeredOf.some(asked)
+  ) {
+    return false;
+  }
+
+  const family = productFamily(ingredient);
+  const other = productFamily(product);
+  const known = family !== null && other !== null;
+  if (known && family !== other) return false;
+
+  return sameStart(ingredient, product) || (known && asked(offered[0]));
 }

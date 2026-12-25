@@ -16,13 +16,15 @@
  *      producto del catálogo (B1 lo enlaza por nombre al guardar la receta).
  *   2. Nombre normalizado exacto contra `products.normalized_name`.
  *   3. Fuzzy por similitud de trigramas (aproxima a `pg_trgm.similarity`) sobre
- *      el nombre normalizado, umbral orientativo 0,4. Así "tomate frito" (receta)
- *      casa con "Tomate frito Orlando" (catálogo) y no se duplica.
+ *      el nombre normalizado, umbral orientativo 0,4, entre los que pueden ser lo
+ *      mismo (`couldBe`). Así "tomate frito" (receta) casa con "Tomate frito
+ *      Orlando" (catálogo) y no se duplica, y la mantequilla no casa con una
+ *      galleta que la lleva.
  *
- * Y dos reglas encima, que viven con su porqué en `ingredient-match.ts`: si el
- * producto emparejado no está pero sí una variedad suya (la receta pide «Leche» y
- * en la nevera hay semidesnatada), vale la variedad; y lo básico —sal, aceite— se
- * da por hecho mientras la despensa no lleve su cuenta.
+ * Y dos reglas encima: si el producto emparejado no está pero sí una variedad suya
+ * (la receta pide «Leche» y en la nevera hay semidesnatada), vale la variedad; y lo
+ * básico —sal, aceite— se da por hecho mientras la despensa no lleve su cuenta. Las
+ * tres viven con su porqué en `ingredient-match.ts`.
  *
  * Decisión de diseño (D3): el matching vive en TS, sin migración ni RPC. El
  * catálogo por hogar es pequeño (se filtra en cliente en la lista, A2), así que
@@ -39,7 +41,7 @@ import {
   trigramSearch,
 } from "@/lib/similarity";
 import type { UnitType } from "@/lib/supabase/types";
-import { isAssumedBasic, varietyOf } from "./ingredient-match";
+import { couldBe, isAssumedBasic, varietyOf } from "./ingredient-match";
 
 export type MatchKind = "product_id" | "exact" | "fuzzy" | "variety";
 
@@ -116,8 +118,9 @@ export type CatalogIndex = {
   byId: ReadonlyMap<string, CatalogEntry>;
   byNorm: ReadonlyMap<string, CatalogEntry>;
   /**
-   * La entrada con el nombre más parecido, o null si ninguna llega al umbral. A
-   * igual parecido, la primera del catálogo.
+   * La entrada con el nombre más parecido de las que pueden ser lo mismo, o null si
+   * ninguna llega al umbral. A igual parecido, la primera del catálogo. Cada
+   * respuesta se guarda, por lo mismo que las variedades de abajo.
    */
   closest: (norm: string, threshold: number) => CatalogEntry | null;
   /**
@@ -140,13 +143,22 @@ export function buildCatalogIndex(
     if (!byNorm.has(c.normalizedName)) byNorm.set(c.normalizedName, c);
   }
   const search = trigramSearch(catalog.map((c) => c.normalizedName));
+  const answers = new Map<string, CatalogEntry | null>();
   return {
     entries: catalog,
     byId,
     byNorm,
     closest: (norm, threshold) => {
-      const position = search(norm, threshold);
-      return position === null ? null : catalog[position];
+      const question = `${threshold} ${norm}`;
+      let entry = answers.get(question);
+      if (entry === undefined) {
+        const position = search(norm, threshold, (p) =>
+          couldBe(norm, catalog[p].normalizedName),
+        );
+        entry = position === null ? null : catalog[position];
+        answers.set(question, entry);
+      }
+      return entry;
     },
     varieties: new Map(),
   };
@@ -183,7 +195,7 @@ export function resolveIngredient(
   const exact = index.byNorm.get(norm);
   if (exact) return asMatch(exact, "exact");
 
-  // Nivel 3: fuzzy por trigramas (mejor score por encima del umbral).
+  // Nivel 3: fuzzy por trigramas (el mejor de los que pueden ser lo mismo).
   const closest =
     norm.length >= MIN_FUZZY_LENGTH ? index.closest(norm, threshold) : null;
   return closest && asMatch(closest, "fuzzy");

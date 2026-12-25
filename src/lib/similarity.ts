@@ -48,11 +48,16 @@ export function trigramSimilarity(a: string, b: string): number {
  * 100 recetas, recorrerla costaba medio segundo.
  *
  * Da la posición en la lista, o null si ninguno llega al umbral, que tiene que
- * ser mayor que cero.
+ * ser mayor que cero. Con `accepts`, el mejor de los que acepte: se pregunta solo
+ * por los que iban a ganar, así que puede ser cara.
  */
 export function trigramSearch(
   names: readonly string[],
-): (name: string, threshold: number) => number | null {
+): (
+  name: string,
+  threshold: number,
+  accepts?: (position: number) => boolean,
+) => number | null {
   const sizes: number[] = [];
   const holders = new Map<string, number[]>();
   names.forEach((name, position) => {
@@ -65,7 +70,7 @@ export function trigramSearch(
     }
   });
 
-  return (name, threshold) => {
+  return (name, threshold, accepts) => {
     const wanted = trigrams(name);
     const shared = new Map<number, number>();
     for (const t of wanted) {
@@ -83,6 +88,7 @@ export function trigramSearch(
         score > best.score ||
         (score === best.score && position < best.position)
       ) {
+        if (accepts && !accepts(position)) continue;
         best = { position, score };
       }
     }

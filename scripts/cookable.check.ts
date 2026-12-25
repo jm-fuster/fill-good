@@ -16,7 +16,7 @@
  *   · `recipes/pack-fit.ts`: qué platos del pack no se proponen según lo que el
  *     hogar no come.
  *   · `trigramSearch`, en `lib/similarity.ts`: el atajo con el que se busca el
- *     producto de nombre más parecido.
+ *     producto de nombre más parecido. Cuál de los parecidos vale, en la primera.
  *
  * Nada de esto lo ve el compilador: quitar cualquiera de las reglas deja los
  * tipos como estaban y lo que cambia es qué plato se le propone a quién.
@@ -32,6 +32,7 @@ import { isAssumedBasic, varietyOf } from "@/features/menus/ingredient-match";
 import {
   buildCatalogIndex,
   pantryStock,
+  resolveAvailable,
   type CatalogEntry,
 } from "@/features/menus/missing";
 import {
@@ -93,6 +94,13 @@ seccion("Lo que se da por hecho que hay");
 seccion("Qué producto vale por lo que pide la receta");
 // ---------------------------------------------------------------------------
 
+const producto = (id: string, name: string): CatalogEntry => ({
+  id,
+  name,
+  normalizedName: normalizeName(name),
+  defaultUnit: "ud",
+});
+
 const VALEN: [ingrediente: string, producto: string][] = [
   ["Leche", "Leche semidesnatada Lauki 1L"],
   ["Leche", "Leche sin lactosa"],
@@ -130,8 +138,58 @@ const NO_VALEN: [ingrediente: string, producto: string][] = [
   // El diccionario no conoce el miso, así que no hay quien confirme que lo es.
   ["Miso", "Miso instantáneo"],
 ];
+/** Lo que no es una variedad, pero se llama casi igual y es lo mismo. */
+const SE_PARECEN: [ingrediente: string, producto: string][] = [
+  ["Tomate frito", "Tomate frito Orlando"],
+  ["Leche semidestanada", "Leche semidesnatada"],
+  ["Pechuga de pollo", "Pechugas de pollo"],
+  // La receta empieza por el corte o el envase, y lo que es va después.
+  ["Filete de merluza", "Merluza"],
+  ["Lomos de salmón", "Salmón"],
+  ["Lata de atún", "Atún en lata"],
+  ["Lonchas de jamón serrano", "Jamón serrano"],
+  ["Media cebolla", "Cebollas"],
+  // Cómo lo quiere la receta es cosa de quien cocina.
+  ["Lentejas secas", "Lentejas"],
+  ["Zanahoria rallada", "Zanahorias"],
+  // Que el producto diga de más no lo cambia.
+  ["Hamburguesa de pollo", "Hamburguesa de pollo campero sin gluten"],
+];
+/** Los que tienen letras de sobra en común. Las seis primeras salieron en casas reales. */
+const SOLO_SE_PARECEN: [ingrediente: string, producto: string][] = [
+  ["Mantequilla", "Galleta con mantequilla"],
+  ["Pechugas de pollo", "Alitas de pollo"],
+  ["Pechugas de pollo", "Tiras de pollo"],
+  ["Jamón cocido", "Cocido"],
+  ["Avena", "Leche avena"],
+  ["Tomate", "Tomate frito"],
+  ["Dientes de ajo", "Pasta de dientes"],
+  ["Pechuga", "Lechuga"],
+  ["Leche", "Leche avena"],
+  ["Naranja", "Zumo naranja"],
+  ["Carrilleras", "Croquetas de carrillera"],
+  // De otra cosa. Con la lista de la compra de por medio: a la casa sin gluten le
+  // apuntaba la de trigo.
+  ["Harina de maíz", "Harina de trigo"],
+  ["Aceite de coco", "Aceite de girasol"],
+  ["Filete de pollo", "Filete de pavo"],
+  // Aquí es la receta la que dice algo que el producto no.
+  ["Macarrones sin gluten", "Macarrones"],
+  ["Carne picada vegetal", "Carne picada"],
+  ["Mantequilla vegana", "Mantequilla"],
+  ["Salmón ahumado", "Salmón"],
+  ["Pimientos del piquillo", "Pimientos"],
+];
 const vale = ([a, b]: [string, string]) =>
   varietyOf(normalizeName(a))(normalizeName(b));
+/** La pregunta entera, como la hace la app: ¿lo tiene una casa en la que solo hay eso? */
+const loTiene = ([a, b]: [string, string]) =>
+  resolveAvailable(
+    normalizeName(a),
+    null,
+    buildCatalogIndex([producto("eso", b)]),
+    new Set(["eso"]),
+  ) !== null;
 {
   const mal = VALEN.filter((par) => !vale(par));
   check(`${VALEN.length} variedades del mismo producto`, mal.length === 0, mal);
@@ -140,17 +198,30 @@ const vale = ([a, b]: [string, string]) =>
   const mal = NO_VALEN.filter(vale);
   check(`${NO_VALEN.length} que se llaman parecido y son otra cosa`, mal.length === 0, mal);
 }
+{
+  const buenas = [...VALEN, ...SE_PARECEN];
+  const mal = buenas.filter((par) => !loTiene(par));
+  check(`con ${buenas.length} de ellos en casa, la receta lo tiene`, mal.length === 0, mal);
+}
+{
+  const malas = [...NO_VALEN, ...SOLO_SE_PARECEN];
+  const mal = malas.filter(loTiene);
+  check(`con otros ${malas.length} no, por mucho que se parezcan`, mal.length === 0, mal);
+}
+{
+  // Las alitas se parecen más. Descartarlas no puede dejar sin las pechugas.
+  const casa = buildCatalogIndex([
+    producto("alitas", "Alitas de pollo"),
+    producto("pechuga", "Pechuga de pollo entera Alipende"),
+  ]);
+  const cual = resolveAvailable("pechugas de pollo", null, casa, new Set(["alitas", "pechuga"]));
+  check("el más parecido de los que valen, no el más parecido", cual?.productId === "pechuga", cual);
+}
 
 // ---------------------------------------------------------------------------
 // El hogar de prueba
 // ---------------------------------------------------------------------------
 
-const producto = (id: string, name: string): CatalogEntry => ({
-  id,
-  name,
-  normalizedName: normalizeName(name),
-  defaultUnit: "ud",
-});
 const CATALOGO = [
   producto("patatas", "Patatas"),
   producto("huevos", "Huevos"),
@@ -482,9 +553,12 @@ seccion("El nombre más parecido del catálogo");
   ]);
   const lista = [...nombres, ...nombres];
   const buscar = trigramSearch(lista);
-  const recorrer = (nombre: string, umbral: number) => {
+  // Y descartando algunos: el que gana puede ser de los que no se aceptan.
+  const unoDeCadaTres = (sitio: number) => sitio % 3 === 0;
+  const recorrer = (nombre: string, umbral: number, vale?: (sitio: number) => boolean) => {
     let mejor: { sitio: number; parecido: number } | null = null;
     for (const [sitio, otro] of lista.entries()) {
+      if (vale && !vale(sitio)) continue;
       const parecido = trigramSimilarity(nombre, otro);
       if (parecido >= umbral && (mejor === null || parecido > mejor.parecido)) {
         mejor = { sitio, parecido };
@@ -501,7 +575,9 @@ seccion("El nombre más parecido del catálogo");
     "",
   ].flatMap((nombre) => [0.2, 0.4, 0.8].map((umbral) => ({ nombre, umbral })));
   const distintas = preguntas.filter(
-    ({ nombre, umbral }) => buscar(nombre, umbral) !== recorrer(nombre, umbral),
+    ({ nombre, umbral }) =>
+      buscar(nombre, umbral) !== recorrer(nombre, umbral) ||
+      buscar(nombre, umbral, unoDeCadaTres) !== recorrer(nombre, umbral, unoDeCadaTres),
   );
   const sinNadie = preguntas.filter((p) => buscar(p.nombre, p.umbral) === null).length;
   check("sale el mismo que recorriéndolo entero", distintas.length === 0, distintas.slice(0, 3));
