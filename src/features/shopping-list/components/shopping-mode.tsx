@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Check,
@@ -25,7 +25,7 @@ import {
   ResponsiveModalTitle,
 } from "@/components/ui/responsive-modal";
 import { Fab, fabButtonClass } from "@/components/layout/fab";
-import { useNavListBadge } from "@/components/layout/nav-list-count";
+import { usePublishListCount } from "@/components/layout/nav-list-count";
 import { ProductIcon } from "@/components/product-icon";
 import { ChainChip } from "@/components/chain-chip";
 import { cn } from "@/lib/utils";
@@ -298,11 +298,7 @@ export function ShoppingMode({
   // Esta pantalla se hace cargo del badge de la navbar mientras dura la compra.
   // No se ve (el modo compra tapa la nav), y es justo el motivo: sin reclamarlo,
   // el badge saldría a releer su cuenta con CADA artículo que se coge.
-  const badge = useNavListBadge();
-  useEffect(() => badge.claim(), [badge]);
-  useEffect(() => {
-    badge.publish(totalPending);
-  }, [badge, totalPending]);
+  usePublishListCount(totalPending);
 
   // L7 — Finalizar la compra desde aquí (al salir, el wake lock se libera en
   // el cleanup del efecto). Sin ids que revisar → vuelve a `/lista`.

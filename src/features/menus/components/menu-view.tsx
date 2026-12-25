@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { aiProvenanceAttrs } from "@/lib/ai/provenance";
@@ -46,7 +46,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getWeekDays, shiftWeek, todayLocalISO } from "@/lib/dates";
 import { actionErrorMessage, safeAction } from "@/lib/action-error";
-import { vibrateTick } from "@/lib/haptics";
 import { formatEuro } from "@/lib/money";
 import { normalizeName } from "@/lib/normalize";
 import { cn } from "@/lib/utils";
@@ -60,8 +59,6 @@ import type {
   RecipeCooking,
   SavedRecipe,
 } from "@/features/recipes/queries";
-import { addListItemsAction } from "@/features/shopping-list/actions";
-import type { RestockCandidate } from "@/features/shopping-list/queries";
 import type {
   MenuEntry,
   MenuPrefs,
@@ -71,22 +68,18 @@ import type {
 import type { SlotDef } from "../slots";
 import type { WeekBudgetWarning } from "../week-budget";
 import type { MissingCandidate } from "../missing";
-import { noDeductionsReason, type CookedDeduction } from "../cooked";
 import type { SkipReason } from "../skip-reason";
 import { CookedCheckinModal } from "./cooked-checkin-modal";
+import {
+  CookedDeductionsDrawer,
+  CookedDeductionsSteps,
+  deductionDescription,
+  deductionTitle,
+  useDeductionFlow,
+  type DeductionData,
+} from "./cooked-deductions-drawer";
 import { SkipReasonChips } from "./skip-reason-chips";
-import {
-  CookedDeductionsFields,
-  deductionCount,
-  deductionPayload,
-  initialDeductionQty,
-} from "./cooked-deductions-fields";
-import {
-  CookedRestockFields,
-  initialRestockSelection,
-  restockPayload,
-  restockToastMessage,
-} from "./cooked-restock-fields";
+import { runToggleCooked, useDishAnswers } from "./use-dish-answers";
 import { AiGenerateButton, SLOT_GENERATION_STEPS } from "./ai-generate-button";
 import { EntryActionTile } from "./entry-action-tile";
 import {
@@ -99,9 +92,7 @@ import { TodayStrip } from "./today-strip";
 import {
   addMenuEntryAction,
   addRecipeToSlotAction,
-  computeCookedDeductionsAction,
   computeMissingForMenuAction,
-  confirmCookedDeductionsAction,
   confirmMissingToListAction,
   copyPreviousWeekAction,
   duplicateMenuEntryAction,
@@ -111,85 +102,10 @@ import {
   removeMenuEntryAction,
   rerollMenuEntryAction,
   setEntrySkippedReasonAction,
-  toggleEntryCookedAction,
   toggleEntryPinnedAction,
   toggleEntrySkippedAction,
   updateMenuEntryAction,
 } from "../actions";
-
-/**
- * Marca (o desmarca) "cocinado" y, al marcar una entrada con receta, propone
- * descontar sus ingredientes del inventario (M2). Compartido por la acción
- * rápida de la celda (R1) y el botón del drawer de edición: los dos hacen
- * exactamente lo mismo y solo difieren en qué ocurre al terminar, así que la
- * secuencia (toggle → toast → proponer descuento) vive aquí una sola vez.
- *
- * `onResolved` recibe el nuevo `cooked_at` (la fecha de la entrada, o null al
- * desmarcar) cuando no hay nada que descontar; si lo hay, se llama en su lugar
- * a `onProposeDeductions`. El plato queda cocinado pase lo que pase con el
- * descuento: es opt-out por gesto.
- */
-async function runToggleCooked({
-  entryId,
-  cooked,
-  recipeId,
-  recipeName,
-  date,
-  onResolved,
-  onProposeDeductions,
-}: {
-  entryId: string;
-  cooked: boolean;
-  recipeId: string | null;
-  recipeName: string;
-  date: string;
-  onResolved: (cookedAt: string | null) => void;
-  onProposeDeductions: (recipeName: string, items: CookedDeduction[]) => void;
-}): Promise<void> {
-  const r = await safeAction(
-    toggleEntryCookedAction(entryId, cooked),
-    "No se pudo marcar el plato.",
-  );
-  if (r.error) {
-    toast.error(r.error);
-    return;
-  }
-  // Ya estaba cocinado (lo marcó otra persona, o una vista vieja): nada que
-  // descontar otra vez.
-  if (r.already) {
-    toast.info("Ya estaba marcado como cocinado.");
-    onResolved(date);
-    return;
-  }
-  // Al desmarcar (o si es texto libre) no se toca el inventario.
-  if (!cooked || !recipeId) {
-    toast.success(cooked ? "Marcado como cocinado" : "Ya no está cocinado");
-    onResolved(cooked ? date : null);
-    return;
-  }
-  toast.success("Marcado como cocinado");
-  const d = await safeAction(
-    computeCookedDeductionsAction(recipeId),
-    "No se pudo calcular el descuento.",
-  );
-  // El plato ya está marcado: si lo que falla es la propuesta, se dice y se da
-  // por resuelto, en vez de callarse como si no hubiera nada que descontar.
-  if (d.error) {
-    toast.error(d.error);
-    onResolved(date);
-    return;
-  }
-  const items = d.deductions ?? [];
-  if (items.some((it) => it.deductible)) {
-    onProposeDeductions(recipeName, items);
-    return;
-  }
-  // Nada que descontar: se DICE por qué. Callarse aquí era indistinguible de que
-  // la app no hubiera intentado nada, y encima tenía el motivo calculado.
-  const why = noDeductionsReason(items);
-  if (why) toast.info(why);
-  onResolved(date);
-}
 
 /** Estado de edición del drawer. `entryId === null` ⇒ añadir un plato nuevo. */
 type Editing = {
@@ -291,31 +207,9 @@ export function MenuView({
     menuId: string;
     candidates: MissingCandidate[];
   } | null>(null);
-  const [cookedDeductions, setCookedDeductions] = useState<{
-    recipeName: string;
-    items: CookedDeduction[];
-  } | null>(null);
-  // Acción rápida "Lo cocinamos" desde la celda (R1): el id que se está
-  // guardando (para el spinner de SU botón, no de todos).
-  const [markingId, setMarkingId] = useState<string | null>(null);
-  const [, startMarkCooked] = useTransition();
-  /*
-    Descarte de un plato de HOY desde la tira, con la pregunta del motivo detrás.
-    Vive aquí y no en `TodayStrip` por una razón concreta: la tira se dibuja según
-    lo que queda SIN resolver, así que en un hogar que solo planifica cena,
-    descartar el único plato del día la desmonta —y con ella se iría el estado de
-    la pregunta antes de poder contestarla—. Guardando el plato aquí, la tira se
-    queda montada mientras hay algo que preguntar (ver `showTodayStrip`).
-
-    Hace falta guardarlo entero, y no su id: `toggleEntrySkippedAction` revalida
-    `/menus`, y en la ruta revalidada Next devuelve la página ya re-renderizada en
-    la MISMA respuesta de la action (el modelo de una sola vuelta de Next 16). O
-    sea que en cuanto se escribe el descarte, el plato desaparece de `entries` y la
-    fila no se puede reconstruir de ahí.
-  */
-  const [skipAsking, setSkipAsking] = useState<MenuEntry | null>(null);
-  const [skippingId, setSkippingId] = useState<string | null>(null);
-  const [, startSkip] = useTransition();
+  // «Lo cocinamos» desde la celda o la tira, y «no se hizo» desde la tira.
+  const answers = useDishAnswers(entries);
+  const { skipAsking } = answers;
   // Repaso de platos pasados (R2): se abre desde el chip de la cabecera.
   const [checkinOpen, setCheckinOpen] = useState(false);
   // El panel de ajustes guarda aquí su estado: ver `useMenuSettingsState`.
@@ -328,23 +222,12 @@ export function MenuView({
     escondiendo. La clave lo remonta limpio al abrir.
   */
   const [checkinSession, setCheckinSession] = useState(0);
-  /*
-    Feedback inmediato de la acción rápida: el ✔ aparece en la celda antes de que
-    el servidor conteste y la capa optimista se desvanece sola cuando termina la
-    transición (con `router.refresh()` dentro, así que ya llega el dato real).
-    Si la action falla, el ✔ se retira igual: la verdad la tiene el servidor.
-  */
-  const [optimisticEntries, markCookedOptimistic] = useOptimistic(
-    entries,
-    (list: MenuEntry[], entryId: string) =>
-      list.map((e) => (e.id === entryId ? { ...e, cookedAt: e.date } : e)),
-  );
 
   const days = getWeekDays(weekStart);
   const today = todayLocalISO();
   // Varios platos por hueco: agrupamos por `date|slot` (ya vienen por posición).
   const bySlot = new Map<string, MenuEntry[]>();
-  for (const e of optimisticEntries) {
+  for (const e of answers.entries) {
     const key = `${e.date}|${e.slot}`;
     const list = bySlot.get(key);
     if (list) list.push(e);
@@ -582,78 +465,6 @@ export function MenuView({
     });
   }
 
-  /**
-   * "Lo cocinamos" a un toque desde la celda (R1), sin abrir el drawer: mismo
-   * flujo que el botón del drawer (misma action, mismo descuento propuesto).
-   * Solo marca; desmarcar sigue viviendo en el drawer para que un toque
-   * accidental no des-cocine un plato (el descuento no se revierte).
-   */
-  function quickMarkCooked(entry: MenuEntry) {
-    vibrateTick();
-    setMarkingId(entry.id);
-    startMarkCooked(async () => {
-      markCookedOptimistic(entry.id);
-      await runToggleCooked({
-        entryId: entry.id,
-        cooked: true,
-        recipeId: entry.recipeId,
-        recipeName: entry.recipeName ?? entry.freeText ?? "",
-        date: entry.date,
-        onResolved: () => router.refresh(),
-        onProposeDeductions: (recipeName, items) => {
-          setCookedDeductions({ recipeName, items });
-          router.refresh();
-        },
-      });
-      setMarkingId(null);
-    });
-  }
-
-  /**
-   * "No se hizo" a un toque desde la tira de hoy. Al terminar, la fila pregunta
-   * el motivo: es lo único que hace algo con el descarte —decide si el generador
-   * puede volver a proponer el plato la semana que viene— y a los dos segundos
-   * ya nadie se acuerda de qué plato era.
-   *
-   * No refresca: la action ya revalida `/menus`, así que la página vuelve
-   * re-renderizada en la misma respuesta.
-   */
-  function quickSkip(entry: MenuEntry) {
-    vibrateTick();
-    setSkippingId(entry.id);
-    startSkip(async () => {
-      const r = await safeAction(
-        toggleEntrySkippedAction(entry.id, true),
-        "No se pudo guardar.",
-      );
-      setSkippingId(null);
-      if (r.error) {
-        toast.error(r.error);
-        return;
-      }
-      toast.success("Anotado: no se hizo");
-      setSkipAsking(entry);
-    });
-  }
-
-  /** Motivo del descarte desde la tira: se guarda y la fila se despide. */
-  function pickSkipReason(entryId: string, reason: SkipReason | null) {
-    setSkippingId(entryId);
-    startSkip(async () => {
-      const r = await safeAction(
-        setEntrySkippedReasonAction(entryId, reason),
-        "No se pudo guardar el motivo.",
-      );
-      setSkippingId(null);
-      if (r.error) {
-        toast.error(r.error);
-        return;
-      }
-      toast.success("Motivo guardado");
-      setSkipAsking(null);
-    });
-  }
-
   /*
     El bloque de generar, en una variable porque se coloca en dos sitios según
     `ctaOnTop`: encima de la semana mientras haya huecos que llenar, y debajo
@@ -827,14 +638,14 @@ export function MenuView({
           today={today}
           entries={todayRows}
           cookableRecipeIds={cookableRecipeIds}
-          onMarkCooked={quickMarkCooked}
-          markingId={markingId}
+          onMarkCooked={answers.markCooked}
+          markingId={answers.markingId}
           skip={{
             askingFor: skipAsking?.id ?? null,
-            busyId: skippingId,
-            onSkip: quickSkip,
-            onPickReason: pickSkipReason,
-            onClose: () => setSkipAsking(null),
+            busyId: answers.skippingId,
+            onSkip: answers.skip,
+            onPickReason: answers.pickSkipReason,
+            onClose: answers.closeSkipReason,
           }}
         />
       ) : null}
@@ -1053,8 +864,8 @@ export function MenuView({
                               variant="ghost"
                               size="icon"
                               aria-label={`Marcar como cocinado: ${text}`}
-                              loading={markingId === entry.id}
-                              onClick={() => quickMarkCooked(entry)}
+                              loading={answers.markingId === entry.id}
+                              onClick={() => answers.markCooked(entry)}
                               className="h-auto min-h-11 w-full self-stretch rounded-t-none rounded-b-lg border-t-border text-muted-foreground @min-[9rem]:w-11 @min-[9rem]:rounded-l-none @min-[9rem]:rounded-r-lg @min-[9rem]:border-t-transparent @min-[9rem]:border-l-border print:hidden"
                             >
                               <CircleCheck aria-hidden className="size-5" />
@@ -1271,14 +1082,7 @@ export function MenuView({
         }}
       />
 
-      <CookedDeductionsDrawer
-        data={cookedDeductions}
-        onClose={() => setCookedDeductions(null)}
-        onDone={() => {
-          setCookedDeductions(null);
-          router.refresh();
-        }}
-      />
+      <CookedDeductionsDrawer {...answers.deductions} />
 
       {/* Fuera del bloque de generar, que cambia de sitio: ver `MenuSettings`. */}
       <MenuSettingsPanel
@@ -2494,269 +2298,6 @@ function MissingReviewDrawer({
             </Button>
           </ResponsiveModalClose>
         </ResponsiveModalFooter>
-      </ResponsiveModalContent>
-    </ResponsiveModal>
-  );
-}
-
-/**
- * "Lo cocinamos" descuenta ingredientes (M2). Lista los ingredientes con match y
- * stock (cantidad editable, prellenada con la de la receta) y, aparte, los que
- * no se pueden descontar (sin match, sin stock o unidad incompatible). Confirmar
- * ejecuta el descuento FIFO por caducidad. Es opt-out por gesto: el plato ya
- * quedó cocinado; "No descontar" cierra sin tocar el inventario.
- *
- * Si el descuento deja algo a cero o bajo mínimo, el modal NO se cierra: pasa a
- * un segundo paso que ofrece apuntarlo en la lista. Cerrar el círculo aquí es lo
- * que evita el viaje al supermercado sin lo que se acabó anteayer. Es un paso
- * dentro del MISMO modal —vista que sustituye a la anterior, como el "Mover a…"
- * del repaso— porque anidar `ResponsiveModal` hace que el segundo se cierre solo.
- */
-type DeductionData = { recipeName: string; items: CookedDeduction[] };
-
-/**
- * Estado del flujo «descontar → ¿lo apuntamos?» tras marcar un plato como
- * cocinado. Va en un hook y no dentro de un modal porque se pinta en dos
- * sitios: en su propio modal (el ✔ de la celda o de la tira, que no tienen
- * ningún panel abierto) y como VISTA del panel del plato (ver
- * `EditEntryDrawer`), que es la única forma de encadenarlo sin que se cierre
- * solo.
- */
-function useDeductionFlow(data: DeductionData | null, onDone: () => void) {
-  const [qty, setQty] = useState<Record<string, string>>({});
-  const [pending, startTransition] = useTransition();
-  /*
-    Segundo paso: lo que se ha quedado sin existencias al descontar. Que no sea
-    null significa además que el descuento YA está aplicado, así que a partir de
-    ahí cerrar de cualquier forma (botón o gesto) tiene que refrescar los datos.
-  */
-  const [restock, setRestock] = useState<RestockCandidate[] | null>(null);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-
-  // Al abrir con un conjunto nuevo, prellenar cantidades de los descontables.
-  const [lastKey, setLastKey] = useState<string | null>(null);
-  const key = data ? data.items.map((i) => i.key).join(",") : null;
-  if (key !== lastKey) {
-    setLastKey(key);
-    setQty(initialDeductionQty(data?.items ?? []));
-    setRestock(null);
-    setSelected(new Set());
-  }
-
-  const items = data?.items ?? [];
-  const count = deductionCount(items, qty);
-
-  function confirm() {
-    if (!data) return;
-    startTransition(async () => {
-      const r = await safeAction(
-        confirmCookedDeductionsAction(deductionPayload(items, qty)),
-        "No se pudo descontar del inventario.",
-      );
-      if (r.error) {
-        toast.error(r.error);
-        return;
-      }
-      const n = r.deducted ?? 0;
-      toast.success(
-        n === 0
-          ? "No se descontó nada"
-          : n === 1
-            ? "Descontado 1 ingrediente"
-            : `Descontados ${n} ingredientes`,
-      );
-      const ranOut = r.restock ?? [];
-      if (ranOut.length > 0) {
-        setRestock(ranOut);
-        setSelected(initialRestockSelection(ranOut));
-        return;
-      }
-      onDone();
-    });
-  }
-
-  function addToList() {
-    if (!restock) return;
-    startTransition(async () => {
-      const r = await safeAction(
-        addListItemsAction(restockPayload(restock, selected)),
-        "No se pudo apuntar en la lista.",
-      );
-      if (r.error) {
-        toast.error(r.error);
-        return;
-      }
-      toast.success(restockToastMessage(r));
-      onDone();
-    });
-  }
-
-  return {
-    items,
-    qty,
-    setQty,
-    restock,
-    selected,
-    setSelected,
-    pending,
-    count,
-    confirm,
-    addToList,
-    /** El descuento ya se escribió: cerrar tiene que refrescar. */
-    applied: restock !== null,
-  };
-}
-
-type DeductionFlow = ReturnType<typeof useDeductionFlow>;
-
-function deductionTitle(flow: DeductionFlow): string {
-  return flow.restock ? "¿Lo apuntamos?" : "Descontar del inventario";
-}
-
-function deductionDescription(
-  flow: DeductionFlow,
-  recipeName: string | undefined,
-): string {
-  return flow.restock
-    ? "Al cocinar se te ha terminado esto. Desmarca lo que no quieras apuntar."
-    : `Ajusta lo que has gastado de «${recipeName ?? ""}». Se descuenta del lote que caduca antes. Desmarcar «cocinado» no repone el stock.`;
-}
-
-/**
- * Los dos pasos (campos y botones), sin modal alrededor ni cabecera: quien los
- * monta pone el título con `deductionTitle`/`deductionDescription`.
- */
-function CookedDeductionsSteps({
-  flow,
-  onSkip,
-  onDone,
-}: {
-  flow: DeductionFlow;
-  /** «No descontar»: el plato se queda cocinado y la despensa, como estaba. */
-  onSkip: () => void;
-  onDone: () => void;
-}) {
-  const { restock, selected, setSelected, pending, count } = flow;
-  return (
-    <>
-      <div className="flex max-h-[55vh] flex-col gap-3 overflow-y-auto px-4">
-        {restock ? (
-          <CookedRestockFields
-            candidates={restock}
-            selected={selected}
-            onToggle={(productId, on) =>
-              setSelected((prev) => {
-                const next = new Set(prev);
-                if (on) next.add(productId);
-                else next.delete(productId);
-                return next;
-              })
-            }
-          />
-        ) : (
-          <CookedDeductionsFields
-            items={flow.items}
-            qty={flow.qty}
-            onQtyChange={(k, value) =>
-              flow.setQty((prev) => ({ ...prev, [k]: value }))
-            }
-          />
-        )}
-      </div>
-
-      <ResponsiveModalFooter className="gap-2">
-        {restock ? (
-          <>
-            <Button
-              type="button"
-              size="lg"
-              onClick={flow.addToList}
-              disabled={selected.size === 0}
-              loading={pending}
-            >
-              <ShoppingCart aria-hidden />
-              {/* Con `<= 1` el cero decía «Apuntar 1»: con nada marcado el botón
-                  (deshabilitado) prometía apuntar algo. */}
-              {pending
-                ? "Apuntando…"
-                : selected.size === 0
-                  ? "Apuntar en la lista"
-                  : selected.size === 1
-                    ? "Apuntar 1 en la lista"
-                    : `Apuntar ${selected.size} en la lista`}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={onDone}
-              disabled={pending}
-            >
-              Ahora no
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button
-              type="button"
-              size="lg"
-              onClick={flow.confirm}
-              disabled={count === 0}
-              loading={pending}
-            >
-              <Check aria-hidden />
-              {pending
-                ? "Descontando…"
-                : count === 0
-                  ? "Descontar"
-                  : count === 1
-                    ? "Descontar 1 ingrediente"
-                    : `Descontar ${count} ingredientes`}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={onSkip}
-              disabled={pending}
-            >
-              No descontar
-            </Button>
-          </>
-        )}
-      </ResponsiveModalFooter>
-    </>
-  );
-}
-
-/**
- * El descuento en su propio modal: para el ✔ de la celda o de la tira, que
- * marcan sin tener ningún panel abierto. Desde el panel del plato NO se usa
- * (ahí es una vista del mismo panel, ver `EditEntryDrawer`).
- */
-function CookedDeductionsDrawer({
-  data,
-  onClose,
-  onDone,
-}: {
-  data: DeductionData | null;
-  onClose: () => void;
-  onDone: () => void;
-}) {
-  const flow = useDeductionFlow(data, onDone);
-  return (
-    <ResponsiveModal
-      open={data !== null}
-      // Con el descuento ya aplicado, cerrar sin apuntar sigue necesitando
-      // refresco: el inventario cambió aunque no se apunte nada.
-      onOpenChange={(o) => !o && (flow.applied ? onDone() : onClose())}
-    >
-      <ResponsiveModalContent>
-        <ResponsiveModalHeader>
-          <ResponsiveModalTitle>{deductionTitle(flow)}</ResponsiveModalTitle>
-          <ResponsiveModalDescription>
-            {deductionDescription(flow, data?.recipeName)}
-          </ResponsiveModalDescription>
-        </ResponsiveModalHeader>
-        <CookedDeductionsSteps flow={flow} onSkip={onClose} onDone={onDone} />
       </ResponsiveModalContent>
     </ResponsiveModal>
   );

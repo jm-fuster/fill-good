@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
-import { ChefHat, CircleCheck, CircleX, Lightbulb } from "lucide-react";
+import { Lightbulb } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { MenuEntry } from "../queries";
 import type { SkipReason } from "../skip-reason";
 import { slotLabel } from "../slots";
-import { SkipReasonChips } from "./skip-reason-chips";
+import { DishAnswerButtons, SkipReasonQuestion } from "./dish-answers";
 
 /**
  * Lo de hoy, encima de la semana (E). Existe porque la tarjeta del día vive en
@@ -25,20 +25,16 @@ import { SkipReasonChips } from "./skip-reason-chips";
  *  - hoy ya todo resuelto → no se dibuja (no hay nada que decir que la tarjeta
  *    no diga ya).
  *
- * Las dos respuestas van juntas porque un plan de hoy se rompe tanto como se
- * cumple —se come fuera, se pide algo, no apetece—, y sin el «no» la única
- * salida era dejarlo sin contestar hasta que el repaso preguntara al día
- * siguiente. Descartar es un toque y el motivo es un segundo toque opcional en
- * la propia fila. Mover a otro día o quitarlo del menú siguen viviendo en el
- * panel del plato, que es quien tiene el selector de día: aquí solo se contesta
- * qué pasó.
+ * Descartar es un toque y el motivo es un segundo toque opcional en la propia
+ * fila. Mover a otro día o quitarlo del menú siguen viviendo en el panel del
+ * plato, que es quien tiene el selector de día: aquí solo se contesta qué pasó.
  *
  * Sí repite el nombre del plato que está debajo, y es a conciencia: una tira de
  * «lo siguiente» tiene que decir de qué habla. Lo que NO duplica es la función
  * —aquí no se edita ni se añade, para eso está la tarjeta—, así que el nombre va
  * como texto y no como botón.
  *
- * Toda la escritura la lleva `MenuView` (ver el prop `skip`): esta tira es
+ * Toda la escritura la lleva `MenuView` (con `useDishAnswers`): esta tira es
  * presentación. No es simetría, es que el estado de la pregunta del motivo tiene
  * que sobrevivir a que la tira se desmonte, y quien decide si la tira existe es
  * el padre.
@@ -124,25 +120,11 @@ export function TodayStrip({
                 <p className="line-clamp-2 text-sm text-muted-foreground">
                   <span className="text-xs">{slotLabel(entry.slot)}</span> {text}
                 </p>
-                {/*
-                  Sin motivo marcado: aquí la pregunta es de un solo disparo —al
-                  contestar, la fila se va— así que no hay nada que reflejar. El
-                  motivo ya guardado sí se ve pulsado en el panel del plato, que
-                  es donde se puede volver a mirar y corregir.
-                */}
-                <SkipReasonChips
-                  value={null}
+                <SkipReasonQuestion
                   busy={busy}
                   onPick={(reason) => skip.onPickReason(entry.id, reason)}
+                  onClose={skip.onClose}
                 />
-                <Button
-                  variant="ghost"
-                  onClick={skip.onClose}
-                  disabled={busy}
-                  className="self-start"
-                >
-                  Ahora no
-                </Button>
               </div>
             );
           }
@@ -163,60 +145,18 @@ export function TodayStrip({
                 </span>{" "}
                 {text}
               </p>
-              {/*
-                Ponerse a cocinar, de un toque y desde donde ya estás mirando qué
-                toca hoy. Es el tercer botón de una fila que nació con dos, y se
-                gana el sitio porque es la acción que se hace ANTES que las otras
-                dos: el ✓ y la ✗ contestan qué pasó, y esto es lo que pasa. Solo
-                sale si la receta tiene pasos que seguir; si no, no hay modo al
-                que entrar y el panel del plato sigue siendo el sitio de leerla.
-              */}
-              {cookable ? (
-                <Button
-                  asChild
-                  variant="outline"
-                  size="icon"
-                  aria-label={`Cocinar paso a paso: ${text}`}
-                  className="shrink-0 text-muted-foreground"
-                >
-                  <Link
-                    href={`/recetas/${entry.recipeId}/cocinar?entrada=${entry.id}`}
-                  >
-                    <ChefHat aria-hidden className="size-5" />
-                  </Link>
-                </Button>
-              ) : null}
-              {/* Mismo icono y mismo aria-label que la acción rápida de la
-                  tarjeta: es la misma acción, y verla distinta la haría parecer
-                  otra cosa. */}
-              <Button
-                variant="outline"
-                size="icon"
-                aria-label={`Marcar como cocinado: ${text}`}
-                loading={markingId === entry.id}
-                disabled={busy}
-                onClick={() => onMarkCooked(entry)}
-                className="shrink-0 text-muted-foreground"
-              >
-                <CircleCheck aria-hidden className="size-5" />
-              </Button>
-              {/*
-                El «no» va con el icono hermano del ✓ y no con el `CalendarOff`
-                que usa el panel: aquí los dos botones se leen juntos y de un
-                vistazo, y para eso tienen que ser de la misma familia. Cuál es
-                cuál, para quien no ve el icono, lo dice el `aria-label`.
-              */}
-              <Button
-                variant="outline"
-                size="icon"
-                aria-label={`No se hizo: ${text}`}
-                loading={busy}
-                disabled={markingId === entry.id}
-                onClick={() => skip.onSkip(entry)}
-                className="shrink-0 text-muted-foreground"
-              >
-                <CircleX aria-hidden className="size-5" />
-              </Button>
+              <DishAnswerButtons
+                entry={entry}
+                cookHref={
+                  cookable
+                    ? `/recetas/${entry.recipeId}/cocinar?entrada=${entry.id}`
+                    : null
+                }
+                marking={markingId === entry.id}
+                skipping={busy}
+                onCooked={() => onMarkCooked(entry)}
+                onSkip={() => skip.onSkip(entry)}
+              />
             </div>
           );
         })

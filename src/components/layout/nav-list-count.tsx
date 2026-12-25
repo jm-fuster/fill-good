@@ -5,6 +5,7 @@ import {
   Suspense,
   use,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -25,8 +26,8 @@ const BADGE_HEAL_MS = 400;
  * la navbar (bottom nav y sidebar). El servidor da la SEMILLA, pero el badge se
  * mantiene solo:
  *
- *  · si una vista de la lista está montada (`/lista` o el modo compra), ella
- *    publica la cuenta exacta en cada toque: cero viajes al servidor;
+ *  · si hay delante una pantalla con la lista (`/lista`, el modo compra u Hoy),
+ *    ella publica la cuenta exacta en cada toque: cero viajes al servidor;
  *  · si no, esta suscripción relee SOLO la cuenta cuando algo cambia.
  *
  * Antes cualquier cambio de la lista disparaba un `router.refresh()` desde aquí,
@@ -71,23 +72,15 @@ export function useNavListCount(): number {
 }
 
 /**
- * Control del badge para las vistas de la lista: mientras una está montada, ella
- * es la que sabe la cuenta exacta (incluye lo optimista que aún no ha
- * confirmado el servidor), así que la publica y silencia la relectura de aquí.
+ * Para las pantallas que tienen la lista delante (la lista, el modo compra y
+ * Hoy): mientras una está montada, ella es la que sabe la cuenta exacta (incluye
+ * lo optimista que aún no ha confirmado el servidor), así que la publica y
+ * silencia la relectura de aquí.
  */
-export function useNavListBadge(): BadgeControls {
+export function usePublishListCount(count: number): void {
   const controls = useContext(ControlsContext);
-  // Identidad estable: las vistas reclaman en un efecto, y si esto cambiara con
-  // cada cuenta nueva reclamarían y soltarían en bucle.
-  return useMemo(
-    () =>
-      controls ?? {
-        publish: () => {},
-        claim: () => () => {},
-        isClaimed: () => false,
-      },
-    [controls],
-  );
+  useEffect(() => controls?.claim(), [controls]);
+  useEffect(() => controls?.publish(count), [controls, count]);
 }
 
 /**

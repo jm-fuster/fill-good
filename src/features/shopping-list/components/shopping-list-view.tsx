@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import Link from "next/link";
 import {
   ArrowUpDown,
@@ -13,9 +13,7 @@ import {
   Store,
   Trash,
   TrendingDown,
-  X,
 } from "lucide-react";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -30,10 +28,9 @@ import {
 import { EmptyState } from "@/components/layout/empty-state";
 import { ActionBar } from "@/components/layout/action-bar";
 import { Fab, fabButtonClass } from "@/components/layout/fab";
-import { useNavListBadge } from "@/components/layout/nav-list-count";
+import { usePublishListCount } from "@/components/layout/nav-list-count";
 import { ProductIcon } from "@/components/product-icon";
 import { ChainChip } from "@/components/chain-chip";
-import { safeAction } from "@/lib/action-error";
 import { cn } from "@/lib/utils";
 import { vibrateTick } from "@/lib/haptics";
 import { useSwipeAction } from "@/hooks/use-swipe-action";
@@ -43,7 +40,7 @@ import type { StoreCategory } from "@/features/categories/queries";
 import { chainLabel } from "@/features/prices/chains";
 import type { ChainSavingsTip } from "@/features/prices/chain-savings";
 import { ScanTicketNudge } from "@/features/receipts/components/scan-ticket-nudge";
-import { formatPurchaseQuantity, listTotalLabel } from "@/lib/units";
+import { listTotalLabel } from "@/lib/units";
 import {
   usePersistedChoice,
   usePersistedFlag,
@@ -62,8 +59,6 @@ import type {
   PendingTicketTrip,
   Suggestion,
 } from "../queries";
-import { dismissSuggestionAction, restoreSuggestionAction } from "../actions";
-import { suggestionReasonLabel } from "../suggestion-reason";
 import { groupByCategory } from "../grouping";
 import { itemFromRow, type AddInput } from "../quick-add";
 import { AddItemsPicker } from "./add-items-picker";
@@ -72,7 +67,9 @@ import { ItemReorderList } from "./item-reorder-list";
 import { ListSyncNotice } from "./list-sync-notice";
 import { QuantityStepper } from "./quantity-stepper";
 import { QuickAddForm } from "./quick-add-form";
+import { SuggestionRow } from "./suggestion-row";
 import { useCheckout } from "./use-checkout";
+import { useSuggestions } from "./use-suggestions";
 import { CheckoutLabel } from "./checkout-label";
 import { EditListItemDrawer } from "./edit-list-item-drawer";
 
@@ -124,10 +121,6 @@ export function ShoppingListView({
   const [editItem, setEditItem] = useState<ListItem | null>(null);
   // L17 — Selector de altas (el «+»): el catálogo entero para marcar de golpe.
   const [adding, setAdding] = useState(false);
-  // Sugerencias descartadas en esta sesión: se ocultan al instante y el servidor
-  // las silencia un mes. Al llegar el refresh ya no vienen, así que el set solo
-  // cubre la ventana entre el clic y la respuesta.
-  const [dismissedIds, setDismissedIds] = useState<Set<string>>(new Set());
   // L10 — Agrupar por categoría (persistido en localStorage, por dispositivo).
   const [grouped, setGrouped] = usePersistedFlag("lista:grouped");
   // L14 — Modo reordenar (arrastrar artículos). Efímero, no se persiste.
@@ -147,60 +140,10 @@ export function ShoppingListView({
 
   const removeItem = (id: string) => removeFromList(list, id);
 
-  // Descartar una sugerencia: la silencia un mes en todo el hogar. Con
-  // "Deshacer", porque es un clic pequeño junto al de añadir y equivocarse aquí
-  // significaría no volver a ver ese producto sugerido en un mes.
-  function dismissSuggestion(s: Suggestion) {
-    setDismissedIds((prev) => new Set(prev).add(s.productId));
-    // `safeAction`: sin red, el rechazo llega como `{ error }` y revierte aquí
-    // mismo; antes se perdía y la sugerencia quedaba oculta sin silenciarse.
-    safeAction(
-      dismissSuggestionAction(s.productId),
-      "No se pudo descartar la sugerencia.",
-    ).then((r) => {
-      if (r?.error) {
-        setDismissedIds((prev) => {
-          const next = new Set(prev);
-          next.delete(s.productId);
-          return next;
-        });
-        toast.error(r.error);
-        return;
-      }
-      toast(`${s.name} descartado`, {
-        duration: 5000,
-        action: {
-          label: "Deshacer",
-          onClick: () => {
-            setDismissedIds((prev) => {
-              const next = new Set(prev);
-              next.delete(s.productId);
-              return next;
-            });
-            safeAction(
-              restoreSuggestionAction(s.productId),
-              "No se pudo recuperar la sugerencia.",
-            ).then((res) => {
-              if (res?.error) toast.error(res.error);
-            });
-          },
-        },
-      });
-    });
-  }
-
   const pending = allItems.filter((i) => !i.isChecked);
   const done = allItems.filter((i) => i.isChecked);
 
-  // El badge de la navbar lo publica esta pantalla mientras está montada: aquí se
-  // sabe la cuenta exacta (también lo que aún no se ha enviado) y sale gratis, en
-  // vez de que el badge relea por su cuenta con cada cambio.
-  const badge = useNavListBadge();
-  const pendingCount = pending.length;
-  useEffect(() => badge.claim(), [badge]);
-  useEffect(() => {
-    badge.publish(pendingCount);
-  }, [badge, pendingCount]);
+  usePublishListCount(pending.length);
 
   // Tienda con la que se miran los pasillos: la MISMA elección que el modo
   // compra, no una propia de esta pantalla (ver `aisle-view.ts`). Aquí solo
@@ -213,14 +156,10 @@ export function ShoppingListView({
   // orden cambia aquí) y con dos tiendas o más, igual que en el modo compra.
   const showStorePicker = grouped && storeOptions.length >= 2;
 
-  // Productos ya en la lista, para no sugerirlos. El servidor los manda todos: así
-  // al quitar uno vuelve a ofrecerse sin tener que preguntar.
   const onListProductIds = new Set<string>();
   for (const i of allItems) if (i.productId) onListProductIds.add(i.productId);
-
-  const visibleSuggestions = suggestions.filter(
-    (s) => !onListProductIds.has(s.productId) && !dismissedIds.has(s.productId),
-  );
+  const { suggestions: visibleSuggestions, dismiss: dismissSuggestion } =
+    useSuggestions(suggestions, onListProductIds);
 
   // L14 — Modo reordenar: vista enfocada solo con los pendientes arrastrables.
   if (reordering && pending.length > 0) {
@@ -741,12 +680,7 @@ function SavingsBadge({ tip }: { tip: ChainSavingsTip }) {
   );
 }
 
-/**
- * Lo que te falta: caducado, bajo mínimo, agotado o toca reponer. En lista y no
- * en chips sueltos porque cada fila tiene que caber el motivo —una sugerencia
- * sin explicar por qué aparece se ignora— y un «Descartar» con área táctil de
- * verdad al lado del de añadir.
- */
+/** Lo que te falta: caducado, bajo mínimo, agotado o toca reponer. */
 function Suggestions({
   suggestions,
   onAdd,
@@ -764,66 +698,14 @@ function Suggestions({
     <section className="rounded-xl border border-dashed p-3">
       <h2 className="mb-1 text-sm font-medium">Te puede faltar</h2>
       <ul className="flex flex-col gap-0.5">
-        {visible.map((s) => {
-          // La cantidad sugerida ya viene contada en packs, así que se nombra
-          // como tal y se acompaña de a cuántas unidades equivale.
-          const qtyLabel = formatPurchaseQuantity(
-            s.suggestedQuantity,
-            s.unit,
-            s.packSize,
-          );
-          const total = listTotalLabel(
-            s.suggestedQuantity,
-            s.unit,
-            null,
-            s.packSize,
-          );
-          return (
-            <li key={s.productId} className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() =>
-                  onAdd({
-                    kind: "product",
-                    productId: s.productId,
-                    name: s.name,
-                    quantity: s.suggestedQuantity,
-                    unit: s.unit,
-                  })
-                }
-                className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-lg px-1 text-left transition-colors hover:bg-muted"
-                aria-label={`Añadir ${qtyLabel} de ${s.name}${total ? ` ${total}` : ""}`}
-              >
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                  <Plus className="size-4" aria-hidden />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">
-                    {s.name}
-                  </span>
-                  <span className="block text-xs text-muted-foreground">
-                    {suggestionReasonLabel(s)}
-                  </span>
-                </span>
-                {/* En una línea, no apilado: apilarlo hacía más alta justo la
-                    fila con pack y desalineaba la columna de números, así que la
-                    sugerencia que más destacaba era la que traía envase, no la
-                    más urgente. */}
-                <span className="shrink-0 whitespace-nowrap text-sm tabular-nums text-muted-foreground">
-                  {total ? `${qtyLabel} ${total}` : qtyLabel}
-                </span>
-              </button>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Descartar ${s.name}`}
-                onClick={() => onDismiss(s)}
-              >
-                <X aria-hidden className="text-muted-foreground" />
-              </Button>
-            </li>
-          );
-        })}
+        {visible.map((s) => (
+          <SuggestionRow
+            key={s.productId}
+            suggestion={s}
+            onAdd={onAdd}
+            onDismiss={onDismiss}
+          />
+        ))}
       </ul>
       {hidden > 0 || showAll ? (
         <Button
