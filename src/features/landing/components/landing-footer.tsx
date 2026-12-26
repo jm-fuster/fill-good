@@ -16,7 +16,7 @@ export async function LandingFooter() {
       <PageContainer className="px-4 sm:px-6">
         <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <NivelLogo className="h-8 w-auto" />
+            <NivelLogo className="h-8 w-auto text-ink" />
             <p className="text-sm text-muted-foreground">Compra lo justo, ahorra más.</p>
           </div>
 
