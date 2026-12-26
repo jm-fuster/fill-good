@@ -4,6 +4,8 @@ import { cleanStepText } from "./ai-draft";
 import { MAX_RECIPE_STEP_LENGTH } from "./limits";
 import {
   capitalize,
+  entriesIn,
+  ENTRY_END,
   isUnmeasured,
   NUMBER,
   PART,
@@ -38,16 +40,27 @@ export type PastedRecipe = {
   steps: string[];
 };
 
+/** Las partes de una receta, tal como venían escritas. */
+export type RecipeParts = {
+  title: string | null;
+  servings: number | null;
+  ingredients: string[];
+  steps: string[];
+};
+
 const INGREDIENTS = "(?:los )?ingredientes";
 const STEPS =
-  "(?:preparaci[oó]n|elaboraci[oó]n|paso a paso|procedimiento|instrucciones|m[eé]todo|realizaci[oó]n|pasos|(?:modo|forma|manera) de (?:prepar|hac|elabor|cocin)\\p{L}*|c[oó]mo (?:se )?(?:prepar|hac|elabor|cocin)\\p{L}*)";
+  "(?:preparaci[oó]n|elaboraci[oó]n|(?:la receta,? |el )?paso a paso|procedimiento|instrucciones|m[eé]todo|realizaci[oó]n|pasos|(?:modo|forma|manera) de (?:prepar|hac|elabor|cocin)\\p{L}*|c[oó]mo (?:se )?(?:prepar|hac|elabor|cocin)\\p{L}*(?! que ))";
 /** Lo que una web pone alrededor y no es ni un ingrediente ni un paso. */
 const OTHERS =
   "(?:utensilios|al[eé]rgenos|(?:informaci[oó]n|valor(?:es)?|tabla) nutricional(?:es)?|introducci[oó]n|libro (?:de procedencia|recomendado)|comentarios|etiquetas)";
 
 type Part = "intro" | "ingredients" | "steps" | "others";
+/** «Los ingredientes secos se mezclan en un bol» no es ningún rótulo. */
+const NOT_A_HEADING =
+  "(?!(?: \\p{L}+){0,2} (?:se|deben|tienen|han|van|son|est[aá]n) [^:]*$)";
 const HEADINGS: [Part, RegExp][] = [
-  ["ingredients", re(`^\\P{L}*${INGREDIENTS}(?!\\p{L})(.*)$`, "iu")],
+  ["ingredients", re(`^\\P{L}*${INGREDIENTS}(?!\\p{L})${NOT_A_HEADING}(.*)$`, "iu")],
   ["steps", re(`^\\P{L}*${STEPS}(?!\\p{L})(.*)$`, "iu")],
   ["others", re(`^\\P{L}*${OTHERS}(?!\\p{L})(.*)$`, "iu")],
 ];
@@ -61,7 +74,9 @@ const PEOPLE =
   "(?:personas?|comensales|raci[oó]n(?:es)?|rac\\.|porci[oó]n(?:es)?|pax)";
 const SERVINGS = re(
   `(?:(?:para|rinde|de) )?(?:un[oa]s )?(${NUMBER})(?:\\s?(?:[-–—/]|a|o)\\s?${NUMBER})?\\s?${PEOPLE}(?!\\p{L})` +
-    `|${PEOPLE}\\s?:?\\s?(\\d+)(?:\\s?[-–—]\\s?\\d+)?` +
+    // «Preparación: 15 minutos» también acaba en «ración».
+    // «Raciones: 4», pero no «personas 10 min» ni «por ración: 47 g».
+    `|(?<!\\p{L})${PEOPLE}\\s?:?\\s?(\\d+)(?![\\d.,]*\\s?(?:\\d|%|['’]|(?:m|min|mins|minutos?|h|horas?|g|gr|kg|ml|kcal|cal)(?!\\p{L})))(?:\\s?[-–—]\\s?\\d+)?` +
     "|(?<=ingredientes.*)para (\\d+)(?=\\s*(?:[):.]|$))",
   "iu",
 );
@@ -75,7 +90,7 @@ const FACT =
 /** «Preparación» es un dato con sus minutos al lado y, sin ellos, el rótulo de los pasos. */
 const TIMED = "(?:preparaci[oó]n|elaboraci[oó]n)";
 /** «Tiempo: 40 min», «Dificultad: fácil», «35 minutos». */
-const IS_FACT = re(
+export const IS_FACT = re(
   `^\\P{L}*(?:${FACT}(?!\\p{L})[^:\\d]{0,30}:?\\s*(?:${DURATION}|${LEVEL})?|${TIMED}:?\\s*${DURATION}|${DURATION}|${LEVEL})\\P{L}*$`,
   "iu",
 );
@@ -91,7 +106,7 @@ const SPLIT_FACT = re(
 const SUBHEADING = re(`^\\P{L}*(?:[^\\d,:]+:|${SECTION})$`, "iu");
 
 const VERB =
-  "(?:pel|cort|pi[cq]u?|troce|lav|escurr|bat|mezcl|añad|agreg|incorpor|(?:pre)?cali?ent|horne|h[ei]e?rv|coc|cocin|cuec|cocem|sofr[ií]?|fr[eií]|dor|salte|rehog|sirv|serv|dej|retir|remuev|remov|reserv|prepar|tap|cubr|vi?ert|ech|introdu[cz]c?|sa[cq]u?|met|amas|estir|rellen|decor|espolvore|salpim[ei]e?nt|sazon|aliñ|tritur|licu|derr[ei]i?t|fund|engras|unt|mont|enfr[ií]|repos|congel|colo[cq]u?|dis[ou]e?lv|integr|limpi|marin|adob|as|part|rall|exprim|emplat|empan|reboz|form|volt[eé]|bañ|tu?[eo]st|hidrat|remoj|roc|comi?en[zc]|empi?e[zc]|hac|ha[gz]|pon|pong)";
+  "(?:pel|cort|pi[cq]u?|troce|lav|escurr|bat|mezcl|añad|agreg|incorpor|(?:pre)?cali?ent|horne|h[ei]e?rv|coc|cocin|cuec|cocem|sofr[ií]?|fr[eií]|dor|salte|rehog|sirv|serv|dej|retir|remuev|remov|reserv|prepar|tap|cubr|vi?ert|ech|introdu[cz]c?|sa[cq]u?|met|amas|estir|rellen|decor|espolvore|salpim[ei]e?nt|sazon|aliñ|tritur|licu|derr[ei]i?t|fund|engras|unt|mont|enfr[ií]|repos|congel|colo[cq]u?|dis[ou]e?lv|integr|limpi|marin|adob|as|part|rall|exprim|emplat|empan|reboz|form|volt[eé]|bañ|tu?[eo]st|hidrat|remoj|roc|comi?en[zc]|empi?e[zc]|hac|ha[gz]|pon|pong|elabor)";
 /**
  * Una frase que cuenta qué hacer: «Pelamos las patatas», «En una sartén…». Es como se
  * sabe que han empezado los pasos cuando la receta no lo dice. Al verbo en imperativo le
@@ -100,19 +115,23 @@ const VERB =
 const INSTRUCTION = re(
   `^\\P{L}*(?:${VERB}(?:[aeií]r|[aeí]mos|imos|[aei]remos)(?:l[aeo]s?|se)?(?!\\p{L})` +
     `|${VERB}(?:[aei]d|[ae]s?|[ae]n|o|)(?:l[aeo]s?)?(?:,| (?:el|las?|los|una?|unos|unas|en|con|al?|tod[oa]s?|bien|durante|hasta|muy|aparte|primero|y|sobre|por|cada|que|\\d+)(?!\\p{L}))` +
-    "|(?:se|cuando|mientras|a continuaci[oó]n|despu[eé]s|luego|primero|una vez|por [uú]ltimo|finalmente|ahora|entonces|en (?:una?|el|la|otr[oa])|con (?:el|la|ayuda)|tras) )",
+    "|(?:se|dar(?:l[ae]s?)?|damos|dal[ae]s?|cuando|mientras|a continuaci[oó]n|despu[eé]s|luego|primero|una vez|por [uú]ltimo|finalmente|ahora|entonces|para (?:ello|empezar|comenzar|terminar|acabar|finalizar)|en \\p{L}+ lugar|en (?:una?|el|la|otr[oa])|con (?:el|la|ayuda)|tras|los ingredientes(?: \\p{L}+)? se),? )",
   "iu",
 );
 /** Sin cantidad delante, un trozo tan largo no es un ingrediente. */
 const SENTENCE_WORDS = 12;
 const SENTENCE_END = /(?<=[.!])\s+(?=\p{Lu}|\d+[.)]\s)/u;
 
-function isInstruction(line: string): boolean {
+export function isInstruction(line: string): boolean {
   if (INSTRUCTION.test(line)) return true;
   if (/^\P{L}*\d/u.test(line)) return false;
   const chunks = line.replace(/\([^()]*\)/g, " ").split(/[,;:]/);
   return chunks.some((chunk) => tidy(chunk).split(" ").length >= SENTENCE_WORDS);
 }
+
+/** ¿Hay alguna frase que diga qué hacer? Que sea larga aquí no basta. */
+export const tellsWhatToDo = (text: string) =>
+  text.split(SENTENCE_END).some((sentence) => INSTRUCTION.test(sentence));
 
 /** «… y 1 sobre de levadura. Se mezcla todo y al horno»: la lista y los pasos. */
 function splitAtInstruction(line: string): string[] {
@@ -123,7 +142,7 @@ function splitAtInstruction(line: string): string[] {
     : [line];
 }
 
-function linesOf(text: string): string[] {
+export function linesOf(text: string): string[] {
   return text
     .replace(/\p{Cf}/gu, "")
     .replace(INLINE_HEADING, (match, stop: string, at: number, whole: string) => {
@@ -145,7 +164,7 @@ function linesOf(text: string): string[] {
 }
 
 /** El apartado que abre una línea y lo que trae detrás: «Ingredientes: 4 huevos y sal». */
-function headingOf(line: string): { part: Part; content: string } | null {
+export function headingOf(line: string): { part: Part; content: string } | null {
   for (const [part, heading] of HEADINGS) {
     const rest = heading.exec(line)?.[1].replace(SERVINGS, " ").trim();
     if (rest === undefined) continue;
@@ -153,10 +172,13 @@ function headingOf(line: string): { part: Part; content: string } | null {
     // «Preparación Pelamos las patatas…», que ha perdido el salto de línea.
     const isContent =
       /^\P{L}*\d/u.test(label) || (part === "steps" && isInstruction(label));
-    return { part, content: (isContent ? rest : after).trim() };
+    const content = (isContent ? rest : after).trim();
+    // «Paso a paso: cómo preparar arroz con leche» es todo rótulo.
+    return { part, content: HEADING_AGAIN.test(content) ? "" : content };
   }
   return null;
 }
+const HEADING_AGAIN = re(`^\\P{L}*${STEPS}(?!\\p{L})[^.]{0,80}$`, "iu");
 
 /** De lo que casi nunca se dice cuánto: «sal», «huevo para pintar». */
 const SELDOM_MEASURED = /^(?:sal|pimienta|aceite)(?!\p{L})| para \p{L}+r$/iu;
@@ -227,7 +249,7 @@ function withoutRepeats(ingredients: PastedIngredient[]): PastedIngredient[] {
 /** «1», «Paso 1»: el número en su propia línea. */
 const STEP_NUMBER = /^\P{L}*(?:paso )?\d{1,2}\P{L}*$/iu;
 /** «Sirve los crepes | Hogarmania», «Foto: Ana»: el pie de una foto. */
-const CAPTION = /^(?:[^.|]+ \| [^.|]+|fotos?:.*)$/i;
+export const CAPTION = /^(?:[^.|]+ \| [^.|]+|fotos?:.*)$/i;
 const TIPS = /^(?:notas?|consejos?|trucos?)(?: y (?:consejos|trucos))?$/i;
 
 /** El que no se podría guardar de largo, en varios, sin partir ninguna frase. */
@@ -255,7 +277,8 @@ function readSteps(lines: string[]): string[] {
       isNew = true;
       continue;
     }
-    const step = cleanStepText(line);
+    // «… hasta que esté lista.Coloca la masa»: hay webs que se comen el espacio.
+    const step = cleanStepText(line.replace(/(?<=\p{Ll}{2}[.!?])(?=\p{Lu}[\p{Ll}\s])/gu, " "));
     if (!step) continue;
     if (TIPS.test(step)) isNumbered = false;
     if (TIPS.test(step) || /^[^.]{1,60}:$/.test(step)) {
@@ -278,17 +301,17 @@ function readSteps(lines: string[]): string[] {
   return all.flatMap(splitLongStep).map(capitalize);
 }
 
-function servingsIn(line: string): number | null {
+export function servingsIn(line: string): number | null {
   const match = SERVINGS.exec(line);
   const servings = match && Math.floor(valueOf(match[1] ?? match[2] ?? match[3]));
   return servings && servings <= 99 ? servings : null;
 }
 const withoutServings = (line: string) =>
   tidy(line.replace(SERVINGS, " ").replace(/\(\s*\)/g, " "));
-const isOnlyServings = (line: string) => !/\p{L}/u.test(withoutServings(line));
+export const isOnlyServings = (line: string) => !/\p{L}/u.test(withoutServings(line));
 
 /** «Receta de tortilla de patatas para 4 personas» → «Tortilla de patatas». */
-function readTitle(line: string | undefined): string | null {
+function readTitle(line: string | null): string | null {
   const text = (line ?? "").replace(/^\P{L}*(?:receta (?:de|para) )?/iu, "");
   const title = withoutServings(/\p{Ll}/u.test(text) ? text : text.toLowerCase());
   // Más largo, o acabado en punto, es el principio de un artículo.
@@ -369,15 +392,29 @@ export function readRecipeText(
     if (part === "intro" && !hasIngredients) part = "ingredients";
   }
 
+  const parts = {
+    title: found.intro[0] ?? null,
+    servings,
+    ingredients: found.ingredients,
+    steps: found.steps,
+  };
+  return { ...readRecipeParts(parts, catalog), isLabelled: hasIngredients };
+}
+
+/** Lo mismo, si ya se sabe qué es cada línea. */
+export function readRecipeParts(
+  { title, servings, ingredients, steps }: RecipeParts,
+  catalog: CatalogProduct[],
+): PastedRecipe {
   return {
-    isLabelled: hasIngredients,
-    title: readTitle(found.intro[0]),
+    isLabelled: true,
+    title: readTitle(title),
     servings,
     ingredients: withoutRepeats(
-      joinAmounts(found.ingredients.filter((line) => !SUBHEADING.test(line))).flatMap(
-        (line) => readIngredientLine(line, catalog),
-      ),
+      joinAmounts(ingredients.filter((line) => !SUBHEADING.test(line)))
+        .flatMap((line) => (entriesIn(line) > 2 ? line.split(ENTRY_END) : [line]))
+        .flatMap((line) => readIngredientLine(line, catalog)),
     ),
-    steps: readSteps(found.steps),
+    steps: readSteps(steps),
   };
 }

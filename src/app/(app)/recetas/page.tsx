@@ -63,7 +63,7 @@ export default async function RecetasPage() {
           <EmptyState
             icon={BookOpen}
             title="Aún no tienes recetas"
-            description="Explora el pack de recetas de abajo para empezar, añade las tuyas o guarda las que genere la IA."
+            description="Explora el pack de recetas de abajo para empezar, escribe las tuyas, trae las de otras webs con su enlace o guarda las que genere la IA."
             action={
               <Button asChild>
                 <Link href="/recetas/nueva">

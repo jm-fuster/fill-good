@@ -54,9 +54,10 @@ lateral y las hojas que suben desde abajo, diálogos centrados.
   casa y lo que ya está en la lista, y respeta reglas del tipo «lentejas al
   menos una vez por semana». La app calcula lo que cuesta la semana y apunta en
   la lista lo que falta.
-- Las recetas tienen modo cocinado: paso a paso, con temporizadores sacados del
-  propio texto, y al terminar propone qué descontar de la despensa. La IA rellena
-  las cantidades y los pasos que falten.
+- Las recetas se escriben, se pegan enteras o se traen de otra web con solo pegar
+  su enlace, sin IA. Tienen modo cocinado: paso a paso, con temporizadores
+  sacados del propio texto, y al terminar propone qué descontar de la despensa.
+  La IA rellena las cantidades y los pasos que falten.
 - Un hogar se comparte con un código de invitación, y una misma persona puede
   estar en varios.
 - La skill de Alexa, de momento en modo desarrollo, lleva la despensa sin tocar
@@ -190,6 +191,7 @@ defiende una regla que ni el compilador ni el lint pueden ver:
 | `check:ticket` | La revisión de un ticket: qué se reconoce al leerlo, que un producto nuevo no sea una decisión, por qué parecidos se pregunta y que lo que se lee sea lo que entra |
 | `check:receta-ia` | Que la IA complete cantidades sin renombrar los ingredientes |
 | `check:receta-pegada` | Cómo se lee una receta copiada de una web o de un mensaje, y a qué campo va cada cosa |
+| `check:receta-enlace` | Pegar el enlace de una receta: a qué direcciones se deja ir al servidor, qué líneas de la página son la receta y cómo queda el formulario |
 | `check:alexa` | El estado de la conversación con Alexa |
 | `check:acciones` | Que un módulo `"use server"` solo exporte acciones |
 

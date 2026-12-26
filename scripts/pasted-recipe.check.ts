@@ -117,7 +117,11 @@ lineas([
   ["2 cucharadas de postre de miel", "Miel · 20 ml"],
   // «De café» es la cuchara si detrás viene otra cosa.
   ["una cucharadita de café de canela", "Canela · 5 ml"],
+  ["1 cucharada de café de canela", "Canela · 5 ml"],
+  ["1 cucharada de café pimentón", "Pimentón · 5 ml"],
   ["una cucharadita de café", "Café · 5 ml"],
+  ["1 cucharada de café soluble", "Café soluble · 15 ml"],
+  ["2 cs de tomate frito", "Tomate frito · 30 ml"],
   ["1 taza de arroz", "Arroz · 250 ml"],
   ["medio vaso de vino blanco", "Vino blanco · 100 ml"],
   ["1 vasito de vino blanco", "Vino blanco · 100 ml"],
@@ -156,6 +160,10 @@ lineas([
   ["Sal c/s", "Sal"],
   ["Un chorrito de aceite", "Aceite"],
   ["Un buen puñado de perejil", "Perejil"],
+  // Sin su «de».
+  ["1 chorro vino blanco", "Vino blanco"],
+  ["una pizca orégano", "Orégano"],
+  ["Abundante perejil picado", "Perejil"],
   ["", ""],
   ["—", ""],
 ]);
@@ -182,6 +190,12 @@ lineas([
   // Lo que pesan, dicho aparte, no cambia cuántos son.
   ["2 muslos de pollo, unos 450 g", "Muslos de pollo · 2 ud"],
   ["1 lata de tomate de 400 g", "Lata de tomate · 1 ud"],
+  // Lo que se comenta detrás de dos puntos, de una coma o entre rayas.
+  ["180 ml de nata: la distinguirás por su color", "Nata · 180 ml"],
+  ["200 g de fresas —pesadas ya limpias—", "Fresas · 200 g"],
+  ["1 pimiento verde, que esté bien terso", "Pimiento verde · 1 ud"],
+  // De dos que valen, la primera, pero la cantidad es de las dos.
+  ["Aceite de oliva o de girasol 125 ml", "Aceite de oliva · 125 ml"],
 ]);
 
 seccion("Y lo que sí lo es se queda");
@@ -204,12 +218,23 @@ lineas([
   ["4 huevos, 3 patatas y 1 cebolla", "Huevos · 4 ud | Patatas · 3 ud | Cebollas · 1 ud"],
   ["Para la masa: 200 g de harina, 100 g de mantequilla", "Harina · 200 g | Mantequilla · 100 g"],
   ["Relleno: 3 huevos y nata", "Huevos · 3 ud | Nata"],
+  ["1 kg de verdura: puerro, nabo y apio", "Puerro | Nabo | Apio"],
+  // Lo que va delante de la lista no es ninguno.
+  ["Para hacerlo necesitas 200 g de garbanzos y 1 cebolla", "Garbanzos · 200 g | Cebollas · 1 ud"],
+  // Ese punto no acaba nada.
+  ["1 lubina de aprox. 400 g, 2 patatas y 1 cebolla", "Lubina · 1 ud | Patatas · 2 ud | Cebollas · 1 ud"],
 ]);
 
 seccion("Opcional");
 lineas([
   ["Perejil fresco picado (opcional)", "Perejil fresco ?"],
   ["Opcional: 1 guindilla", "Guindilla · 1 ud ?"],
+  ["Opcionales: piparras, anchoas", "Piparras ? | Anchoas ?"],
+  // Lo dice de uno, no de todos.
+  ["Sal, 100 ml de vino tinto (opcional), laurel", "Sal | Vino tinto · 100 ml ? | Laurel"],
+  ["1 cebolla; 1 guindilla (opcional)", "Cebollas · 1 ud | Guindilla · 1 ud ?"],
+  // Lo es ese poco más, no el azúcar.
+  ["100 g de azúcar (y más para cubrir, opcionalmente)", "Azúcar · 100 g"],
 ]);
 
 // ---------------------------------------------------------------------------
@@ -417,6 +442,48 @@ Calorías 200 kcal`,
       "Huevos · 2 ud",
       "Bate los huevos. | Para la salsa: Reduce el vino. | Trucos: Usa huevos frescos.",
     ],
+    [
+      "un paso que empieza por «Los ingredientes» no es un rótulo",
+      `Galletas de avena
+
+Ingredientes
+200 g de avena
+2 plátanos
+
+Preparación: 15 minutos
+Los ingredientes secos se mezclan en un bol.
+Dar forma a las galletas y al horno.`,
+      "Galletas de avena (?)",
+      "Avena · 200 g | Plátanos · 2 ud",
+      "Los ingredientes secos se mezclan en un bol. | Dar forma a las galletas y al horno.",
+    ],
+    [
+      "de un tirón, con puntos y sin el espacio de detrás",
+      `Bizcocho de yogur
+Ingredientes
+3 huevos. 1 yogur. 250 g de harina. Sal al gusto.
+Paso a paso: cómo hacer bizcocho de yogur
+Mezcla todo hasta que quede fino.Vierte la masa en un molde.
+Hornea 35 minutos.`,
+      "Bizcocho de yogur (?)",
+      "Huevos · 3 ud | Yogures · 1 ud | Harina · 250 g | Sal",
+      "Mezcla todo hasta que quede fino. Vierte la masa en un molde. | Hornea 35 minutos.",
+    ],
+    [
+      "los minutos y los gramos no son raciones",
+      `Crema de calabaza
+Personas 10 min
+Por ración: 47 g de hidratos
+Ingredientes
+500 g de calabaza
+1 puerro
+Preparación
+Cuece la calabaza y el puerro.
+Tritura.`,
+      "Crema de calabaza (?)",
+      "Calabaza · 500 g | Puerro · 1 ud",
+      "Cuece la calabaza y el puerro. | Tritura.",
+    ],
   ];
   for (const [que, texto, ...esperado] of recetas) {
     const sale = lee(texto);
@@ -452,7 +519,9 @@ seccion("Dónde cae lo pegado");
 // ---------------------------------------------------------------------------
 const VACIO: RecipeDraft = {
   name: "",
+  description: "",
   servings: "2",
+  minutes: "",
   asksServings: false,
   rows: [{ key: 0, name: "", quantity: "", unit: "none", optional: false, productId: null }],
   steps: [{ key: 0, text: "" }],
@@ -465,6 +534,7 @@ const fila = (key: number, name: string, quantity = "") => ({
 });
 /** Una con lo suyo, y una fila en blanco en medio. */
 const EMPEZADA: RecipeDraft = {
+  ...VACIO,
   name: "Mis lentejas",
   servings: "3",
   asksServings: false,

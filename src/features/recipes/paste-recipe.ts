@@ -1,13 +1,20 @@
 import type { CatalogProduct } from "@/features/shopping-list/queries";
 import type { UnitType } from "@/lib/supabase/types";
-import { MAX_RECIPE_INGREDIENTS, MAX_RECIPE_STEPS } from "./limits";
+import {
+  MAX_RECIPE_DESCRIPTION,
+  MAX_RECIPE_INGREDIENTS,
+  MAX_RECIPE_MINUTES,
+  MAX_RECIPE_STEPS,
+} from "./limits";
 import type { PastedIngredient } from "./read-ingredient-line";
-import { readRecipeText } from "./read-recipe-text";
+import { readRecipeText, type PastedRecipe } from "./read-recipe-text";
+import { withLink } from "./recipe-link";
 
 /**
- * Qué hace el formulario de una receta con un texto pegado. Da igual en qué campo caiga:
- * los ingredientes van a los ingredientes y la preparación, a los pasos. Lo que ya estaba
- * escrito no se toca. Lo fija `npm run check:receta-pegada`.
+ * Qué hace el formulario de una receta con un texto pegado, o con la página de un enlace.
+ * Da igual en qué campo caiga: los ingredientes van a los ingredientes y la preparación, a
+ * los pasos. Lo que ya estaba escrito no se toca. Lo fijan `npm run check:receta-pegada` y
+ * `npm run check:receta-enlace`.
  */
 
 export const NO_UNIT = "none";
@@ -27,7 +34,9 @@ export type StepRow = { key: number; text: string };
 
 export type RecipeDraft = {
   name: string;
+  description: string;
   servings: string;
+  minutes: string;
   /** Hay cantidades pegadas de un texto que no decía para cuántos eran. */
   asksServings: boolean;
   rows: IngredientRow[];
@@ -95,6 +104,21 @@ export function pasteRecipe(
     return null;
   }
 
+  return fillRecipe(draft, { field, key, rest }, read, nextKey);
+}
+
+/**
+ * Reparte por el formulario una receta ya leída. De un enlace trae además los minutos y la
+ * dirección, que se queda en la descripción.
+ *
+ * @returns Cómo queda, o `null` si no trae nada que falte.
+ */
+export function fillRecipe(
+  draft: RecipeDraft,
+  { field, key, rest }: PasteTarget,
+  read: PastedRecipe & { minutes?: number | null; url?: string },
+  nextKey: () => number,
+): PastedDraft | null {
   const isTarget = (part: PasteTarget["field"], item: { key: number }) =>
     field === part && item.key === key;
   const isBlankRow = (row: IngredientRow) =>
@@ -120,7 +144,8 @@ export function pasteRecipe(
     : [];
   if (ingredients.length + steps.length === 0) return null;
 
-  const isOne = ingredients.length === 1 && steps.length === 0 && !read.title;
+  const isOne =
+    !read.url && ingredients.length === 1 && steps.length === 0 && !read.title;
   // Una sola cosa sin cantidad se pega tal cual, que es como se busca un producto.
   if (isOne && (ingredients[0].quantity === null || rest.trim())) return null;
 
@@ -128,7 +153,11 @@ export function pasteRecipe(
   const setsServings = ingredients.length > 0 && !hadRows && !isOne;
   const asksServings = setsServings && read.servings === null;
   const notes: string[] = [];
+  if (read.url) notes.push("Revísala antes de guardar.");
   if (asksServings) notes.push("No dice para cuántas raciones es.");
+  if (read.url && takesSteps && read.steps.length === 0) {
+    notes.push("Los pasos no se han encontrado.");
+  }
   if (ingredients.length > 0 && ingredients.length < read.ingredients.length) {
     notes.push(`No caben más de ${MAX_RECIPE_INGREDIENTS} ingredientes.`);
   }
@@ -147,8 +176,14 @@ export function pasteRecipe(
   ].filter(Boolean);
 
   const isNameBlank = !(field === "name" ? rest : draft.name).trim();
+  const takesMinutes =
+    !draft.minutes.trim() && read.minutes && read.minutes <= MAX_RECIPE_MINUTES;
   return {
     name: isNameBlank ? (read.title ?? "") : draft.name,
+    description: read.url
+      ? withLink(draft.description, read.url, MAX_RECIPE_DESCRIPTION)
+      : draft.description,
+    minutes: takesMinutes ? String(read.minutes) : draft.minutes,
     servings:
       setsServings && read.servings !== null ? String(read.servings) : draft.servings,
     asksServings: setsServings ? asksServings : draft.asksServings,
@@ -170,7 +205,9 @@ export function pasteRecipe(
     message: isOne
       ? null
       : {
-          title: `${what.join(" y ")} pegado${ingredients.length + steps.length === 1 ? "" : "s"}`,
+          title: read.url
+            ? `Receta leída: ${what.join(" y ")}`
+            : `${what.join(" y ")} pegado${ingredients.length + steps.length === 1 ? "" : "s"}`,
           notes,
         },
   };

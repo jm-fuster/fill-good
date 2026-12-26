@@ -2,8 +2,10 @@ import { z } from "zod";
 
 import {
   MAX_INGREDIENT_QUANTITY,
+  MAX_RECIPE_DESCRIPTION,
   MAX_RECIPE_INGREDIENT_NAME,
   MAX_RECIPE_INGREDIENTS,
+  MAX_RECIPE_MINUTES,
   MAX_RECIPE_STEP_LENGTH,
   MAX_RECIPE_STEPS,
 } from "./limits";
@@ -74,7 +76,7 @@ export const recipeInputSchema = z.object({
     .trim()
     .min(1, "Escribe el nombre de la receta.")
     .max(160, "Nombre demasiado largo."),
-  description: nullableText(1000),
+  description: nullableText(MAX_RECIPE_DESCRIPTION),
   servings: z
     .number()
     .int("Las raciones deben ser un número entero.")
@@ -85,7 +87,7 @@ export const recipeInputSchema = z.object({
     .number()
     .int()
     .min(0)
-    .max(999)
+    .max(MAX_RECIPE_MINUTES)
     .nullable()
     .catch(null),
   mealTypes: z
@@ -134,7 +136,7 @@ export const recipeDetailsRequestSchema = z.object({
     .trim()
     .min(1, "Escribe primero el nombre del plato.")
     .max(160, "Nombre demasiado largo."),
-  description: nullableText(1000),
+  description: nullableText(MAX_RECIPE_DESCRIPTION),
   servings: z.number().int().min(1).max(99).catch(2),
   mealTypes: z.array(promptMealType).max(3),
   /** Lo que ya hay escrito: se conserva, no se pisa (ver `ai-draft.ts`). */

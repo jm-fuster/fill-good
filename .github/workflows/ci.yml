@@ -100,6 +100,8 @@ jobs:
       - if: ${{ !cancelled() }}
         run: npm run check:receta-pegada
       - if: ${{ !cancelled() }}
+        run: npm run check:receta-enlace
+      - if: ${{ !cancelled() }}
         run: npm run check:alexa
 
   bundle:

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { Fragment, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -36,6 +36,7 @@ import {
   planDishTodayAction,
   type DishStepsState,
 } from "../cookable-actions";
+import { asSentences, splitLinks } from "../recipe-link";
 import { useStepsBeingWritten, useWriteSteps } from "../step-writing";
 import { amountLabel, RecipeStepList } from "./recipe-cooking";
 import { WriteStepsButton } from "./write-steps-button";
@@ -172,7 +173,12 @@ function DishDetails({
       <ResponsiveModalHeader>
         <ResponsiveModalTitle>{dish.name}</ResponsiveModalTitle>
         <ResponsiveModalDescription>
-          {dish.description ? `${dish.description} ` : ""}Para {servings}
+          {dish.description ? (
+            <>
+              <Description text={dish.description} />{" "}
+            </>
+          ) : null}
+          Para {servings}
           {dish.prepMinutes !== null ? ` · ${dish.prepMinutes} min` : ""}.
         </ResponsiveModalDescription>
       </ResponsiveModalHeader>
@@ -247,6 +253,25 @@ function DishDetails({
         </ResponsiveModalClose>
       </ResponsiveModalFooter>
     </>
+  );
+}
+
+/** Lo que el hogar dice del plato, con sus enlaces por el nombre de la web. */
+function Description({ text }: { text: string }) {
+  return splitLinks(asSentences(text)).map((piece, i) =>
+    piece.href ? (
+      <a
+        key={i}
+        href={piece.href}
+        target="_blank"
+        rel="noreferrer"
+        className="font-medium text-foreground underline underline-offset-2"
+      >
+        {piece.text}
+      </a>
+    ) : (
+      <Fragment key={i}>{piece.text}</Fragment>
+    ),
   );
 }
 

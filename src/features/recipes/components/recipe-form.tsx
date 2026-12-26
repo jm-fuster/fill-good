@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, ChevronUp, Plus, Trash } from "lucide-react";
+import { ChevronDown, ChevronUp, ExternalLink, Plus, Trash } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -53,20 +53,26 @@ import type { RecipeForEdit, MealTypeValue, SeasonValue } from "../queries";
 import { cleanStepText } from "../ai-draft";
 import {
   MAX_INGREDIENT_QUANTITY,
+  MAX_RECIPE_DESCRIPTION,
+  MAX_RECIPE_MINUTES,
   MAX_RECIPE_STEP_LENGTH,
   MAX_RECIPE_STEPS,
 } from "../limits";
 import {
+  fillRecipe,
   NO_UNIT,
   pasteRecipe,
   toRow,
   type IngredientRow,
+  type PastedDraft,
   type PasteTarget,
   type RecipeDraft,
   type StepRow,
 } from "../paste-recipe";
-import { splitLongStep } from "../read-recipe-text";
+import { readRecipeParts, splitLongStep } from "../read-recipe-text";
+import { recipeLinkIn, splitLinks } from "../recipe-link";
 import type { RecipeIngredientInput, RecipeInput } from "../schemas";
+import { useRecipeLink, type RecipeLink } from "../use-recipe-link";
 import {
   MEAL_TYPE_OPTIONS,
   RECIPE_GENERATION_STEPS,
@@ -80,6 +86,7 @@ import {
   updateRecipeAction,
   type RecipeDetailsDraft,
 } from "../actions";
+import { LinkNotice } from "./link-notice";
 
 function emptyRow(key: number): IngredientRow {
   return {
@@ -292,6 +299,68 @@ export function RecipeForm({
     });
   }
 
+  const draft: RecipeDraft = {
+    name,
+    description,
+    servings,
+    minutes: prepMinutes,
+    asksServings,
+    rows,
+    steps,
+  };
+
+  function fill(next: RecipeDraft) {
+    setName(next.name);
+    setDescription(next.description);
+    setServings(next.servings);
+    setPrepMinutes(next.minutes);
+    setAsksServings(next.asksServings);
+    setRows(next.rows);
+    setSteps(next.steps);
+  }
+
+  /** Una sola cuenta para las dos listas: basta con que no se repitan. */
+  function nextId(): number {
+    const id = Math.max(nextKey.current, nextStepKey.current);
+    nextKey.current = nextStepKey.current = id + 1;
+    return id;
+  }
+
+  /** Rellena el formulario y dice con qué, con la vuelta atrás a mano. */
+  function fillWith(pasted: PastedDraft) {
+    // Fuera del campo: su desplegable y el teclado tapaban lo que ha entrado.
+    if (rowsRef.current?.contains(document.activeElement)) {
+      rowsRef.current.focus({ preventScroll: true });
+    }
+    fill(pasted);
+    if (!pasted.message) return;
+    dismissPasteToast();
+    pasteToast.current = toast.success(pasted.message.title, {
+      description: pasted.message.notes.join(" ") || undefined,
+      duration: 8000,
+      action: { label: "Deshacer", onClick: () => fill(draft) },
+    });
+  }
+
+  const { link, isReading, ...recipeLink } = useRecipeLink(({ recipe: page, url }) => {
+    const read = { ...readRecipeParts(page, catalog), minutes: page.minutes, url };
+    const filled = fillRecipe(draft, { field: "name", rest: name }, read, nextId);
+    if (filled) fillWith(filled);
+    return filled !== null;
+  });
+
+  /** El enlace de una receta: se lee su página y se rellena lo que falte. */
+  function pasteLink(text: string, place: RecipeLink["place"]): boolean {
+    const url = recipeLinkIn(text);
+    // Con todo escrito, un enlace es texto como otro cualquiera.
+    const isFull =
+      rows.some((row) => row.name.trim()) && steps.some((step) => step.text.trim());
+    if (!url || isFull || generating) return false;
+    dismissPasteToast();
+    recipeLink.read(url, place);
+    return true;
+  }
+
   /**
    * Una receta copiada de una web o de un mensaje: sus ingredientes y sus pasos se
    * reparten por el formulario (`paste-recipe.ts`), caiga donde caiga.
@@ -300,36 +369,12 @@ export function RecipeForm({
     target: Omit<PasteTarget, "rest">,
     { data, rest }: Paste,
   ): boolean {
-    const before = { name, servings, asksServings, rows, steps };
-    // Una sola cuenta para las dos listas: basta con que no se repitan.
-    const nextId = () => {
-      const id = Math.max(nextKey.current, nextStepKey.current);
-      nextKey.current = nextStepKey.current = id + 1;
-      return id;
-    };
-    const pasted = pasteRecipe(before, { ...target, rest }, data, catalog, nextId);
+    const pasted = pasteRecipe(draft, { ...target, rest }, data, catalog, nextId);
     if (!pasted) return false;
-
-    const fill = (draft: RecipeDraft) => {
-      setName(draft.name);
-      setServings(draft.servings);
-      setAsksServings(draft.asksServings);
-      setRows(draft.rows);
-      setSteps(draft.steps);
-    };
-    fill(pasted);
-    if (pasted.message) {
-      dismissPasteToast();
-      pasteToast.current = toast.success(pasted.message.title, {
-        description: pasted.message.notes.join(" ") || undefined,
-        duration: 8000,
-        action: { label: "Deshacer", onClick: () => fill(before) },
-      });
-    }
-    // Fuera del campo: su desplegable y el teclado tapaban lo que ha entrado.
-    if (target.field === "ingredient") {
-      if (pasted.message) rowsRef.current?.focus({ preventScroll: true });
-      else document.getElementById(`ing-${target.key}-qty`)?.focus();
+    recipeLink.forget();
+    fillWith(pasted);
+    if (target.field === "ingredient" && !pasted.message) {
+      document.getElementById(`ing-${target.key}-qty`)?.focus();
     }
     return true;
   }
@@ -382,9 +427,16 @@ export function RecipeForm({
     formRef,
     (text, paste) => {
       const { id } = paste.field;
-      if (id === "recipe-name") return pasteWhole({ field: "name" }, paste);
+      if (id === "recipe-name") {
+        return pasteLink(paste.data, "name") || pasteWhole({ field: "name" }, paste);
+      }
       const row = rows.find(({ key }) => id === `ing-${key}-name`);
-      if (row) return pasteWhole({ field: "ingredient", key: row.key }, paste);
+      if (row) {
+        return (
+          pasteLink(paste.data, "ingredients") ||
+          pasteWhole({ field: "ingredient", key: row.key }, paste)
+        );
+      }
       const step = steps.find(({ key }) => id === `recipe-step-${key}`);
       if (!step) return false;
       return (
@@ -396,6 +448,11 @@ export function RecipeForm({
     },
     { oneLine: true },
   );
+
+  const retryLink = () => link && recipeLink.read(link.url, link.place);
+  /** La página de la que salió, si la descripción la dice: dentro del campo no se puede abrir. */
+  const source = splitLinks(description).find(({ href }) => href);
+  const hasPasteHint = !isEdit && link?.place !== "name";
 
   /** Raciones para las que están escritas las cantidades, en palabras. */
   const servingsCount = Number(servings) || 2;
@@ -571,14 +628,18 @@ export function RecipeForm({
             maxLength={160}
             autoComplete="off"
             placeholder="p. ej. Lentejas con verduras"
-            aria-describedby={isEdit ? undefined : "recipe-paste-hint"}
+            aria-describedby={hasPasteHint ? "recipe-paste-hint" : undefined}
           />
-          {isEdit ? null : (
+          {hasPasteHint ? (
             <p id="recipe-paste-hint" className="text-xs text-muted-foreground">
-              Si ya la tienes escrita, pégala aquí entera y cada cosa irá a su
-              sitio.
+              Pega aquí el enlace de una receta, o la receta entera, y cada cosa
+              irá a su sitio.
             </p>
-          )}
+          ) : null}
+          <LinkNotice
+            link={link?.place === "name" ? link : null}
+            onRetry={retryLink}
+          />
         </div>
 
         <div className="flex flex-col gap-2">
@@ -589,9 +650,17 @@ export function RecipeForm({
             id="recipe-description"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            maxLength={1000}
+            maxLength={MAX_RECIPE_DESCRIPTION}
             placeholder="Una nota breve sobre el plato"
           />
+          {source ? (
+            <Button asChild variant="link" className="-my-1 max-w-full self-start px-0">
+              <a href={source.href} target="_blank" rel="noreferrer">
+                <ExternalLink aria-hidden />
+                <span className="truncate">Abrir en {source.text}</span>
+              </a>
+            </Button>
+          ) : null}
         </div>
 
         {/* `items-end`: si a «Minutos (opcional)» no le llega la media columna,
@@ -623,7 +692,7 @@ export function RecipeForm({
               type="number"
               inputMode="numeric"
               min={0}
-              max={999}
+              max={MAX_RECIPE_MINUTES}
               step={1}
               value={prepMinutes}
               onChange={(e) => setPrepMinutes(e.target.value)}
@@ -720,6 +789,10 @@ export function RecipeForm({
             línea es un ingrediente.
           </p>
         )}
+        <LinkNotice
+          link={link?.place === "ingredients" ? link : null}
+          onRetry={retryLink}
+        />
         <ul
           ref={rowsRef}
           tabIndex={-1}
@@ -989,7 +1062,7 @@ export function RecipeForm({
             type="button"
             onClick={() => void consent.run(generateWithAi)}
             loading={generating}
-            disabled={pending}
+            disabled={pending || isReading}
             steps={RECIPE_GENERATION_STEPS}
             busyLabel="Escribiendo la receta con IA"
           >
@@ -1014,13 +1087,13 @@ export function RecipeForm({
           Guardar y eliminar se bloquean mientras la IA escribe: guardar a mitad
           dejaba una versión escrita y, un rato después, el borrador pisando el
           formulario con un «revísala antes de guardar» encima — con el usuario
-          convencido de que eso ya lo había guardado.
+          convencido de que eso ya lo había guardado. Igual mientras se lee un enlace.
         */}
         <Button
           type="submit"
           size="lg"
           loading={pending}
-          disabled={generating}
+          disabled={generating || isReading}
         >
           {pending
             ? "Guardando…"
@@ -1033,7 +1106,7 @@ export function RecipeForm({
             type="button"
             variant="destructive"
             onClick={() => setDeleteOpen(true)}
-            disabled={pending || generating}
+            disabled={pending || generating || isReading}
           >
             <Trash aria-hidden /> Eliminar receta
           </Button>

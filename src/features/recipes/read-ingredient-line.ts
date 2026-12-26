@@ -78,17 +78,24 @@ export const NUMBER =
   `|\\d+(?:[.,]\\d+)?(?:\\s?${GLYPH}|\\s(?:y\\s)?${RATIO}|\\sy\\s(?:${GLYPH}|medi[oa]))?` +
   `|(?:${Object.keys(WORDS).join("|")})(?:\\sy\\smedi[oa])?(?=\\s))`;
 
+/**
+ * «Una cucharada de café» es café; «una cucharada de café de canela», una cucharilla de
+ * canela. También sin el «de»: «1 cucharada de café pimentón».
+ */
+const COFFEE_SPOON =
+  " (?:de )?(?:caf[eé]|t[eé]|moka)(?=\\s(?!soluble|molid|instant|descaf|liofil|expr|en |con |sin |muy |recién |negro|verde|solo|fuerte|fr[ií]|y |o )\\p{L})";
+
 /** Lo que vale cada medida de cocina. Nadie compra una taza de arroz. */
 const MEASURES: [pattern: string, amount: number, unit: UnitType][] = [
   ["cucharad(?:it)?as? de postre", 10, "ml"],
+  [`cucharad(?:it)?as?${COFFEE_SPOON}`, TEASPOON_ML, "ml"],
   [
-    "(?:cuchar(?:ad)?as?|cdas?\\.?)(?:\\s\\(?(?:soperas?|rasas?|colmadas?|generosas?|grandes?)\\)?)*",
+    "(?:cuchar(?:ad)?as?|cdas?\\.?|cs|c\\.\\s?s\\.)(?:\\s\\(?(?:soperas?|rasas?|colmadas?|generosas?|grandes?)\\)?)*",
     TABLESPOON_ML,
     "ml",
   ],
   [
-    // «Una cucharadita de café» es café; «una cucharadita de café de canela», no.
-    "(?:cucharaditas?|cucharillas?|cdi?tas?\\.?)(?:\\s(?:rasas?|colmadas?|generosas?|de (?:caf[eé]|t[eé]|moka)(?=\\sde\\s)))*",
+    `(?:cucharaditas?|cucharillas?|cdi?tas?\\.?)(?:\\s(?:rasas?|colmadas?|generosas?)|${COFFEE_SPOON})*`,
     TEASPOON_ML,
     "ml",
   ],
@@ -127,6 +134,28 @@ export function valueOf(number: string): number {
     }, 0);
 }
 
+/** «300 g de arroz», «Una cebolla», «Huevos 3», «Crema de queso, 200 g». */
+const MEASURED = re(
+  `^\\P{L}*(?:\\d|[½¼¾⅓⅔]|${NUMBER})|\\d\\s?(?:k?gr?s?|m?l|cl|uds?|unidades)?\\.?$`,
+  "iu",
+);
+export const isMeasured = (text: string) => MEASURED.test(text);
+
+/** «Para hacerlo necesitas 4 huevos, 200 g de…»: lo que va delante de la lista. */
+const LEAD = re(
+  `^[^\\d,;:]*(?:necesit\\p{L}+|hacen? falta|har[aá]n? falta):?\\s(?=${NUMBER})`,
+  "iu",
+);
+/** «3 huevos. 1 yogur. Sal al gusto»: donde acaba uno, si van con puntos. */
+export const ENTRY_END =
+  /(?<=\.)\s+(?=\p{Lu})|(?<=\p{L}{3}(?<!aprox)\.)\s+(?=\d)/u;
+/** Cuántos ingredientes con su cantidad hay en una línea. */
+export const entriesIn = (text: string) =>
+  text
+    .replace(LEAD, "")
+    .split(re(`[,;]\\s|\\sy\\s|${ENTRY_END.source}`, "u"))
+    .filter(isMeasured).length;
+
 /** «2-3 patatas» son dos; «1 - 200 g de arroz» es el primero de una lista numerada. */
 const isRange = (low: number, high: number) => high > low && high <= low * 4;
 
@@ -163,8 +192,9 @@ export function withPlainAmounts(text: string): string {
           if (isWord && !(starts && value !== 1)) return high ? low : match;
           return /^[\d.,]+$/.test(low) ? low : formatQuantityValue(value);
         }
+        // Con algo detrás, que es como se sabe si «de café» dice qué cuchara es.
         const [, amount, unit] = MEASURES.find(([pattern]) =>
-          re(`^(?:${pattern})(?!\\p{L})`, "iu").test(measure),
+          re(`^(?:${pattern})(?!\\p{L})`, "iu").test(`${measure} x`),
         )!;
         return `${formatQuantityValue(measured(value * amount))} ${unit}`;
       },
@@ -188,6 +218,9 @@ export const SECTION =
   "para [^,:]{0,60}|(?:(?:el|la)\\s)?(?:masa|relleno|salsa|cobertura|decoraci[oó]n|ali[nñ]o|marinad[ao]|guarnici[oó]n|base|glaseado|rebozado|empanado|montaje|terminado)";
 /** «Levadura: 1 cubo», pero no «Relleno: 3 huevos» ni «Verduras: 1 puerro, 2 nabos». */
 const LABEL = re(`^(?!(?:${SECTION}):)([^\\d,:]+):\\s(?=${NUMBER}[^,]*$)`, "iu");
+
+/** «180 ml de nata: podrás distinguirla por…», pero no «1 kg de verdura: puerro, nabo…». */
+const COLON_NOTE = re(`^(\\P{L}*${NUMBER}[^:]*):\\s([^,;]+).*$`, "iu");
 
 /** Lo que se cuenta entero, o casi: «1 cabeza de ajos», «2 yemas de huevo». */
 const PIECE =
@@ -223,7 +256,7 @@ const WEIGHT_LAST = re(`(?<=^\\d.*),\\s(\\d[\\d.,]*\\s?(?:${UNIT_WORD}))$`, "iu"
 
 /** Una cantidad que nadie mide. */
 const VAGUE_NOUN =
-  "pizcas?|pellizcos?|puñad(?:o|ito)s?|chorr(?:o|ito|eón|eoncito)s?|poc[oa]s?|poqu?it[oa]s?|toques?|got(?:a|ita)s?|hil(?:o|ito)|pelín|cantidad (?:suficiente|necesaria)|nuez(?= de (?:mantequilla|margarina|manteca))";
+  "pizcas?|pellizcos?|pu[ñn]ad(?:o|ito)s?|chorr(?:o|ito|eón|eoncito)s?|poc[oa]s?|poqu?it[oa]s?|toques?|got(?:a|ita)s?|hil(?:o|ito)|pelín|cantidad (?:suficiente|necesaria)|nuez(?= de (?:mantequilla|margarina|manteca))";
 const TO_TASTE = "al? (?:tu |vuestro )?gusto|c/[sn]|la (?:necesaria|que admita)|lo que admita";
 /** Hasta aquí llega: «sal al gusto y pimienta». */
 const ENDS = "(?=,|$|\\sy\\s)";
@@ -231,10 +264,12 @@ const VAGUE = [
   re(
     `(?<=^|,\\s|\\sy\\s)(?:(?:${NUMBER}|${SOME})\\s)?(?:(?:buen|gran|pequeñ|generos)\\p{L}*\\s)?(?:${VAGUE_NOUN}|cm|centímetros?)(?:\\s(?:generos|pequeñ|grand)\\p{L}*)?\\s(?:más\\s)?del?\\s`,
   ),
+  // «Una pizca orégano», «1 chorro vino blanco».
+  re(`(?<=^|,\\s|\\sy\\s)(?:${NUMBER}|${SOME})\\s(?:${VAGUE_NOUN})\\s(?=\\p{L})`),
   re(
     `(?:^|,?\\s)(?:${TO_TASTE}|a ojo|(?:(?:${NUMBER}|${SOME})\\s)?(?:${VAGUE_NOUN}))${ENDS}`,
   ),
-  re(`(?<=^|,\\s|\\sy\\s)(?:${SOME}|un[oa]s cuant[oa]s)\\s(?=\\p{L})`),
+  re(`(?<=^|,\\s|\\sy\\s)(?:${SOME}|un[oa]s cuant[oa]s|abundantes?)\\s(?=\\p{L})`),
 ];
 /** ¿No dice más que «al gusto» o «una pizca»? */
 export const isUnmeasured = (text: string) =>
@@ -289,8 +324,9 @@ const NOTES = [
   /\s(?:de (?:(?:muy )?buena |la mejor |gran |primera )?calidad|de (?:la zona|la huerta|temporada|tu (?:gusto|preferencia|elección))|(?:caser|ecológic|artesan)(?:[oa]s?|al|ales))(?!\p{L})/giu,
   // Lo que comenta quien la escribió.
   re(
-    `,?\\s(?:a (?:poder ser|ser posible)|preferiblemente|mejor|por ejemplo|p\\. ?ej\\.?|si (?:es|son|puede|se|los?|las?|te|quer|quier|no|hay|tienes)|que (?:est|se|sea|no)|yo (?:us|he|pus|le|lo))${REST}`,
+    `,?\\s(?:a (?:poder ser|ser posible)|prefer(?:ible|ente)mente|mejor|por ejemplo|p\\. ?ej\\.?|si (?:es|son|puede|se|los?|las?|te|quer|quier|no|hay|tienes)|que (?:est|se|sea|no)|ver(?:ás|éis) que|yo (?:us|he|pus|le|lo))${REST}`,
   ),
+  re(`,\\sque\\s${REST}`),
   re(
     `\\s(?:\\+|y|más) (?:cantidad suficiente|un poco|algo|extra|otro poco)(?: más)?(?: para${REST})?(?=,|$)`,
   ),
@@ -298,7 +334,8 @@ const NOTES = [
   re(
     `(?:(?<=(?:limón|limones|naranjas?|limas?|mandarinas?|pomelos?)),?|\\sy)(?:\\s(?:y\\s)?(?:(?:el|la|su)\\s)?(?:${FROM_FRUIT})(?:\\sde\\s(?:otr[oa]|${NUMBER}|medi[oa]))?)+$`,
   ),
-  // De dos que valen, la primera.
+  // De dos que valen, la primera: «aceite de oliva o de girasol 125 ml» son 125 ml.
+  re(`(?<=^\\D*)\\s(?:o|ó|u|o bien) ${REST}?(?=\\s\\d[\\d.,]*\\s?(?:${UNIT_WORD})$)`),
   re(`\\s(?:o|ó|u|o bien) ${REST}`),
 ];
 
@@ -342,6 +379,18 @@ function productFor(
   return { product, isWhole: false };
 }
 
+const OPTIONAL = /(?<!\p{L})opcional(?:es|mente)?(?!\p{L})/iu;
+/** «Opcionales: piparras y morcilla» son todos; «sal, vino (opcional)», solo el vino. */
+function isOptional(line: string, name: string, isAlone: boolean): boolean {
+  // «Azúcar (y más para cubrir, opcional)»: lo es ese más.
+  const text = line.replace(/\((?:y )?(?:un poco |algo )?más [^()]*\)/giu, " ");
+  if (!OPTIONAL.test(text)) return false;
+  if (isAlone || /^\P{L}*opcional/iu.test(text)) return true;
+  return text
+    .split(/[,;](?![^(]*\))/)
+    .some((entry) => OPTIONAL.test(entry) && normalizeName(entry).includes(normalizeName(name)));
+}
+
 type Amount = { quantity: number | null; unit: UnitType | null };
 
 /**
@@ -383,7 +432,6 @@ export function readIngredientLine(
     .replace(BULLET, "");
   if (!/\p{L}/u.test(raw)) return [];
 
-  const optional = /(?<!\p{L})opcional(?:es|mente)?(?!\p{L})/iu.test(raw);
   const asides: string[] = [];
   let text = /\p{Ll}/u.test(raw) ? raw : raw.toLowerCase();
   while (/\([^()]*\)/.test(text)) {
@@ -392,10 +440,17 @@ export function readIngredientLine(
       return " ";
     });
   }
-  text = tidy(text.replace(/[,-]?\s?opcional(?:es|mente)?(?!\p{L})/giu, " ")).replace(
-    LABEL,
-    "$1, ",
-  );
+  text = tidy(
+    text
+      .replace(LEAD, "")
+      // «200 g de huevos —el peso es sin cáscara—».
+      .replace(/\s[—–](?=\p{L})[^—–]*(?:[—–]|$)/gu, " ")
+      .replace(/[,-]?\s?opcional(?:es|mente)?(?!\p{L})/giu, " "),
+  )
+    .replace(LABEL, "$1, ")
+    .replace(COLON_NOTE, (match, measured: string, note: string) =>
+      soundsLikeProduct(note) ? match : measured,
+    );
   const said = tidy(text.replace(NO_AMOUNT, " "));
 
   text = text
@@ -461,7 +516,7 @@ export function readIngredientLine(
       name,
       quantity: amount,
       unit: amount === null || isLoose ? null : (unit ?? "ud"),
-      optional,
+      optional: isOptional(raw, parsed.name, isAlone),
       productId: product?.id ?? null,
       source: isKept ? null : isPaired && !isAlone ? originals[i] : raw,
     };

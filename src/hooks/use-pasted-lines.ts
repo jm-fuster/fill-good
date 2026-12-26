@@ -42,8 +42,12 @@ export function usePastedLines(
     // Copiar una línea suelta se trae a veces el salto del final: no son dos.
     const hasLines = /\S\s*[\r\n]\s*\S/.test(data);
     const fits = field.maxLength < 0 || text.length <= field.maxLength;
-    const counts =
-      hasLines || !fits || (oneLine && event.inputType === "insertFromPaste");
+    // Del botón de pegar de Android no se sabe que lo es, pero un enlace nadie lo escribe
+    // de una vez.
+    const isPasted =
+      event.inputType === "insertFromPaste" ||
+      (event.inputType !== "insertCompositionText" && /https?:\/\/\S/i.test(data));
+    const counts = hasLines || !fits || (oneLine && isPasted);
     if (counts && onLines(text, { field, rest: before + after, data })) {
       event.preventDefault();
     }

@@ -9,6 +9,8 @@
  * receta que cambia según lo que te quede en la nevera no es una receta.
  */
 
+import { withoutLinks } from "@/features/recipes/recipe-link";
+
 /** Un ingrediente que la receta ya trae escrito. */
 export type RecipePromptIngredient = {
   name: string;
@@ -90,9 +92,9 @@ Con estos ingredientes:
 - Añade además los que falten para poder cocinar el plato.`
       : `La receta todavía no tiene ingredientes escritos: la lista la pones tú entera.`;
 
-  const descriptionBlock = description
-    ? `\nLo que el hogar dice del plato: ${description}\n`
-    : "";
+  // Un enlace no lo puede abrir, y con él delante haría como si lo hubiera leído.
+  const said = withoutLinks(description ?? "");
+  const descriptionBlock = said ? `\nLo que el hogar dice del plato: ${said}\n` : "";
 
   return `Eres un cocinero español y te piden la receta de un plato concreto para explicársela a alguien que la va a cocinar hoy en su casa.
 
