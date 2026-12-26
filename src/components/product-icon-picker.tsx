@@ -6,7 +6,10 @@ import { Check, ChevronLeft, Search, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { normalizeName } from "@/lib/normalize";
 import { Button } from "@/components/ui/button";
-import { ResponsiveModalFooter } from "@/components/ui/responsive-modal";
+import {
+  ResponsiveModalFooter,
+  enterModalView,
+} from "@/components/ui/responsive-modal";
 import { Input } from "@/components/ui/input";
 import { ProductIcon } from "@/components/product-icon";
 import {
@@ -60,13 +63,9 @@ export function ProductIconPickerView({
   const [query, setQuery] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // El botón que abre esta vista deja de estar visible al entrar, así que el
-  // foco se quedaría huérfano en <body>. Lo traemos al contenedor, que además
-  // sube la vista si el panel venía scrolleado. Enfocar el buscador abriría el
-  // teclado en móvil y taparía la rejilla; el llamador devuelve el foco al salir.
-  useEffect(() => {
-    containerRef.current?.focus();
-  }, []);
+  // Al contenedor y no al buscador, que abriría el teclado en móvil y taparía la
+  // rejilla; el llamador devuelve el foco al salir.
+  useEffect(() => enterModalView(containerRef.current), []);
 
   const filtered = useMemo(() => {
     const q = normalizeName(query);

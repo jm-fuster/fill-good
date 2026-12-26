@@ -269,6 +269,7 @@ function ResponsiveModalContent({
           "flex max-h-[85vh] flex-col gap-0 overflow-y-auto p-0 sm:max-w-lg",
           className,
         )}
+        data-modal-scroll=""
         overlayClassName={overlayClassName}
         onOpenAutoFocus={handleOpenAutoFocus}
         onCloseAutoFocus={onCloseAutoFocus}
@@ -293,6 +294,7 @@ function ResponsiveModalContent({
           forma de llegar a él. `overscroll-contain` evita que al llegar al final
           el gesto se propague a la página de detrás. */}
       <div
+        data-modal-scroll=""
         data-vaul-no-drag={noDrag ? "" : undefined}
         className="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col overflow-y-auto overscroll-contain"
       >
@@ -300,6 +302,20 @@ function ResponsiveModalContent({
       </div>
     </DrawerContent>
   );
+}
+
+/**
+ * Al pasar de una vista a otra dentro del mismo panel: el foco entra en la nueva
+ * —el botón que la abrió ya no está, y se quedaba en ninguna parte— y el panel
+ * vuelve arriba del todo. Con enfocarla no basta: el navegador no mueve nada si ya
+ * asoma, y en un móvil pequeño se entraba a media vista, con el título tapado.
+ *
+ * Recibe el contenedor de la vista (`tabIndex={-1}`) y no su primer control, que
+ * puede ser el botón rojo o un campo que abre el teclado.
+ */
+function enterModalView(view: HTMLElement | null) {
+  view?.focus({ preventScroll: true });
+  view?.closest("[data-modal-scroll]")?.scrollTo(0, 0);
 }
 
 function ResponsiveModalHeader({
@@ -373,4 +389,5 @@ export {
   ResponsiveModalTitle,
   ResponsiveModalDescription,
   ResponsiveModalClose,
+  enterModalView,
 };

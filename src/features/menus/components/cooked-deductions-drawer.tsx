@@ -171,7 +171,12 @@ export function CookedDeductionsSteps({
   const { restock, selected, setSelected, pending, count } = flow;
   return (
     <>
-      <div className="flex max-h-[55vh] flex-col gap-3 overflow-y-auto px-4">
+      {/* Con `key`, porque son dos listas: compartiendo el hueco, la segunda se
+          abría por donde se había dejado la primera. */}
+      <div
+        key={restock ? "restock" : "deduct"}
+        className="flex max-h-[55vh] flex-col gap-3 overflow-y-auto px-4"
+      >
         {restock ? (
           <CookedRestockFields
             candidates={restock}

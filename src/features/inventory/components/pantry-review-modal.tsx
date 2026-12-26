@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Check, ChevronLeft, PackageCheck, ShoppingCart } from "lucide-react";
 
@@ -16,6 +16,7 @@ import {
   ResponsiveModalFooter,
   ResponsiveModalHeader,
   ResponsiveModalTitle,
+  enterModalView,
 } from "@/components/ui/responsive-modal";
 import { safeAction } from "@/lib/action-error";
 import { vibrateTick } from "@/lib/haptics";
@@ -108,6 +109,12 @@ export function PantryReviewModal({
     !restockDismissed
       ? "restock"
       : "review";
+  // La última respuesta se da al final de la lista, y la oferta se abría por ahí:
+  // casillas marcadas y nada que dijera qué eran.
+  const restockRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (view === "restock") enterModalView(restockRef.current);
+  }, [view]);
 
   /**
    * Guarda una respuesta. Se persiste de una en una (ver
@@ -241,7 +248,13 @@ export function PantryReviewModal({
         </ResponsiveModalHeader>
 
         {view === "restock" ? (
-          <div className="flex flex-col gap-3 px-4">
+          <div
+            ref={restockRef}
+            tabIndex={-1}
+            role="group"
+            aria-label="¿Lo apuntamos?"
+            className="flex flex-col gap-3 px-4 outline-none"
+          >
             <ul className="flex flex-col gap-2">
               {toBuy.map(({ item, given }) => {
                 const cbId = `pantry-restock-${item.id}`;

@@ -44,6 +44,7 @@ import {
   ResponsiveModalFooter,
   ResponsiveModalHeader,
   ResponsiveModalTitle,
+  enterModalView,
 } from "@/components/ui/responsive-modal";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -1206,10 +1207,10 @@ function EditEntryDrawer({
     tiene que tabular desde el principio del panel —dos veces, porque al volver
     pasa igual—.
 
-     - Al ENTRAR se enfoca el contenedor de la vista (`tabIndex={-1}`), que
-       además la sube si el panel venía scrolleado. El contenedor y no el primer
-       control: en «quitar» el primer control es el botón destructivo, y en el
-       selector de días enfocar una celda no dice de qué va la vista.
+     - Al ENTRAR se enfoca el contenedor de la vista (`tabIndex={-1}`) y el panel
+       vuelve arriba (`enterModalView`). El contenedor y no el primer control: en
+       «quitar» el primer control es el botón destructivo, y en el selector de
+       días enfocar una celda no dice de qué va la vista.
      - Al VOLVER, el foco regresa a la celda que la abrió, que estaba oculta
        cuando se pidió el cambio, así que hay que esperar al repintado (de eso se
        encarga el efecto). Solo tras un viaje de ida y vuelta: al abrir el panel
@@ -1226,7 +1227,7 @@ function EditEntryDrawer({
 
   useEffect(() => {
     if (mode !== "edit") {
-      viewRef.current?.focus();
+      enterModalView(viewRef.current);
       return;
     }
     const destino = volverA.current;
