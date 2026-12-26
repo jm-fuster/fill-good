@@ -47,6 +47,21 @@
   --color-on-jar: var(--n-on-jar);
 }
 
+/* Un botón encima de la jarra, que es oscura en los dos temas. */
+@utility button-on-jar {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--n-on-jar) 15%, transparent);
+  color: var(--n-on-jar);
+  outline-color: var(--n-liquid);
+  --ring: var(--n-liquid);
+  @variant hover {
+    background: color-mix(in srgb, var(--n-on-jar) 25%, transparent);
+  }
+  &:focus-visible {
+    border-color: var(--n-liquid);
+  }
+}
+
 /* Las formas: arriba casi recto y abajo redondo, como un vaso. Las tarjetas y los
    controles las cogen solos (abajo); estas son para lo que no lleva esas clases. */
 @utility rounded-control {
@@ -273,12 +288,11 @@ html[data-look="nivel"] {
         --n-round-jar: 0 0 40px 40px;
       }
       [data-slot="jar-actions"] [data-variant="outline"] {
-        border-color: transparent;
-        background: color-mix(in srgb, var(--n-on-jar) 15%, transparent);
-        color: var(--n-on-jar);
-        outline-color: var(--n-liquid);
-        --ring: var(--n-liquid);
+        @apply button-on-jar;
       }
+    }
+    [data-slot="jar"] > header [data-variant="outline"] {
+      @apply button-on-jar;
     }
 
     /* La casilla es un vasito: vacía o llena. */

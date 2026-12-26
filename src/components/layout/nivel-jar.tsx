@@ -88,11 +88,14 @@ function JarReading({ lead, rest, total, level }: Reading & { level: number }) {
  */
 export function JarHeader({
   title,
+  action,
   level,
   reading,
   children,
 }: {
   title: string;
+  /** Lo que va en el cuello, a la derecha del título. */
+  action?: React.ReactNode;
   /** Lo llena que está, de 0 a 1. Sin él es solo el cuello, con el título. */
   level?: number;
   /** Sin ella sale vacía y sin marcas, que es como se pinta mientras carga. */
@@ -105,9 +108,12 @@ export function JarHeader({
       className="relative flex flex-col gap-4 xl:grid xl:grid-cols-[24rem_minmax(0,1fr)] xl:gap-8 xl:[&>:not(header)]:self-end"
     >
       <header className="-mx-(--n-hang) -mt-(--n-hang) flex flex-col text-on-jar [clip-path:inset(0_round_var(--n-round-jar))] print:text-foreground">
-        <h1 className="flex h-[calc(4.25rem+var(--n-notch))] shrink-0 items-center bg-jar pt-(--n-notch) pl-5.5 font-heading text-[38px] leading-none font-bold tracking-[-0.02em] print:bg-transparent">
-          {title}
-        </h1>
+        <div className="flex h-[calc(4.25rem+var(--n-notch))] shrink-0 items-center justify-between gap-3 bg-jar pt-(--n-notch) pr-3 pl-5.5 print:bg-transparent">
+          <h1 className="font-heading text-[38px] leading-none font-bold tracking-[-0.02em]">
+            {title}
+          </h1>
+          {action}
+        </div>
         {level === undefined ? null : (
           // El líquido y la jarra son un solo fondo: en dos capas asomaba un filo
           // berenjena por las esquinas del amarillo.

@@ -10,7 +10,7 @@
  * salió antes de crearla. Son carreras de tiempos: el compilador no las ve y a
  * mano solo se reproducen con suerte, así que se fijan aquí.
  *
- * Desde dic-2026 prueba también dos cosas más:
+ * Desde dic-2026 prueba también tres cosas más:
  *  · que la lista funcione SIN COBERTURA (`outbox.ts`, `sync-engine.ts` y
  *    `list-store.ts`), con un servidor de mentira al que se le corta la red, se
  *    le pierden las respuestas o deja de contestar. El fallo que hay que impedir
@@ -20,6 +20,9 @@
  *    `quick-add.ts`), en el campo de `/lista` y en el buscador del selector. Ahí
  *    un fallo no da error: crea un producto que se llama «de tomates», sin
  *    pasillo, al lado del que ya tenías.
+ *  · qué pone el mensaje cuando se manda la lista (`list-text.ts`). Lo lee quien
+ *    está en la tienda y no puede mirar la app: si dice «Huevos, 2» en vez de «2
+ *    packs = 20 ud», compra dos huevos.
  *
  * Lo que NO se prueba: el pintado (eso se mira en pantalla) ni el transporte de
  * Realtime (eso depende de Supabase y de la identidad de réplica de la tabla,
@@ -59,7 +62,8 @@ import {
   type PostOutcome,
   type SyncNews,
 } from "@/features/shopping-list/sync-engine";
-import type { CatalogProduct } from "@/features/shopping-list/queries";
+import { listAsText } from "@/features/shopping-list/list-text";
+import type { CatalogProduct, ListItem } from "@/features/shopping-list/queries";
 import {
   addedLabel,
   findInCatalog,
@@ -494,6 +498,105 @@ seccion("Lo escrito, con el catálogo delante");
       dicho("huevos", 10) === "Huevos · 10 packs = 120 ud",
     [dicho("huevos", null), dicho("huevos", 10)],
   );
+}
+
+// ── La lista por escrito ───────────────────────────────────────────────────
+seccion("La lista que se manda");
+{
+  const fila = (
+    name: string,
+    [categoryName, categoryIcon, categorySort]: [string, string | null, number],
+    extra: Partial<ListItem> = {},
+  ): ListItem => ({
+    ...item(name),
+    name,
+    categoryName,
+    categoryIcon,
+    categorySort,
+    categoryId: categoryIcon && categoryName,
+    productIcon: null,
+    packSize: null,
+    ...extra,
+  });
+  const FRUTA: [string, string, number] = ["Fruta", "🍎", 1];
+  const VERDURA: [string, string, number] = ["Verdura", "🥦", 2];
+  const LACTEOS: [string, string, number] = ["Lácteos y huevos", "🥛", 5];
+  const OTROS: [string, null, number] = ["Otros", null, 9000];
+  const pendiente = [
+    fila("Huevos", LACTEOS, { quantity: 2, unit: "ud", packSize: 10 }),
+    fila("Cable USB", OTROS),
+    fila("Patatas", VERDURA, { quantity: 2, unit: "kg" }),
+    fila("Plátanos", FRUTA, { quantity: 6, unit: "ud" }),
+    fila("Tomates", VERDURA, { quantity: null, unit: "kg" }),
+  ];
+
+  const porPasillos = listAsText(pendiente, { grouped: true });
+  check(
+    "por pasillos, con lo que hay que comprar de cada cosa",
+    porPasillos ===
+      `Lista de la compra
+
+🍎 Fruta
+- Plátanos, 6 ud
+
+🥦 Verdura
+- Patatas, 2 kg
+- Tomates
+
+🥛 Lácteos y huevos
+- Huevos, 2 packs = 20 ud
+
+Otros
+- Cable USB`,
+    porPasillos,
+  );
+  const enSuTienda = listAsText(pendiente, {
+    grouped: true,
+    chainOrder: { "Lácteos y huevos": 1, Verdura: 2, Fruta: 3 },
+  });
+  check(
+    "y en el orden de la tienda elegida",
+    enSuTienda.match(/^\S+ (Fruta|Verdura|Lácteos)/gm)?.join() ===
+      "🥛 Lácteos,🥦 Verdura,🍎 Fruta",
+    enSuTienda,
+  );
+  const dePieza = listAsText(pendiente, { grouped: false });
+  check(
+    "sin agrupar va en el orden en que se ve, y sin pasillos",
+    dePieza ===
+      `Lista de la compra
+
+- Huevos, 2 packs = 20 ud
+- Cable USB
+- Patatas, 2 kg
+- Plátanos, 6 ud
+- Tomates`,
+    dePieza,
+  );
+
+  // [línea, lo que tiene la fila]
+  const cantidades: [string, Partial<ListItem>][] = [
+    ["- X", { quantity: 1, unit: "ud" }],
+    ["- X", { quantity: 1, unit: null }],
+    ["- X", { quantity: null, unit: "g" }],
+    ["- X, 3 ud", { quantity: 3, unit: null }],
+    ["- X, 1 kg", { quantity: 1, unit: "kg" }],
+    ["- X, 0,75 kg", { quantity: 0.75, unit: "kg" }],
+    // Uno solo se calla, menos si no se adivina qué es «uno».
+    ["- X, 1 pack = 10 ud", { quantity: 1, unit: "ud", packSize: 10 }],
+    [
+      "- X, 1 ud = 500 ml",
+      { quantity: 1, content: { size: 500, unit: "ml", estimate: false } },
+    ],
+    [
+      "- X, 3 ud ≈ 600 g",
+      { quantity: 3, content: { size: 200, unit: "g", estimate: true } },
+    ],
+  ];
+  for (const [linea, extra] of cantidades) {
+    const texto = listAsText([fila("X", OTROS, extra)], { grouped: false });
+    check(`una línea: «${linea}»`, texto.endsWith(`\n\n${linea}`), texto);
+  }
 }
 
 // ── Agrupar las curas ──────────────────────────────────────────────────────

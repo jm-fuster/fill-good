@@ -23,6 +23,7 @@ import {
 } from "@/features/shopping-list/components/edit-list-item-drawer";
 import { ListRows } from "@/features/shopping-list/components/list-rows";
 import { QuickAddForm } from "@/features/shopping-list/components/quick-add-form";
+import { SendListButton } from "@/features/shopping-list/components/send-list-button";
 import { withAisle } from "@/features/shopping-list/grouping";
 import { copiedRow } from "@/features/shopping-list/list-copy";
 import type { SyncedItem } from "@/features/shopping-list/list-sync";
@@ -115,6 +116,7 @@ export function LocalListView({ signUpOpen }: { signUpOpen: boolean }) {
             ? "Se guarda en este dispositivo."
             : "Este navegador no deja guardarla: se perderá al cerrar la página."
         }
+        action={<SendListButton pending={pending} className="-my-1.5" />}
       />
       <div className="flex flex-col gap-4">
         {/* Aquí no hay FAB: quien llega por primera vez no sabe que un «+» suelto

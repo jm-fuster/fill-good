@@ -26,6 +26,7 @@ import { EmptyState } from "@/components/layout/empty-state";
 import { ActionBar } from "@/components/layout/action-bar";
 import { Fab, fabButtonClass } from "@/components/layout/fab";
 import { usePublishListCount } from "@/components/layout/nav-list-count";
+import { PageHeader } from "@/components/layout/page-header";
 import { ChainChip } from "@/components/chain-chip";
 import { useLook } from "@/components/look-provider";
 import { cn } from "@/lib/utils";
@@ -65,6 +66,7 @@ import { ListRows } from "./list-rows";
 import { ListSyncNotice } from "./list-sync-notice";
 import { NivelListToolbar, NivelListTop } from "./nivel-list-top";
 import { QuickAddForm } from "./quick-add-form";
+import { SendListButton } from "./send-list-button";
 import { SuggestionRow } from "./suggestion-row";
 import { useCheckout } from "./use-checkout";
 import { useSuggestions } from "./use-suggestions";
@@ -184,14 +186,21 @@ export function ShoppingListView({
   const { suggestions: visibleSuggestions, dismiss: dismissSuggestion } =
     useSuggestions(suggestions, onListProductIds);
 
-  // En Nivel la cabecera la pinta la lista, que es quien sabe cuánto falta.
-  const withTop = (top: React.ReactNode) =>
+  // La cabecera la pinta la lista, que es quien sabe cuánto falta y qué se envía.
+  const withTop = (top: React.ReactNode, action?: React.ReactNode) =>
     nivel ? (
-      <NivelListTop pending={pending.length} total={allItems.length}>
+      <NivelListTop
+        action={action}
+        pending={pending.length}
+        total={allItems.length}
+      >
         {top}
       </NivelListTop>
     ) : (
-      top
+      <div>
+        <PageHeader title="Lista de la compra" action={action} />
+        {top}
+      </div>
     );
 
   // L14 — Modo reordenar: vista enfocada solo con los pendientes arrastrables.
@@ -331,6 +340,13 @@ export function ShoppingListView({
         ) : (
           quickAdd
         ),
+        // Sin ocupar más alto que el título: al apuntar lo primero aparece, y lo de
+        // debajo no se tiene que mover.
+        <SendListButton
+          pending={pending}
+          chainOrder={chainOrder}
+          className="-my-1.5"
+        />,
       )}
 
       {pendingTicket ? <ScanTicketNudge trip={pendingTicket} /> : null}

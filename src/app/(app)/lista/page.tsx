@@ -3,7 +3,6 @@ import { ShoppingCart } from "lucide-react";
 
 import { EmptyState } from "@/components/layout/empty-state";
 import { PageContainer } from "@/components/layout/page-container";
-import { PageHeader } from "@/components/layout/page-header";
 import { RetryButton } from "@/components/layout/retry-button";
 import { ScreenHeader } from "@/components/layout/screen-header";
 import {
@@ -21,7 +20,7 @@ import {
   getTripPendingTicket,
 } from "@/features/shopping-list/queries";
 import { nowMs } from "@/lib/dates";
-import { getLook, lookViewport } from "@/lib/look-server";
+import { lookViewport } from "@/lib/look-server";
 
 export const metadata: Metadata = { title: "Lista de la compra" };
 
@@ -77,10 +76,6 @@ export default async function ListaPage() {
 
   return (
     <PageContainer>
-      {/* En Nivel la cabecera va dentro de la lista, que sabe cuánto falta. */}
-      {(await getLook()) === "nivel" ? null : (
-        <PageHeader title="Lista de la compra" />
-      )}
       <ShoppingListView
         key={list.id}
         listId={list.id}

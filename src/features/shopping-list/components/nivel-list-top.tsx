@@ -6,10 +6,13 @@ import { Button } from "@/components/ui/button";
 
 /** La cabecera de la lista en Nivel: se llena con lo que se va cogiendo. */
 export function NivelListTop({
+  action,
   pending,
   total,
   children,
 }: {
+  /** Lo que va en el cuello de la jarra. */
+  action?: React.ReactNode;
   /** Cuánto falta por coger. */
   pending: number;
   total: number;
@@ -27,6 +30,7 @@ export function NivelListTop({
   return (
     <JarHeader
       title="Lista"
+      action={action}
       level={total > 0 ? (total - pending) / total : 0}
       reading={{ lead, rest, total }}
     >

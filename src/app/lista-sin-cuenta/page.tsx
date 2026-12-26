@@ -10,7 +10,7 @@ import { isSignUpOpen } from "@/lib/sign-up";
 export const metadata: Metadata = {
   title: "Lista de la compra sin cuenta",
   description:
-    "Apunta lo que necesitas y la lista se ordena sola por pasillos. Gratis, sin registrarte y también sin conexión.",
+    "Apunta lo que necesitas, la lista se ordena sola por pasillos y la mandas por WhatsApp a quien vaya al súper. Gratis, sin registrarte y también sin conexión.",
 };
 
 const LEGAL_LINK =

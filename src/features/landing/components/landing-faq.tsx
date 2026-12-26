@@ -11,7 +11,7 @@ const faqs = (signUpOpen: boolean) => [
   },
   {
     q: "¿Necesito una cuenta?",
-    a: `Para la lista de la compra, no: se guarda en tu dispositivo y puedes empezar ya. Para compartirla con tu casa, llevar el inventario, leer tickets o planificar menús, sí, y ${
+    a: `Para la lista de la compra, no: puedes empezar ya, se guarda en tu dispositivo y la mandas por WhatsApp a quien vaya al súper. Para compartirla con tu casa y que la veáis todos a la vez, llevar el inventario, leer tickets o planificar menús, sí, y ${
       signUpOpen
         ? "lo que tengas apuntado se pasa a tu hogar"
         : "por ahora no se pueden crear cuentas nuevas"
