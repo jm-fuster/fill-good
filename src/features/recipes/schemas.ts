@@ -164,7 +164,7 @@ export const dishMissingSchema = z.object({
 
 /** El día y la comida a los que va una receta, elegidos en su ficha. */
 export const planRecipeSchema = z.object({
-  recipeId: z.string().uuid(),
+  dish: dishRefSchema,
   date: z.string().refine(isCalendarDate),
   slot: mealType,
 });

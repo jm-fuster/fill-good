@@ -15,13 +15,14 @@ import {
 } from "@/features/shopping-list/queries";
 import { shiftDays, todayLocalISO } from "@/lib/dates";
 import { describeDish, type Dish } from "./cookable";
-import { kitchenOf, savedDish } from "./cookable-server";
+import { kitchenOf, packDish, savedDish } from "./cookable-server";
 import { computeRecipeCost, type RecipeCost } from "./cost";
 import {
   getRecipeSignals,
   getSavedRecipesForMenu,
   type RecipeSignals,
 } from "./queries";
+import { SEED_RECIPES } from "./seed";
 
 /** Los días que se ofrecen para poner una receta en el menú, contando hoy. */
 const PLAN_DAYS = 14;
@@ -36,6 +37,16 @@ export type BookRecipe = {
   signals: RecipeSignals | null;
 };
 
+/** Una de las que trae la app («Explorar recetas»), con la despensa delante. */
+export type PackRecipe = {
+  dish: Dish;
+  mealTypes: string[];
+  seasons: string[];
+  vegetarian: boolean;
+  vegan: boolean;
+  glutenFree: boolean;
+};
+
 /** Dónde se puede poner una receta, y lo que ya hay en cada sitio. */
 export type MenuPlan = {
   /** El primero es hoy. */
@@ -47,15 +58,17 @@ export type MenuPlan = {
 export type RecipeBook = {
   /** La más nueva primero. */
   recipes: BookRecipe[];
+  /** Todas, también las que la casa ya ha guardado: son el mismo plato si se llaman igual. */
+  pack: PackRecipe[];
   plan: MenuPlan;
   /** No hay nada en casa, o nadie lo ha apuntado. */
   pantryEmpty: boolean;
 };
 
 /**
- * El recetario del hogar, con lo que hace falta para abrir cada ficha sin volver a
- * preguntar: qué hay de cada receta en casa y qué hay ya en el menú. Los pasos no: se
- * piden al desplegarlos (`getDishStepsAction`).
+ * El recetario del hogar y las recetas de la app, con lo que hace falta para abrir cada
+ * ficha sin volver a preguntar: qué hay de cada receta en casa y qué hay ya en el menú.
+ * Los pasos no: se piden al desplegarlos (`getDishStepsAction`).
  */
 export async function getRecipeBook(): Promise<RecipeBook> {
   const householdId = await getActiveHouseholdId();
@@ -82,6 +95,14 @@ export async function getRecipeBook(): Promise<RecipeBook> {
       seasons: r.seasons,
       cost: computeRecipeCost(r.ingredients, prices, r.servings),
       signals: signalsById.get(r.id) ?? null,
+    })),
+    pack: SEED_RECIPES.map((r) => ({
+      dish: describeDish(packDish(r), kitchen),
+      mealTypes: r.mealTypes,
+      seasons: r.seasons,
+      vegetarian: r.vegetarian,
+      vegan: r.vegan,
+      glutenFree: r.glutenFree,
     })),
     plan: {
       days: Array.from({ length: PLAN_DAYS }, (_, i) => shiftDays(today, i)),

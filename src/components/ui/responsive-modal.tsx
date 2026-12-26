@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { tabbableIn, useFocusReturn } from "@/hooks/use-focus-return";
 import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { openPanelEntry } from "@/lib/panel-history";
 import {
   Dialog,
   DialogClose,
@@ -44,22 +45,9 @@ function useIsDesktopModal() {
 }
 
 /**
- * Integra el botón «atrás» del navegador con el bottom sheet en móvil (E11): al
- * abrir un sheet controlado se empuja una entrada de historial; «atrás» la
- * consume y cierra el sheet en vez de navegar fuera. Cuando el sheet se cierra
- * por otra vía (botón, swipe, overlay) y nuestra entrada sigue en el tope, se
- * consume con `history.back()`.
- *
- * Solo actúa en la rama móvil (`enabled`) y solo para modales CONTROLADOS
- * (`open` definido); los no controlados (trigger declarativo) quedan fuera.
- *
- * Robustez frente al router de Next: cada apertura marca su entrada con un id
- * único en `history.state`. Si el usuario navega con el sheet abierto (Next
- * empuja su propio estado), al desmontar el tope ya no es nuestro id y NO se
- * llama a `back()`, así no se deshace la navegación. Limitación asumida: con
- * varios sheets anidados un único «atrás» puede cerrar más de uno (cada
- * instancia escucha `popstate`); es un caso raro y el cierre en cascada es
- * aceptable.
+ * En el móvil, «atrás» cierra el sheet en vez de irse de la pantalla (E11): el cómo, en
+ * `lib/panel-history.ts`. Solo en modales CONTROLADOS (`open` definido); los no
+ * controlados (trigger declarativo) quedan fuera.
  */
 function useHistoryDismiss({
   open,
@@ -78,47 +66,8 @@ function useHistoryDismiss({
   });
 
   React.useEffect(() => {
-    if (!enabled || open !== true || typeof window === "undefined") return;
-
-    const id =
-      typeof crypto !== "undefined" && "randomUUID" in crypto
-        ? crypto.randomUUID()
-        : `sheet-${performance.now()}`;
-    window.history.pushState({ fgSheetId: id }, "");
-    // Huella de la entrada recién empujada, por si Next le borra la marca: al
-    // completar una navegación suave —y la revalidación de una Server Action lo
-    // es— reescribe `history.state` SIN conservar el estado propio
-    // (`preserveCustomHistoryState: false`), así que `fgSheetId` desaparece con
-    // el sheet abierto. Entonces el cierre por botón no reconocía su entrada, no
-    // la consumía y quedaba huérfana: el siguiente «atrás» no hacía nada visible.
-    const pushedHref = window.location.href;
-    const pushedLength = window.history.length;
-    let poppedByUser = false;
-
-    const onPop = () => {
-      poppedByUser = true;
-      onOpenChangeRef.current?.(false);
-    };
-    window.addEventListener("popstate", onPop);
-
-    return () => {
-      window.removeEventListener("popstate", onPop);
-      // Cerrado por botón/swipe/overlay: si NUESTRA entrada sigue en el tope, la
-      // consumimos. Si el usuario navegó, el tope es otro estado → no tocamos nada.
-      // La entrada es nuestra si conserva la marca, o si la perdió pero ni la URL
-      // ni la longitud del historial han cambiado desde que la empujamos (Next
-      // la REEMPLAZÓ al revalidar; una navegación de verdad cambia una de las
-      // dos). Otro sheet encima tendría su propia entrada y cambiaría la longitud.
-      const state = window.history.state as { fgSheetId?: string } | null;
-      const ours =
-        state?.fgSheetId === id ||
-        (state?.fgSheetId === undefined &&
-          window.location.href === pushedHref &&
-          window.history.length === pushedLength);
-      if (!poppedByUser && ours) {
-        window.history.back();
-      }
-    };
+    if (!enabled || open !== true) return;
+    return openPanelEntry(() => onOpenChangeRef.current?.(false));
   }, [open, enabled]);
 }
 

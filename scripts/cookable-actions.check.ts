@@ -13,6 +13,7 @@ import {
   getDishStepsAction,
   planDishTodayAction,
   planRecipeAction,
+  savePackRecipeAction,
 } from "@/features/recipes/cookable-actions";
 import type { DishRef } from "@/features/recipes/cookable";
 import { getWeekStart, shiftDays, todayLocalISO } from "@/lib/dates";
@@ -28,6 +29,7 @@ const CEBOLLAS = uuid(23);
 const MIA = uuid(31);
 
 const TORTILLA: DishRef = { kind: "seed", id: "tortilla-de-patatas" };
+const mia = (id: string): DishRef => ({ kind: "saved", id });
 const clave = (id: string) => `p:${id}`;
 
 const producto = (id: string, name: string, household_id = "h1"): Fila => ({
@@ -147,24 +149,24 @@ export async function checkCookableActions(check: Check): Promise<void> {
     const manana = shiftDays(todayLocalISO(), 1);
     const lejos = shiftDays(manana, 7);
 
-    const r = await planRecipeAction(MIA, manana, "dinner");
+    const r = await planRecipeAction(mia(MIA), manana, "dinner");
     const [entrada] = entradas();
     check(
       "queda en ese día y en esa comida",
       !r.error && !r.already && entrada?.recipe_id === MIA && entrada.date === manana && entrada.meal_slot === "dinner",
       { r, entrada },
     );
-    await planRecipeAction(MIA, lejos, "lunch");
+    await planRecipeAction(mia(MIA), lejos, "lunch");
     check(
       "si cae en otra semana, en el menú de esa semana",
       entradas().length === 2 && t.weekly_menus!.length === 2 && enSuSemana(),
       { menus: t.weekly_menus, entradas: entradas() },
     );
 
-    const otra = await planRecipeAction(MIA, manana, "dinner");
+    const otra = await planRecipeAction(mia(MIA), manana, "dinner");
     check("pedirlo otra vez no la pone dos veces, y lo dice", otra.already === true && entradas().length === 2, otra);
-    const comida = await planRecipeAction(MIA, manana, "lunch");
-    const junto = await planRecipeAction(uuid(32), manana, "dinner");
+    const comida = await planRecipeAction(mia(MIA), manana, "lunch");
+    const junto = await planRecipeAction(mia(uuid(32)), manana, "dinner");
     check(
       "en otra comida del mismo día sí, y otra receta en esa misma cena también",
       !comida.already && !junto.already && entradas().length === 4,
@@ -172,7 +174,7 @@ export async function checkCookableActions(check: Check): Promise<void> {
     );
 
     entrada!.skipped_at = manana;
-    const vuelta = await planRecipeAction(MIA, manana, "dinner");
+    const vuelta = await planRecipeAction(mia(MIA), manana, "dinner");
     check("si la de esa cena se descartó, se puede volver a poner", !vuelta.already && entradas().length === 5, vuelta);
   }
   {
@@ -185,23 +187,66 @@ export async function checkCookableActions(check: Check): Promise<void> {
     });
     const hoy = todayLocalISO();
     const manana = shiftDays(hoy, 1);
-    const ayer = await planRecipeAction(MIA, shiftDays(hoy, -1), "dinner");
+    const ayer = await planRecipeAction(mia(MIA), shiftDays(hoy, -1), "dinner");
     check("un día que ya pasó, no", Boolean(ayer.error) && !t.menu_entries?.length && !t.weekly_menus?.length, ayer);
     const malas = [
-      await planRecipeAction(uuid(33), manana, "dinner"),
-      await planRecipeAction(uuid(32), manana, "dinner"),
-      await planRecipeAction(uuid(98), manana, "dinner"),
-      await planRecipeAction("lentejas", manana, "dinner"),
-      await planRecipeAction(MIA, "2027-02-30", "dinner"),
-      await planRecipeAction(MIA, manana, "merienda"),
+      await planRecipeAction(mia(uuid(33)), manana, "dinner"),
+      await planRecipeAction(mia(uuid(32)), manana, "dinner"),
+      await planRecipeAction(mia(uuid(98)), manana, "dinner"),
+      await planRecipeAction(mia("lentejas"), manana, "dinner"),
+      await planRecipeAction(mia(MIA), "2027-02-30", "dinner"),
+      await planRecipeAction(mia(MIA), manana, "merienda"),
     ];
     check(
       "ni una receta de otro hogar o que no esté guardada, ni un día o una comida que no existen",
       malas.every((r) => Boolean(r.error) && !r.ok) && !t.menu_entries?.length,
       { malas, entradas: t.menu_entries },
     );
-    const hoyMismo = await planRecipeAction(MIA, hoy, "dinner");
+    const hoyMismo = await planRecipeAction(mia(MIA), hoy, "dinner");
     check("hoy sí", !hoyMismo.error && t.menu_entries?.length === 1, hoyMismo);
+  }
+  {
+    const t = casa();
+    const manana = shiftDays(todayLocalISO(), 1);
+    const ayer = await planRecipeAction(TORTILLA, shiftDays(todayLocalISO(), -1), "dinner");
+    const nada = await planRecipeAction({ kind: "seed", id: "no-existe" }, manana, "dinner");
+    check(
+      "una de la app en un día que ya pasó ni se pone ni se guarda, y una que no existe tampoco",
+      Boolean(ayer.error && nada.error) && !t.recipes?.length && !t.menu_entries?.length,
+      { ayer, nada, recetas: t.recipes },
+    );
+    const r = await planRecipeAction(TORTILLA, manana, "dinner");
+    check(
+      "en uno que vale se guarda y se pone, y lo dice",
+      r.saved === true && t.recipes!.length === 1 && t.menu_entries?.[0]?.recipe_id === t.recipes![0]!.id && t.menu_entries[0].date === manana,
+      { r, recetas: t.recipes, entradas: t.menu_entries },
+    );
+    const otroDia = await planRecipeAction(TORTILLA, shiftDays(manana, 1), "lunch");
+    check(
+      "en otro día va la misma, sin guardarla otra vez",
+      otroDia.ok === true && !otroDia.saved && t.recipes!.length === 1 && t.menu_entries!.every((e) => e.recipe_id === t.recipes![0]!.id) && t.menu_entries!.length === 2,
+      { otroDia, recetas: t.recipes },
+    );
+    const repetida = await planRecipeAction(TORTILLA, manana, "dinner");
+    check("ni ponerla dos veces donde ya está", repetida.already === true && t.menu_entries!.length === 2, repetida);
+  }
+
+  console.log("\nGuardar una receta de la app");
+  {
+    const t = casa({ recipes: [receta(MIA, "Tortilla de patatas", { household_id: "h2" })] });
+    const pack = getSeedRecipeById(TORTILLA.id)!;
+    const suyas = () => t.recipes!.filter((r) => r.household_id === "h1");
+    const r = await savePackRecipeAction(TORTILLA.id);
+    check(
+      "queda en las de la casa con sus ingredientes y sus pasos, aunque otra casa tenga una igual",
+      r.ok === true && !r.already && suyas().length === 1 && suyas()[0]!.is_saved === true && JSON.stringify(suyas()[0]!.steps) === JSON.stringify(pack.steps) && t.recipe_ingredients?.length === pack.ingredients.length,
+      { r, recetas: t.recipes },
+    );
+    check("y no la pone en ningún menú", !t.menu_entries?.length, t.menu_entries);
+    const otra = await savePackRecipeAction(TORTILLA.id);
+    check("si ya la ha guardado la otra persona, vale la suya, y lo dice", otra.ok === true && otra.already === true && suyas().length === 1, otra);
+    const nada = await savePackRecipeAction("no-existe");
+    check("una que no existe, no", Boolean(nada.error) && suyas().length === 1, nada);
   }
 
   console.log("\nVer cómo se cocina un plato");

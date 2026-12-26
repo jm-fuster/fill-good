@@ -29,7 +29,7 @@ import {
   getSavedRecipesForMenu,
   type SavedRecipeForMenu,
 } from "./queries";
-import { SEED_RECIPES } from "./seed";
+import { SEED_RECIPES, type SeedRecipe } from "./seed";
 import type { DishNeeds } from "./starter-dishes";
 
 /**
@@ -55,6 +55,23 @@ export function savedDish(recipe: SavedRecipeForMenu): DishRecipe {
     prepMinutes: recipe.prepMinutes,
     hasSteps: recipe.hasSteps,
     ingredients: recipe.ingredients,
+  };
+}
+
+/** Una del pack, como el plato que es. */
+export function packDish(recipe: SeedRecipe): DishRecipe {
+  return {
+    ref: { kind: "seed", id: recipe.id },
+    name: recipe.name,
+    description: recipe.description,
+    servings: recipe.servings,
+    prepMinutes: recipe.prepMinutes,
+    hasSteps: recipe.steps.length > 0,
+    ingredients: recipe.ingredients.map((i) => ({
+      ...i,
+      productId: null,
+      optional: false,
+    })),
   };
 }
 
@@ -107,19 +124,9 @@ export async function getCookingContext(): Promise<CookingContext> {
         packDishFits(r, prefs),
     )
     .map((r) => ({
-      ref: { kind: "seed", id: r.id },
-      name: r.name,
-      description: r.description,
-      servings: r.servings,
-      prepMinutes: r.prepMinutes,
-      hasSteps: r.steps.length > 0,
+      ...packDish(r),
       mealTypes: r.mealTypes,
       seasons: r.seasons,
-      ingredients: r.ingredients.map((i) => ({
-        ...i,
-        productId: null,
-        optional: false,
-      })),
       avgRating: null,
       lastCookedAt: null,
     }));

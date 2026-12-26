@@ -51,7 +51,7 @@ export function PlanDayView({
     vibrateTick();
     startSaving(async () => {
       const r = await safeAction(
-        planRecipeAction(dish.ref.id, date, slot),
+        planRecipeAction(dish.ref, date, slot),
         "No se pudo añadir al menú.",
       );
       if (r.error) {
@@ -63,6 +63,11 @@ export function PlanDayView({
       // está en la ficha, al lado de los días.
       toast.success(
         r.already ? `Ya estaba en el menú para ${meal}` : `En el menú para ${meal}`,
+        {
+          description: r.saved
+            ? "También la hemos guardado en tus recetas."
+            : undefined,
+        },
       );
       onBack();
     });

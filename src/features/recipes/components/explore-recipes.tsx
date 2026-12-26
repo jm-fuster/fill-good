@@ -1,14 +1,9 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
-import { Check, ChevronDown, Compass, Plus } from "lucide-react";
-import { toast } from "sonner";
-
-import { safeAction } from "@/lib/action-error";
+import { useEffect, useRef, useState } from "react";
+import { Check, ChevronDown, Compass } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -17,149 +12,176 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { keepFocusIn } from "@/hooks/use-focus-return";
 import { cn } from "@/lib/utils";
-import type { SeedRecipeCard } from "../queries";
-import { MEAL_TYPE_LABELS, SEASON_LABELS } from "../constants";
-import { importSeedRecipeAction } from "../actions";
+import type { PackRecipe } from "../recipe-book";
+import { SEASON_LABELS } from "../constants";
+import { PackBadges, SaveRecipeButton } from "./pack-recipe";
 
-type SeasonFilter = "all" | "winter" | "summer";
-type MealFilter = "all" | "lunch" | "dinner";
-type DietFilter = "all" | "vegetarian" | "vegan" | "gluten_free";
+/** Lo que se pide en los desplegables de esta sección. */
+export type PackFilters = {
+  season: "all" | "winter" | "summer";
+  diet: "all" | "vegetarian" | "vegan" | "gluten_free";
+};
 
-const DIET_LABELS: Record<DietFilter, string> = {
+const NO_FILTERS: PackFilters = { season: "all", diet: "all" };
+
+const DIET_LABELS: Record<PackFilters["diet"], string> = {
   all: "Cualquiera",
   vegetarian: "Vegetariano",
   vegan: "Vegano",
   gluten_free: "Sin gluten",
 };
 
+/** Si una receta pasa los desplegables. Con `null`, nadie los ha tocado. */
+export function fitsFilters(
+  recipe: PackRecipe,
+  filters: PackFilters | null,
+): boolean {
+  const { season, diet } = filters ?? NO_FILTERS;
+  if (
+    season !== "all" &&
+    !recipe.seasons.includes(season) &&
+    !recipe.seasons.includes("all")
+  ) {
+    return false;
+  }
+  if (diet === "vegetarian") return recipe.vegetarian;
+  if (diet === "vegan") return recipe.vegan;
+  if (diet === "gluten_free") return recipe.glutenFree;
+  return true;
+}
+
+/**
+ * Las recetas que trae la app. El buscador y los botones de comida son los de la pantalla
+ * (`RecipesList`); de aquí son la temporada y la dieta, que las de la casa no apuntan.
+ */
 export function ExploreRecipes({
-  cards,
-  defaultOpen = false,
+  recipes,
+  filters,
+  onFilter,
+  savedKeys,
+  searching,
+  defaultOpen,
+  onOpen,
 }: {
-  cards: SeedRecipeCard[];
-  defaultOpen?: boolean;
+  /** Las que pasan el buscador y los botones de comida. */
+  recipes: PackRecipe[];
+  /** Lo elegido en los desplegables, o `null` si no se han tocado. */
+  filters: PackFilters | null;
+  onFilter: (filters: PackFilters) => void;
+  /** Las que la casa ya tiene, por su nombre. */
+  savedKeys: ReadonlySet<string>;
+  /** Hay algo escrito en el buscador: se ven sin tener que desplegar nada. */
+  searching: boolean;
+  defaultOpen: boolean;
+  onOpen: (recipe: PackRecipe) => void;
 }) {
   const [open, setOpen] = useState(defaultOpen);
-  const [season, setSeason] = useState<SeasonFilter>("all");
-  const [meal, setMeal] = useState<MealFilter>("all");
-  const [diet, setDiet] = useState<DietFilter>("all");
+  const { season, diet } = filters ?? NO_FILTERS;
+  const filtered = recipes.filter((r) => fitsFilters(r, filters));
+  // Buscando, los desplegables dejaban lo encontrado debajo del teclado del móvil. Solo
+  // están si se han usado, que entonces puede ser por ellos por lo que falta algo.
+  const showFilters = !searching || filters !== null;
 
-  const filtered = useMemo(
-    () =>
-      cards.filter((c) => {
-        if (
-          season !== "all" &&
-          !c.seasons.includes(season) &&
-          !c.seasons.includes("all")
-        ) {
-          return false;
-        }
-        if (meal !== "all" && !c.mealTypes.includes(meal)) return false;
-        if (diet === "vegetarian" && !c.vegetarian) return false;
-        if (diet === "vegan" && !c.vegan) return false;
-        if (diet === "gluten_free" && !c.glutenFree) return false;
-        return true;
-      }),
-    [cards, season, meal, diet],
+  // Si nada se llama así, lo dice la pantalla una sola vez.
+  if (searching && recipes.length === 0) return null;
+
+  const title = (
+    <>
+      <Compass className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+      <span className="font-medium">Explorar recetas</span>
+      <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+        {filtered.length}
+      </span>
+    </>
   );
 
   return (
-    <section className="rounded-xl border">
+    <section className="mt-2 rounded-xl border">
       <h2>
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          aria-expanded={open}
-          aria-controls="explore-recipes-body"
-          className="flex min-h-11 w-full items-center gap-2 p-3 text-left"
-        >
-          <Compass className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="font-medium">Explorar recetas</span>
-          <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-            {cards.length}
-          </span>
-          <ChevronDown
-            className={cn(
-              "ml-auto size-4 shrink-0 text-muted-foreground transition-transform",
-              open && "rotate-180",
-            )}
-            aria-hidden
-          />
-        </button>
+        {searching ? (
+          <span className="flex min-h-11 items-center gap-2 p-3">{title}</span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-expanded={open}
+            aria-controls="explore-recipes-body"
+            className="flex min-h-11 w-full items-center gap-2 p-3 text-left"
+          >
+            {title}
+            <ChevronDown
+              className={cn(
+                "ml-auto size-4 shrink-0 text-muted-foreground transition-transform",
+                open && "rotate-180",
+              )}
+              aria-hidden
+            />
+          </button>
+        )}
       </h2>
 
-      {open ? (
+      {open || searching ? (
         <div id="explore-recipes-body" className="flex flex-col gap-3 px-3 pb-3">
-          <p className="text-xs text-muted-foreground">
-            Recetas españolas de diario, con sus pasos, para empezar tu
-            recetario. Añade las que te gusten; luego puedes editarlas o
-            borrarlas.
-          </p>
+          {searching ? null : (
+            <p className="text-xs text-muted-foreground">
+              Recetas españolas de diario, con sus pasos. Toca una para ver qué
+              lleva y qué te falta. Las que guardes las puedes cambiar a tu
+              gusto.
+            </p>
+          )}
 
-          {/* Filtros */}
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="explore-season" className="text-xs">
-                Temporada
-              </Label>
-              <Select
-                value={season}
-                onValueChange={(v) => setSeason(v as SeasonFilter)}
-              >
-                <SelectTrigger id="explore-season">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Cualquiera</SelectItem>
-                  <SelectItem value="winter">{SEASON_LABELS.winter}</SelectItem>
-                  <SelectItem value="summer">{SEASON_LABELS.summer}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="explore-meal" className="text-xs">
-                Momento
-              </Label>
-              <Select
-                value={meal}
-                onValueChange={(v) => setMeal(v as MealFilter)}
-              >
-                <SelectTrigger id="explore-meal">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Comida o cena</SelectItem>
-                  <SelectItem value="lunch">{MEAL_TYPE_LABELS.lunch}</SelectItem>
-                  <SelectItem value="dinner">
-                    {MEAL_TYPE_LABELS.dinner}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="explore-diet" className="text-xs">
-                Dieta
-              </Label>
-              <Select
-                value={diet}
-                onValueChange={(v) => setDiet(v as DietFilter)}
-              >
-                <SelectTrigger id="explore-diet">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {(
-                    Object.keys(DIET_LABELS) as DietFilter[]
-                  ).map((k) => (
-                    <SelectItem key={k} value={k}>
-                      {DIET_LABELS[k]}
+          {showFilters ? (
+            <div className="grid grid-cols-2 gap-2">
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="explore-season" className="text-xs">
+                  Temporada
+                </Label>
+                <Select
+                  value={season}
+                  onValueChange={(v) =>
+                    onFilter({ season: v as PackFilters["season"], diet })
+                  }
+                >
+                  <SelectTrigger id="explore-season" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Cualquiera</SelectItem>
+                    <SelectItem value="winter">
+                      {SEASON_LABELS.winter}
                     </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                    <SelectItem value="summer">
+                      {SEASON_LABELS.summer}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="explore-diet" className="text-xs">
+                  Dieta
+                </Label>
+                <Select
+                  value={diet}
+                  onValueChange={(v) =>
+                    onFilter({ season, diet: v as PackFilters["diet"] })
+                  }
+                >
+                  <SelectTrigger id="explore-diet" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(DIET_LABELS).map(([value, label]) => (
+                      <SelectItem key={value} value={value}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
-          </div>
+          ) : null}
 
           {filtered.length === 0 ? (
             <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
@@ -167,8 +189,13 @@ export function ExploreRecipes({
             </p>
           ) : (
             <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {filtered.map((card) => (
-                <ExploreCard key={card.id} card={card} />
+              {filtered.map((recipe) => (
+                <ExploreCard
+                  key={recipe.dish.key}
+                  recipe={recipe}
+                  saved={savedKeys.has(recipe.dish.key)}
+                  onOpen={() => onOpen(recipe)}
+                />
               ))}
             </ul>
           )}
@@ -178,68 +205,52 @@ export function ExploreRecipes({
   );
 }
 
-function ExploreCard({ card }: { card: SeedRecipeCard }) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-
-  function importRecipe() {
-    startTransition(async () => {
-      const r = await safeAction(
-        importSeedRecipeAction(card.id),
-        "No se pudo añadir la receta.",
-      );
-      if (r.error) {
-        toast.error(r.error);
-        return;
-      }
-      toast.success("Añadida a tu recetario");
-      router.refresh();
-    });
-  }
-
-  const dietBadge = card.vegan
-    ? "Vegano"
-    : card.vegetarian
-      ? "Vegetariano"
-      : null;
+function ExploreCard({
+  recipe,
+  saved,
+  onOpen,
+}: {
+  recipe: PackRecipe;
+  /** La casa ya la tiene en «Mis recetas». */
+  saved: boolean;
+  onOpen: () => void;
+}) {
+  const { dish } = recipe;
+  // Al guardarla, su botón se va y se llevaba el foco.
+  const card = useRef<HTMLLIElement>(null);
+  useEffect(() => keepFocusIn(card.current), [saved]);
 
   return (
-    <li className="flex flex-col gap-2 rounded-xl border p-3">
-      <div className="flex flex-col gap-1">
-        <p className="font-medium">{card.name}</p>
-        <p className="text-sm text-muted-foreground line-clamp-2">
-          {card.description}
-        </p>
+    <li
+      ref={card}
+      className="flex flex-col rounded-xl border transition-colors has-[>button:hover]:bg-muted"
+    >
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex flex-1 flex-col gap-2 rounded-[inherit] p-3 text-left"
+      >
+        <span className="flex flex-col gap-1">
+          <span className="font-medium text-balance">{dish.name}</span>
+          <span className="line-clamp-2 text-sm text-muted-foreground">
+            {dish.description}
+          </span>
+        </span>
+        <span className="flex flex-wrap items-center gap-1.5">
+          <Badge variant="outline">{dish.prepMinutes} min</Badge>
+          <PackBadges recipe={recipe} />
+        </span>
+      </button>
+      <div className="px-3 pb-3">
+        {saved ? (
+          <p className="flex min-h-11 items-center justify-center gap-2 text-sm text-muted-foreground">
+            <Check className="size-4 shrink-0" aria-hidden />
+            Ya está en tus recetas
+          </p>
+        ) : (
+          <SaveRecipeButton dish={dish} className="w-full" />
+        )}
       </div>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Badge variant="outline">{card.prepMinutes} min</Badge>
-        {card.seasons
-          .filter((s) => s !== "all")
-          .map((s) => (
-            <Badge key={s} variant="outline">
-              {SEASON_LABELS[s] ?? s}
-            </Badge>
-          ))}
-        {dietBadge ? <Badge variant="secondary">{dietBadge}</Badge> : null}
-        {card.glutenFree ? <Badge variant="secondary">Sin gluten</Badge> : null}
-      </div>
-      {card.alreadySaved ? (
-        <Button type="button" variant="outline" disabled className="mt-auto">
-          <Check aria-hidden />
-          Ya en tu recetario
-        </Button>
-      ) : (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={importRecipe}
-          loading={pending}
-          className="mt-auto"
-        >
-          <Plus aria-hidden />
-          {pending ? "Añadiendo…" : "Añadir a mi recetario"}
-        </Button>
-      )}
     </li>
   );
 }

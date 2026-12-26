@@ -105,51 +105,56 @@ export async function addDishMissingToListAction(
 }
 
 /**
+ * Guarda en el recetario una receta del pack. También se vuelve a pedir la pantalla si la
+ * casa ya la tenía: quien la pide no lo sabe, porque la acaba de guardar la otra persona.
+ */
+export async function savePackRecipeAction(
+  id: string,
+): Promise<DishActionState> {
+  const own = await ownRecipe({ kind: "seed", id });
+  revalidatePath(BOOK);
+  return "error" in own ? own : { ok: true, already: !own.saved };
+}
+
+/**
  * Pone un plato en el menú de hoy. Uno del pack se guarda antes en el recetario:
- * el menú apunta a recetas del hogar, y cocinarlo es motivo de sobra para
- * tenerlo ahí. Si la otra persona lo guardó entretanto, vale el suyo.
+ * cocinarlo es motivo de sobra para tenerlo ahí.
  */
 export async function planDishTodayAction(
   dish: DishRef,
 ): Promise<DishActionState> {
   const parsed = dishRefSchema.safeParse(dish);
   if (!parsed.success) return { error: "No encontramos ese plato." };
-  const { kind, id } = parsed.data;
+  const own = await ownRecipe(parsed.data);
+  if ("error" in own) return own;
 
-  let recipeId = id;
-  let saved = false;
-  if (kind === "seed") {
-    const imported = await importSeedRecipeAction(id);
-    // Sin id, lo normal es que la casa ya la tuviera.
-    const copy = imported.id ?? (await findOwnCopy(id));
-    if (!copy) {
-      return { error: imported.error ?? "No se pudo guardar la receta." };
-    }
-    recipeId = copy;
-    saved = imported.id !== undefined;
-  }
-
-  const planned = await addRecipeToMenuAction(recipeId);
+  const planned = await addRecipeToMenuAction(own.id);
   if (planned.error) return { error: planned.error };
   revalidatePath(PAGE);
-  return { ok: true, already: planned.already, slot: planned.slot, saved };
+  return {
+    ok: true,
+    already: planned.already,
+    slot: planned.slot,
+    saved: own.saved,
+  };
 }
 
 /**
- * Pone una receta del recetario en el día y la comida que se elijan en su ficha. En qué
- * semana cae lo dice la fecha: aquí no hay ninguna a la vista, como en Menús.
+ * Pone una receta en el día y la comida que se elijan en su ficha, y si es del pack la
+ * guarda. En qué semana cae lo dice la fecha: aquí no hay ninguna a la vista, como en
+ * Menús.
  *
  * La pantalla puede llevar un rato abierta. Si es de ayer, su «hoy» ya no vale, y va de
  * vuelta con los días de ahora; y si la receta ya está en ese hueco, no se pone otra vez.
  */
 export async function planRecipeAction(
-  recipeId: string,
+  dish: DishRef,
   date: string,
   slot: string,
 ): Promise<DishActionState> {
-  const parsed = planRecipeSchema.safeParse({ recipeId, date, slot });
+  const parsed = planRecipeSchema.safeParse({ dish, date, slot });
   if (!parsed.success) return { error: "No se pudo añadir al menú." };
-  ({ recipeId, date, slot } = parsed.data);
+  ({ dish, date, slot } = parsed.data);
   const household = await getCurrentHousehold();
   if (!household) return { error: "No perteneces a ningún hogar." };
 
@@ -159,21 +164,45 @@ export async function planRecipeAction(
     return { error: "Ese día ya ha pasado. Elige otro." };
   }
 
+  // Con el día ya comprobado: decir que no y dejarla guardada serían dos respuestas.
+  const own = await ownRecipe(dish);
+  if ("error" in own) return own;
+
   const { data: there } = await createServerSupabaseClient()
     .from("menu_entries")
     .select("id")
     .eq("household_id", household.id)
     .eq("date", date)
     .eq("meal_slot", slot)
-    .eq("recipe_id", recipeId)
+    .eq("recipe_id", own.id)
     .is("skipped_at", null)
     .limit(1)
     .maybeSingle();
   if (there) return { ok: true, already: true };
 
   const week = getWeekStart(new Date(`${date}T00:00:00`));
-  const planned = await addRecipeToSlotAction(week, date, slot, recipeId);
-  return planned.error ? { error: planned.error } : { ok: true };
+  const planned = await addRecipeToSlotAction(week, date, slot, own.id);
+  return planned.error
+    ? { error: planned.error }
+    : { ok: true, saved: own.saved };
+}
+
+/**
+ * La receta del hogar que es ese plato. Uno del pack se guarda antes, porque el menú
+ * apunta a recetas del hogar; si la casa ya lo tenía —lo guardó la otra persona, o tiene
+ * una suya que se llama igual—, vale el suyo.
+ */
+async function ownRecipe({
+  kind,
+  id,
+}: DishRef): Promise<{ id: string; saved: boolean } | { error: string }> {
+  if (kind !== "seed") return { id, saved: false };
+  const imported = await importSeedRecipeAction(id);
+  if (imported.id) return { id: imported.id, saved: true };
+  const copy = await findOwnCopy(id);
+  return copy
+    ? { id: copy, saved: false }
+    : { error: imported.error ?? "No se pudo guardar la receta." };
 }
 
 /** La receta del hogar que se llama como ese plato del pack, si ya la tiene. */
