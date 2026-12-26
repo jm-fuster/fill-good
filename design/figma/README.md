@@ -1,84 +1,122 @@
 # Fill Good · Design System en Figma
 
-Scripts que generan y comprueban el archivo de Figma **desde el repo**. La regla es la misma que el repo aplica a la medición de uso: una copia mantenida a mano es una segunda verdad que tarde o temprano deja de cuadrar con la primera.
+Archivo: «Fill Good · Design System», key `KIBYRhH4Fq2gWhklVfYn6g`. Aquí están los scripts que llevan a Figma lo que sale del código y los que comprueban que siguen iguales.
 
-- Lo que está en producción lo dice el código (`src/app/globals.css`, `src/components/ui`).
-- Figma es el laboratorio: ahí se prueba y se propone.
-- Las páginas de librería **no se editan a mano**, se regeneran.
+Desde el 26-dic-2026 el archivo tiene la identidad nueva. El de antes está en su historial de versiones, con el nombre «Antes de Nivel · 26-dic-2026», y los scripts que lo montaban, en el historial de este repo.
 
-Archivo: «Fill Good · Design System», key `KIBYRhH4Fq2gWhklVfYn6g`.
+**En el archivo no se escribe «Nivel».** Así llamamos nosotros a la identidad, y quien lo abre no lo conoce. Lo que en el código empieza por `n-` está allí en la carpeta `brand/` (`--n-ink` es `brand/ink`), y `NivelJar` y `NivelCount` son `Jar` y `Count`.
 
-## Qué hay aquí
+## Qué hay en el archivo
 
-| Ruta | Qué es |
+| Página | Qué tiene |
 |---|---|
-| `gen-tokens.mjs` | Lee `globals.css` y convierte oklch a sRGB (con aviso de fuera de gama), con scopes y code syntax. Escribe `data/tokens.json`. |
-| `gen-icons.mjs` | Resuelve los iconos de Lucide **importados de verdad** contra `lucide-react` instalado. Si dos nombres dan el mismo dibujo, los funde y los lista en `aliasesMerged`: tiene que salir vacío, porque el lint rechaza los alias (`fillgood/lucide-nombres-canonicos`). También lee `src/lib/product-icons/registry.ts`. Escribe `data/icons-*.json`. |
-| `serve.mjs` | Sirve `plugin/*.js` y `data/*.json` en `localhost:9232` para que el plugin los lea. |
-| `plugin/ds-lib.js` | Ayudas compartidas que corren **dentro de Figma**: colores enlazados, variables `alpha/*`, capa de foco, rejillas y documentación. |
-| `plugin/build-*.js`, `doc-acciones.js` | Constructores de cada página de componentes. Son idempotentes: se pueden volver a lanzar. |
-| `plugin/sync-tokens.js` | Lleva a Figma los valores de `data/tokens.json`. Con `ARGS.dry` solo informa. |
-| `plugin/verify-colors.js` | Comprueba sin escribir que Figma coincide con `globals.css`. |
-| `plugin/fix-alpha.js` | Repara opacidades puestas a mano sobre colores enlazados (ver «Reglas medidas»). |
-| `plugin/fix-font-size.js` | Repara los textos con estilo cuyo tamaño se enlazó con `setBoundVariable` (ver «Reglas medidas»). Con `ARGS.dry` solo informa; `ARGS.limit` lo reparte en tandas. |
-| `plugin/fix-icon-colors.js` | Devuelve a los iconos de las instancias el color de su componente principal. Se pasa después de montar composiciones que cambian iconos. |
-| `plugin/build-shell.js` | AppShell (móvil y escritorio), BottomNav, NavCountBadge, AppHeader, PageHeader, FAB, EmptyState y StatTile. |
-| `plugin/build-patterns.js` | «◆ PATRONES». Cuarenta y nueve composiciones de las features, montadas solo con instancias: tarjeta de inventario, estado de producto, buscador, chips, fila de la lista, QuantityStepper, «Te puede faltar», botón de IA, cabecera de sección, día y plato del menú (con la variante apilada del escritorio), chip de selección (el alta rápida del inventario), fila de ajustes, selector de producto (el trigger de ProductCombobox), línea del ticket, el cuerpo de la celebración del ticket, la tarjeta de repaso del shell, las preguntas de los dos repasos (despensa y platos), coste de receta, tarjeta de receta, receta del pack, valoración, ingrediente al cocinar, temporizador, aviso de precio, barra de objetivo, barra de reparto, producto con precio, la hucha del mes la cabecera y el pie públicos (landing y legales), los controles y el tirador de esquina del escáner de documentos (en modo Dark: el escáner fuerza `dark`), y del modo compra la fila, el chip de tienda, el plegable de cogidos y «Recomendados»; y las piezas de los modales del día a día: la ficha del selector «Añadir a la lista», la fila de orden de pasillos, el chip de ubicación, la fila con interruptor, la cabecera del plegable «Ajustes adicionales» y, de menús, la casilla de acción, la casilla de hueco, la fila con casilla, la opción de objetivo, la idea para hoy y la fila a descontar. La fila de ajustes tiene además la variante `control`, con un botón a la derecha (Retirar, Desactivar, el tema), y un valor opcional. |
-| `plugin/build-screens.js` | «◆ PANTALLAS». Inventario, Lista y Menús en móvil; Inventario y Lista en escritorio; Inventario en oscuro. Y el **primer uso** (`pu-*`): `/onboarding`, `/bienvenida` con sus dos estados, la lista y el inventario vacíos, y `/unirse` para quien recibe la invitación, con una nota del recorrido al lado. Y el **primer ticket** (`pt-*`): `/escanear` con el aviso de IA, los botones y el análisis, la revisión, la celebración (solo sale con descuentos) y `/inventario/revision`, también con su nota. Y los **repasos semanales** (`rp-*`): las dos tarjetas del shell y sus modales (despensa: preguntas y «¿lo apuntamos?»; platos: preguntas, descontar y «¿por qué no?»). El contenido de cada sheet es un componente local `_Contenido · …` en la sección «Contenidos de modal (slots)» de la misma página, que el ResponsiveModal recibe por instance swap; lleva también el pie, porque cada repaso pone el suyo. Y **recetas y modo cocinado** (`rc-*`, `ck-*`): `/recetas` vacío y con recetas, la ficha de edición y las tres vistas del modo cocinado a pantalla completa (repaso de ingredientes, paso con temporizador y plato terminado); más **Menús en escritorio** (`menus-escritorio`), con la semana en tres columnas. Y **Precios, Resumen y Perfil** (`pr-*`, `rs-*`, `pf-*`): cada una sin datos y con datos, más la ficha de precio de un producto con su gráfica, dibujada con vectores sobre los tokens `chart-*` como la pinta Recharts (eje de categorías, Y desde 0). Las barras fijas van DEBAJO de la nav, como en el código (`z-40` frente a `z-50`). Y **Ajustes, legales y landing** (`aj-*`, `lg-*`, `ld-*`): el índice de ajustes y Mi hogar, Privacidad en móvil y escritorio (las secciones 3 a 12 van resumidas en una caja: son la misma plantilla) y la landing entera en los dos anchos. Y el **escáner de documentos** (`es-*`): abriendo la cámara, encuadrando, ticket detectado, ajustar el recorte y la vuelta al formulario cuando no hay cámara; la imagen de la cámara es una ilustración con tokens y el velo del canvas es la variable `component/scanner/velo` (negro al 50 %, no es un token). Y el **modo compra** (`mc-*`): comprando, quitar un producto (deslizar y el toast con «Deshacer»), todo en el carro, lista vacía y escritorio. Y los **modales del día a día** (`inv-*`, `ls-*`, `mn-*`): de inventario, añadir producto y la ficha (con y sin «Ajustes adicionales», y la vista de elegir icono); de la lista, añadir (con sugerencias, y buscando y creando), editar un producto y el orden de los pasillos, más «Añadir» como Dialog de escritorio; y de menús, el panel de un plato (nuevo y existente), mover a…, añadir lo que falte, descontar al cocinar, ¿qué hago hoy?, ajustes del menú y rehacer todo. Cada uno es un hueco `_Contenido · …` encima de la pantalla de la que sale. Y las **pantallas de escritorio** que faltaban: con `ARGS.desk = true`, los bloques de `pt-escanear`, `pt-revisar`, `rc-lista`, `pr-lista`, `pr-producto`, `rs-cerrado`, `pf-ahorro` y `aj-indice` montan su versión «… · escritorio» a 1280 px (sidebar de 256 y columna de 960, que es lo que deja el PageContainer «app» a ese ancho). El modo solo cambia las piezas comunes (`screen`, `mobileContent`, `finishMobile`, `confirmBar`); lo que difiere de verdad en cada pantalla va en su bloque detrás de `if (DESK)`. Cada pantalla fija su modo de Breakpoint y marca su destino activo en la navegación. |
-| `analysis/*.mjs` | Análisis de solo lectura que sostienen decisiones del archivo: uso real de clases, gama sRGB y scopes por uso. |
+| Portada, Empieza aquí, Changelog | Para orientarse. |
+| ◆ FUNDAMENTOS, de 00 a 07 | Marca, color, tipografía, espacio y formas, elevación y foco, movimiento, iconos y layout. |
+| ◆ COMPONENTES, de 01 a 06 | 45 componentes, con el nombre que tienen en el código. |
+| ◆ PATRONES | 50 piezas de las features (la fila de la lista, el plato del menú, la línea de un ticket…), con nombre en español. |
+| ◆ PANTALLAS | 136 pantallas en 13 secciones: 101 de móvil, 27 de escritorio y 8 en oscuro. Cada una lleva su identificador en `pluginData`, con la clave `pantalla`. |
+| Playground, Propuestas | Para probar. |
+| Archivo | Lo que ya no vale y dos secciones de otro proyecto que no hay que tocar. |
 
-`data/` no se versiona: se regenera con `npm run figma:datos`.
+**Lo que sale del código se regenera y no se toca a mano:** las variables de color, las formas y medidas, los estilos de texto, los iconos de Lucide y los dibujos de producto. **Los componentes, los patrones y las pantallas no**: se montaron una vez leyendo la app en marcha, elemento a elemento, y desde ahí se editan en Figma como cualquier archivo. Si cambia la app, hay que cambiarlos.
+
+## Los scripts
+
+| Ruta | Qué hace |
+|---|---|
+| `gen-tokens.mjs` | Lee `globals.css` y `nivel.css`, pasa los colores de oklch a sRGB (avisa si alguno se sale de gama) y escribe `data/tokens.json`. |
+| `gen-icons.mjs` | Los iconos de Lucide que la app importa de verdad, contra el `lucide-react` instalado. Si dos nombres dan el mismo dibujo los funde y los lista en `aliasesMerged`, que tiene que salir vacío: el lint rechaza los alias (`fillgood/lucide-nombres-canonicos`). |
+| `gen-drawings.mjs` | Los dibujos de producto, de los SVG de `assets/nivel`. |
+| `text-styles.mjs` | La tabla de los estilos de texto. Es el sitio donde se cambian. |
+| `serve.mjs`, `run.mjs` | El servidor local y el que lanza cosas dentro de Figma. |
+| `plugin/worker.js` | Se queda dentro de Figma esperando encargos. |
+| `plugin/ds-lib.js` | Ayudas compartidas. `run.mjs` la pone delante de cada script. |
+| `plugin/sync-tokens.js` | Lleva a Figma las variables. |
+| `plugin/sync-text-styles.js` | Lleva los estilos de texto. |
+| `plugin/sync-lucide.js`, `plugin/build-drawings.js` | Llevan los iconos y los dibujos. Actualizan los que hay sin cambiarles el id, así que las copias no se rompen. |
+| `plugin/verify-colors.js` | Compara las variables con el código. No escribe. |
+| `plugin/contrast.js` | Busca textos y dibujos que no se leen sobre su fondo, en claro o en oscuro. También por secciones, con `s`. No escribe. |
+| `plugin/audit.js` | Busca copias sin componente, colores escritos a mano, colores enlazados que se siguen viendo como antes de enlazarlos, textos sin estilo y capas sin nombre. No escribe. |
+| `analysis/*.mjs` | Tres análisis del código que sostienen decisiones del archivo: qué clases se usan, qué colores se salen de sRGB y para qué sirve cada token. |
+
+`data/` no se versiona: sale de `npm run figma:datos`.
 
 ## Cómo se usa
 
-Hace falta Figma Desktop con el plugin **Desktop Bridge** de figma-console abierto en el archivo.
+Hace falta Figma Desktop con el archivo abierto y el plugin **Desktop Bridge** de figma-console en marcha.
 
 1. `npm run figma:datos`
-2. `npm run figma:serve` y dejarlo corriendo.
-3. Desde Claude Code, `figma_execute` con este cargador (cambia el script y `ARGS`):
+2. `npm run figma:serve`, y dejarlo corriendo. Dice en qué dirección ha quedado: la 9232 o, si está cogida, la 80.
+3. Desde Claude Code, una vez por sesión, `figma_execute` con esto:
 
 ```js
-const get = async (f) => (await fetch('http://localhost:9232/' + f + '?t=' + Date.now())).text();
-const src = (await get('plugin/ds-lib.js')) + '\n' + (await get('plugin/verify-colors.js'));
+const base = 'http://localhost:9232/'; // la que haya dicho figma:serve
+const src = await (await fetch(base + 'plugin/worker.js?t=' + Date.now())).text();
 const AsyncFn = Object.getPrototypeOf(async function () {}).constructor;
-return await new AsyncFn('figma', 'ARGS', src)(figma, {});
+return await new AsyncFn('figma', 'ARGS', src)(figma, { base });
 ```
 
-**Después de cambiar un token en `globals.css`:**
+4. Y ya desde la terminal: `npm run figma:run -- verify-colors.js`.
 
-1. `npm run figma:datos`
-2. `sync-tokens.js` con `{ dry: true }` para ver el cambio.
-3. `sync-tokens.js` con `{}` para aplicarlo.
-4. `verify-colors.js`: tiene que dar 0 diferencias.
+**Después de cambiar un color, una forma o la letra:** `figma:datos`, `sync-tokens.js '{"dry":true}'` para ver qué cambiaría, `sync-tokens.js` y `verify-colors.js`, que tiene que dar cero diferencias. Todo lo demás está enlazado a esas variables y cambia solo. Pasa también `contrast.js` con `{"modo":"Dark"}` y con `{"modo":"Light"}`.
 
-Los componentes están enlazados a las variables, así que se actualizan solos.
+**Después de añadir un icono o un dibujo:** `figma:datos` y `sync-lucide.js` o `build-drawings.js`. Un icono nuevo se coloca solo en la rejilla; un dibujo nuevo sale en un marco aparte de la página de iconografía, «dibujos (en obras)», hasta que alguien le hace sitio.
 
-**Después de cambiar un componente de `ui/`:** se vuelve a lanzar su constructor (ver la cabecera de cada `build-*.js`) y después la documentación de su página.
+**Después de tocar componentes o pantallas a mano:** `audit.js` y `contrast.js`. La página de pantallas entera le lleva a `audit.js` más de cuatro minutos, así que se le pide por secciones: `'{"p":["5:263"],"s":["Recetas"]}'`.
 
 ## Reglas medidas (no las cambies sin volver a medir)
 
-- **Opacidades.** Con un color enlazado, Figma fija la opacidad de la pintura a la alfa de la variable **cada vez que resuelve el modo**: al crear instancias o al cambiar a oscuro. Una opacidad puesta a mano se pierde.
-  - Por eso `bg-success/15` es la variable `alpha/success/15`, con code syntax `color-mix(in oklab, var(--success) 15%, transparent)`, que es lo que emite Tailwind.
-  - `border-transparent` es la variable `transparent`.
-  - `setPaints` crea ambas al vuelo.
-- **Foco.** Figma no proyecta sombras desde un frame sin relleno, y un efecto enlazado toma la alfa de la variable. El `ring-3` es una capa hija `focus-ring` con trazo exterior de 3 px, y su color sale de `effect/*`.
-- **`dark:` de una clase.** Cuando una clase cambia de token en oscuro, lo expresa una variable `component/*` con un valor por modo, documentada como traducción de la clase.
-- **Borde de 1 px.** El borde siempre presente (`border-transparent`) cuenta en el ancho, igual que con `box-sizing: border-box`: `strokesIncludedInLayout`.
-- **`resize()`** deja el eje en FIXED. Tras redimensionar, se vuelve a poner `AUTO` donde tiene que crecer.
-- **Instancias.** Una instancia hereda un alto fijo: `layoutSizingVertical = 'HUG'`.
-- **Cambiar `layoutMode`** intercambia los modos de tamaño de los ejes: un frame que crecía en vertical pasa a tener fijo el alto (el hero de la landing se quedaba en su alto de móvil al pasar a fila). Después de cambiarlo, `fixAxes` vuelve a fijar el ancho y a poner HUG el alto.
-- **Fuentes al editar una instancia.** Cambiar el texto de una capa dentro de una instancia pide `loadFontAsync`, y dentro de una ejecución la SEGUNDA carga de la misma fuente no vuelve nunca (con el `fontName` tal cual, que lleva `variationSettings`, tampoco la primera): la llamada se queda colgada sin error. Los textos que rellena una pantalla van como propiedades de texto del componente y se ponen con `setProperties`, que no carga fuentes; las capas anidadas, con `isExposedInstance`. Y dentro de un constructor NO se llama a `loadFontAsync` ni una vez: medido con marcas en el documento, una sola carga explícita de Geist SemiBold se quedó colgada 2 minutos, mientras la misma llamada suelta volvía en 0 ms. Las fuentes que usan los estilos ya están cargadas; `setRangeFontName` y `fontName` a SemiBold funcionan sin cargar nada.
-- **Búsquedas de componentes.** `setOf` indexa cada página una vez por ejecución (`findAllWithCriteria`). Con un `findOne` por componente, «◆ PANTALLAS» y «◆ PATRONES» se recorrían enteras decenas de veces y cada pantalla pasaba de 30 s antes de empezar a dibujar.
-- **Buscar entre los hijos directos.** `screen()`, `modalSlot` e `indice` buscan en `page.children`, no con `findOne`/`findAll` sobre el árbol: con ~100 pantallas «◆ PANTALLAS» son decenas de miles de nodos, e `indice` pasó de bloquear el plugin más de 5 minutos a tardar 2 s.
-- **Diagnosticar una ejecución colgada.** Si una llamada caduca, su error no llega nunca. Se relanza sin esperar su promesa, con marcas en `figma.root.setSharedPluginData('fgdbg', …)` en cada paso, y se leen desde otra llamada.
-- **Tamaño de letra enlazado.** `setBoundVariable('fontSize')` sobre un texto con estilo NO tiene efecto: añade la variable a la lista y se sigue pintando la del estilo (el h1 de la landing salía a 36 en vez de 60, `Button sm` a 12,8 y el Input a 16 en escritorio en vez de los 14 de `md:text-sm`). Hay que usar `setRangeBoundVariable` sobre todo el texto, que es lo que hace `bind`, con su altura de línea de la escala. Los textos ya estropeados los arregla `fix-font-size.js`.
-- **Cambiar el icono de una instancia.** El instance swap, también con `setProperties`, devuelve el icono a su color por defecto (`foreground`) y además **renombra** la capa. En código el icono hereda `currentColor` y esto no pasa. Después de montar composiciones se pasa `fix-icon-colors.js`, que empareja los iconos por posición y no por nombre.
-- **Cambiar a un icono con más trazos.** El swap conserva el override en los primeros trazos y deja el resto en `foreground` (de `settings` a `trash`: 2 bien y 3 en negro). Por eso `fixIconColors` corrige cualquier icono con un trazo que haya vuelto a `foreground`, no solo si lo está el primero.
-- **Color literal de un override.** Dentro de una instancia, Figma pinta el color LITERAL de la pintura aunque esté enlazada a una variable. `solid()` lo deja en negro, así que el icono de un Button por defecto salía oscuro sobre el verde con la variable bien puesta. `recolor` escribe el valor ya resuelto con `resolveForConsumer`, y al cambiar de modo Figma lo vuelve a resolver porque sigue enlazado.
-- **Sobrescrituras de color en una instancia.** Un trazo sobrescrito con `transparent` se pinta negro, porque en un override no se aplica la alfa de la variable. Por eso no se sobrescribe lo que el componente ya trae bien.
-- **Capas dentro de otra instancia.** No admiten `componentPropertyReferences`. Se marca la instancia como `isExposedInstance` y sus propiedades se editan desde el padre.
-- **El estilo de un texto enlazado se comparte.** Los textos enlazados a la MISMA propiedad comparten el estilo entre variantes: tachar el de una variante los tacha en todas. Si una variante necesita otro estilo (el ingrediente marcado, tachado), sus textos no se enlazan y la pantalla los escribe directamente.
-- **Clonar una variante suelta sus enlaces.** Un `clone()` de una variante dentro del set pierde `componentPropertyReferences`: hay que volver a enlazar sus textos (la variante apilada del plato enseñaba siempre el texto de ejemplo).
-- **Propiedades de texto.** El valor por defecto es UNO para todo el set: escribir el texto variante a variante lo pisa (gana la última escritura). Cada instancia fija su valor.
-- **Puertos.** El bridge sondea los puertos 9223-9232 buscando su servidor. Un receptor local de capturas tiene que contestar solo a `POST`, o los sondeos se guardan como archivos. Y el puerto puede estar ocupado por otra sesión: mira `netstat` antes de elegirlo.
-- **Una ejecución por llamada.** Una llamada que supera el tiempo SIGUE corriendo en segundo plano y deja duplicados, y lanzar el mismo constructor dos veces en una llamada se cuelga. Las escrituras van siempre en serie y hay que auditar después.
+### Color
+
+- **Opacidades.** Con un color enlazado, Figma pone la opacidad de la pintura a la alfa de la variable cada vez que resuelve el modo: al crear una copia o al pasar a oscuro. Una opacidad puesta a mano se pierde. Por eso `bg-success/15` es la variable `alpha/success/15`, con el `color-mix` que emite Tailwind en su sintaxis de código, y `border-transparent` es la variable `transparent`. `setPaints` las crea si faltan.
+- **Hay tokens que en claro valen lo mismo** y solo se distinguen en oscuro: `card`, `popover` y `brand/on-jar`; `foreground` y `brand/on-liquid`; `primary` y `brand/jar`. Al enlazar por color es fácil coger el que no es, y en claro no se nota. Eso es lo que busca `contrast.js`.
+- **Dentro de una copia y en el fondo de una sección, Figma pinta el color literal** aunque la pintura esté enlazada. `solid()` deja el del tema claro; en una copia se usa `solidFor(token, nodo)`, que lo escribe ya resuelto para el tema en el que esté. Lo mismo al pintar un conjunto de variantes o al duplicar un marco y cambiarle el color.
+- **Un dibujo de producto tiene tres juegos de color**, que son los modos de la colección `Dibujo`: el normal, el de encima de la jarra y el de encima del color principal. Se eligen en la copia o en el marco que la lleva, no pintando sus capas.
+- **`fills` de un texto con estilo puede decir negro** aunque sus tramos estén bien enlazados. Se lee con `getStyledTextSegments(['fills'])`.
+- **`dark:` de una clase.** Si una clase cambia de token en oscuro, lo expresa una variable `component/*` con un valor por modo.
+- **Foco.** Figma no proyecta sombras desde un frame sin relleno. El anillo es una capa hija `focus-ring` con trazo exterior de 3 px, y su color sale de `effect/*`.
+- **El `spread` de una sombra** solo se aplica si el marco recorta su contenido (`clipsContent`). Sin eso, las de los avisos y los menús salen más grandes que en la app.
+- **Un degradado se guarda en proporción a su caja**, así que al estirarla cambia de ángulo: los 115° de `--ai-fill` salían casi tumbados en un botón ancho. Cada medida lleva su `gradientTransform` calculado.
+
+### Texto
+
+- **Tamaño de letra enlazado.** `setBoundVariable('fontSize')` sobre un texto con estilo no tiene efecto. Hay que usar `setRangeBoundVariable` sobre todo el texto, con su altura de línea, que es lo que hace `bind`.
+- **`loadFontAsync` se cuelga** la segunda vez que se pide la misma letra dentro de una ejecución, sin dar error. `ds-lib.js` las carga todas de una vez y nadie más las pide. Los textos de una copia van como propiedades del componente y se ponen con `setProperties`, que no carga nada.
+- **Los textos enlazados a la misma propiedad comparten el estilo** entre variantes: tachar el de una los tacha en todas. Por eso hay estilos `… · tachado`.
+- **`textAutoResize = 'HEIGHT'` borra el recorte** con puntos suspensivos, así que el recorte se pone al final.
+- **Poner las mayúsculas con `textCase`** suelta el texto de su estilo. Se escriben a mano, tal como se ven en la app.
+- **Las listas con puntos** (las páginas legales) son listas de Figma, `setRangeListOptions`, con el marco sin margen a la izquierda: con el punto escrito como un carácter más, las líneas se parten por otro sitio.
+- **Los titulares llevan saltos de línea** (U+2028) donde los pone `text-balance` en la app, que Figma no sabe repartir.
+
+### Medidas
+
+- **`resize()` deja el eje fijo.** Después hay que volver a ponerlo en HUG donde tenga que crecer.
+- **Un hijo en FILL dentro de un padre en HUG** deja al padre con el ancho fijo.
+- **Una copia de medida fija encoge si se le pone HUG** (FAB, casilla, jarra, botón de icono).
+- **Cambiar `layoutMode`** intercambia los modos de los dos ejes.
+- **El borde de 1 px cuenta en el ancho**, como con `box-sizing: border-box`: `strokesIncludedInLayout`.
+- **Con el espacio repartido (SPACE_BETWEEN), `itemSpacing` no se aplica.**
+- **La altura de un texto se redondea hacia arriba.** Tres líneas que en la app suman 81,13 px aquí son 82, y en una página larga eso acaba en veinte o treinta píxeles. No es un fallo del montaje.
+
+### Copias y componentes
+
+- **Cambiar el icono de una copia** le devuelve su color por defecto y le cambia el nombre a la capa. Si el nuevo tiene más trazos que el anterior, unos conservan el color y otros no.
+- **Clonar una variante** suelta sus textos de las propiedades del componente: hay que volver a enlazarlos.
+- **El valor por defecto de una propiedad de texto es uno para todo el conjunto**: cada copia pone el suyo.
+- **Las capas de una copia que está dentro de otra** no admiten propiedades. Se marca la de dentro con `isExposedInstance`.
+- **Lo que una copia tiene oculto** sale en `children` y da error al leerlo: `try`/`catch`.
+- **El envase con dos letras** tiene dos interruptores, «con letras» y «con etiqueta». La app quita las letras por debajo de 40 px y la etiqueta por debajo de 28; aquí se apagan en la copia.
+
+### Rendimiento
+
+- **Nunca un bucle largo sin soltar el hilo.** Congela la aplicación entera y no se puede parar. Entre pantalla y pantalla, `await pausa()`, que está en `ds-lib.js` y es una petición al servidor: 2 ms. Con `setTimeout`, si la ventana de Figma está detrás de otra, cada pausa es un segundo aunque se le pida cero, y un repaso de medio minuto parece colgado.
+- **Nunca cambiar el modo de una pantalla entera para mirarla en oscuro.** Hacerlo con las 129 seguidas dejó Figma parado más de media hora. El valor de cada variable en el otro modo se puede calcular.
+- **Leer el nombre de una variable cuesta 0,1 ms**: con quinientas, buscar por nombre recorriéndolas todas son 50 ms cada vez. `V()` las apunta una sola vez.
+- **`figma.skipInvisibleInstanceChildren = true`** dobla la velocidad de todo lo que toca copias.
+- **Buscar entre los hijos de una página**, no con `findOne` sobre el árbol: «◆ PANTALLAS» tiene decenas de miles de capas. Y si se busca por tipo, `findAllWithCriteria({ types: ['TEXT'] })`: 4 ms donde `findAll` con una función tarda 14, y los 7.073 textos de la página en 0,2 s.
+- **Las respuestas de red se acaban.** Figma reparte 32.768 números por sesión del plugin y cada respuesta de `fetch` gasta tres, también las de `pausa()`: unas once mil. Después, leer cualquiera da «Attempted to invoke callback with invalid id» y el worker deja de contestar. Se cierra el plugin, se vuelve a abrir y se carga otra vez `worker.js`.
+- **Un encargo que se pasa de tiempo sigue corriendo dentro de Figma** y puede dejar algo a medias. Los nodos nuevos nacen en la página que esté abierta, así que ahí es donde hay que mirar.
+
+### Puertos
+
+- El manifiesto del plugin solo deja pasar de la 9223 a la 9232 y la 80. Las primeras las usan los servidores de figma-console, uno por sesión abierta, y el plugin las sondea: un receptor que conteste a un `GET` cualquiera recibe esos sondeos.

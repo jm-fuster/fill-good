@@ -1,4 +1,6 @@
-// Iconos que usa la app, resueltos contra lo INSTALADO (no contra un kit).
+// Los iconos de Lucide que usa la app, resueltos contra lo INSTALADO y no contra un
+// kit (`data/icons-lucide.json`). Los dibujos de producto van aparte, en
+// `gen-drawings.mjs`, porque en Nivel no son un icono: tienen niveles.
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join, extname } from "node:path";
@@ -52,15 +54,5 @@ const lucide = [...used].sort((a, b) => a[0].localeCompare(b[0])).map(([file, e]
   return { name: file, exports: [...e.exports].sort(), uses: e.count, svg };
 });
 
-// iconos de producto desde el registro generado
-const reg = readFileSync(join(ROOT, "src/lib/product-icons/registry.ts"), "utf8");
-const product = [];
-for (const m of reg.matchAll(/^  '([a-z0-9-]+)': \{ vb: '([^']+)', body: '(.*)' \},?$/gm)) {
-  const [, slug, vb, body] = m;
-  const [, , w, h] = vb.split(/\s+/).map(Number);
-  product.push({ slug, vb, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" width="${w}" height="${h}">${body}</svg>` });
-}
-
 writeFileSync(join(OUT, "icons-lucide.json"), JSON.stringify(lucide));
-writeFileSync(join(OUT, "icons-product.json"), JSON.stringify(product));
-console.log({ version, lucideGlyphs: lucide.length, importedNames: [...used.values()].reduce((s, e) => s + e.exports.size, 0), aliasesMerged: lucide.filter((l) => l.exports.length > 1).map((l) => l.exports.join("=")), unresolved: [...unresolved], product: product.length, productBytes: JSON.stringify(product).length, lucideBytes: JSON.stringify(lucide).length });
+console.log({ version, lucideGlyphs: lucide.length, importedNames: [...used.values()].reduce((s, e) => s + e.exports.size, 0), aliasesMerged: lucide.filter((l) => l.exports.length > 1).map((l) => l.exports.join("=")), unresolved: [...unresolved], lucideBytes: JSON.stringify(lucide).length });
