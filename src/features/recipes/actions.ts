@@ -8,7 +8,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { normalizeName } from "@/lib/normalize";
 import type { Database } from "@/lib/supabase/types";
-import { aiErrorForLog, classifyAiError, type AiErrorKind } from "@/lib/ai/errors";
+import { logAiFailure, type AiErrorKind } from "@/lib/ai/errors";
 import { serverFailureMessage } from "@/lib/server-failure";
 import { getFallbackModel, getModel } from "@/lib/ai/models";
 import {
@@ -634,8 +634,9 @@ async function generateRecipeWithFallback(
     });
     return { generated: object };
   } catch (err) {
-    console.error("La receta pasa al modelo de relevo:", aiErrorForLog(err));
-    first = classifyAiError(err);
+    // Se apunta aunque luego salga: con el relevo tapándolo, un modelo que Google
+    // retire no lo notaría nadie.
+    first = logAiFailure("La receta pasa al modelo de relevo", err);
   }
 
   try {
@@ -650,8 +651,7 @@ async function generateRecipeWithFallback(
     });
     return { generated: object };
   } catch (err) {
-    console.error("Error al escribir la receta:", aiErrorForLog(err));
-    const last = classifyAiError(err);
+    const last = logAiFailure("Error al escribir la receta", err);
     // Al usuario se le cuenta el último fallo, pero la cuota solo se le devuelve
     // si NINGUNO de los dos llegó a trabajar: un 429 del relevo no borra los
     // 25 s que el primero estuvo generando.

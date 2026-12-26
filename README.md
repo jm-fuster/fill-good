@@ -200,6 +200,8 @@ defiende una regla que ni el compilador ni el lint pueden ver:
 | `check:receta-enlace` | Pegar el enlace de una receta: a qué direcciones se deja ir al servidor, qué líneas de la página son la receta y cómo queda el formulario |
 | `check:alexa` | El estado de la conversación con Alexa |
 | `check:acciones` | Que un módulo `"use server"` solo exporte acciones |
+| `check:fallos` | Lo que se apunta cuando algo falla: que no lleve nada de nadie, que un registro caído no rompa nada y cuándo se manda un aviso |
+| `check:copias` | Las copias de la base: que solo las abra quien tiene la clave, que una copia a medias no se dé por buena y el SQL con el que se recupera |
 
 `check:bundle` compara con un presupuesto el JavaScript que comparten todas las
 rutas y el de cada layout, y `check:legal` impide desplegar los textos legales
@@ -208,6 +210,10 @@ sin los datos del responsable.
 Antes de cualquier `git push` que lance Claude Code, un hook ejecuta el build de
 producción con esas comprobaciones y bloquea la subida si falla, porque `main`
 despliega directo a producción.
+
+Fuera de la app, dos tareas programadas en un repositorio privado hacen cada noche
+una copia cifrada de la base y avisan por correo cuando algo falla
+([cómo funcionan y cómo se recupera algo](docs/copias-y-avisos.md)).
 
 ## Estructura
 
@@ -218,7 +224,7 @@ src/components/           UI compartida; ui/ son los componentes de shadcn
 src/lib/                  Clientes de Supabase, IA, fechas, medición de uso…
 supabase/migrations/      Esquema, políticas de RLS y funciones
 scripts/                  Las comprobaciones check:* y utilidades
-docs/                     Skill de Alexa, especificaciones y planes ya cerrados
+docs/                     Skill de Alexa, copias y avisos, especificaciones y planes cerrados
 ```
 
 ## Ejecutarlo en local

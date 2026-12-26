@@ -1,12 +1,10 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
-import { createClient } from "@supabase/supabase-js";
-
-import type { Database } from "@/lib/supabase/types";
 import { estimateFreshness } from "@/features/inventory/shelf-life";
 import { readFreshness } from "@/features/inventory/status";
 import { expiryDigestBody } from "@/lib/push/expiry-digest";
 import { isPushConfigured, sendPush, type PushTarget } from "@/lib/push/send";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
  * Resumen diario de caducidades (push). Emite un único aviso por hogar con lo que
@@ -22,9 +20,8 @@ import { isPushConfigured, sendPush, type PushTarget } from "@/lib/push/send";
  * a la URL de producción con la misma cabecera Bearer. El proyecto ya usa
  * `pg_cron` (ver supabase/migrations/20260723160000_data_retention.sql).
  *
- * Corre sin sesión de usuario, así que usa un cliente service-role (sin RLS),
- * replicando scripts/backfill-price-insights.mjs (mismas env vars). NO se puede
- * usar createServerSupabaseClient (exige el JWT de Clerk).
+ * Corre sin sesión de usuario, así que usa el cliente de servicio, sin RLS
+ * (`createAdminClient`): `createServerSupabaseClient` exige el JWT de Clerk.
  */
 
 // No cachear: depende de la cabecera de autorización y de datos en vivo.
@@ -53,20 +50,7 @@ export async function GET(request: Request) {
   }
 
   // 2. Cliente service-role (sin RLS).
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !serviceKey) {
-    console.error(
-      "Resumen de caducidades: faltan NEXT_PUBLIC_SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY.",
-    );
-    return Response.json(
-      { error: "Configuración de servidor incompleta" },
-      { status: 500 },
-    );
-  }
-  const admin = createClient<Database>(url, serviceKey, {
-    auth: { persistSession: false },
-  });
+  const admin = createAdminClient();
 
   // 3a. Suscripciones con el resumen de caducidades activo, agrupadas por hogar.
   const { data: subs, error: subsErr } = await admin

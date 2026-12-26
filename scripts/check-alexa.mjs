@@ -8,7 +8,9 @@
  *
  * `server-only` se sustituye por un módulo vacío. Ese paquete existe para que
  * Next reviente el build si código de servidor acaba en el cliente; aquí solo
- * estorba, porque estamos ejecutando en Node a propósito.
+ * estorba, porque estamos ejecutando en Node a propósito. Y de `next/server` solo
+ * hace falta `after`, con el que se apuntan los fallos: importarlo de verdad arrastra
+ * medio Next, que así empaquetado no arranca.
  */
 import { build } from "esbuild";
 import { mkdir, rm } from "node:fs/promises";
@@ -18,15 +20,15 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const raiz = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const salida = join(raiz, "node_modules", ".cache", "check-alexa", "bundle.mjs");
 
-const stubServerOnly = {
-  name: "stub-server-only",
+const stubNext = {
+  name: "stub-next",
   setup(build) {
-    build.onResolve({ filter: /^server-only$/ }, () => ({
-      path: "server-only",
-      namespace: "stub-server-only",
+    build.onResolve({ filter: /^(server-only|next\/server)$/ }, (a) => ({
+      path: a.path,
+      namespace: "stub-next",
     }));
-    build.onLoad({ filter: /.*/, namespace: "stub-server-only" }, () => ({
-      contents: "export {};",
+    build.onLoad({ filter: /.*/, namespace: "stub-next" }, (a) => ({
+      contents: a.path === "server-only" ? "export {};" : "export const after = (fn) => void fn();",
     }));
   },
 };
@@ -40,7 +42,7 @@ await build({
   format: "esm",
   target: "node20",
   alias: { "@": join(raiz, "src") },
-  plugins: [stubServerOnly],
+  plugins: [stubNext],
   logLevel: "warning",
 });
 

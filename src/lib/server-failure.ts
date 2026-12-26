@@ -1,5 +1,8 @@
 import "server-only";
 
+import { reportFailure } from "./failure-log";
+import { failureLabel } from "./failure-shape";
+
 /**
  * Red de seguridad para una Server Action: registra el fallo con una etiqueta
  * buscable y devuelve un texto que el usuario pueda leer —y repetir— en vez de
@@ -21,33 +24,15 @@ import "server-only";
  */
 
 /**
- * Un rótulo corto de qué CLASE de fallo fue, o null si no se reconoce nada.
- *
- * El `code` va antes que el `name` porque es más específico donde más falta
- * hace: los errores de PostgREST llegan como objeto plano —sin `name` útil— y su
- * código (`PGRST303`, `42501`…) dice de un vistazo si fue el reloj del JWT, un
- * permiso o el esquema.
- */
-export function failureLabel(err: unknown): string | null {
-  if (typeof err !== "object" || err === null) return null;
-  const e = err as { name?: unknown; code?: unknown };
-  if (typeof e.code === "string" && e.code.length > 0 && e.code.length <= 40) {
-    return e.code;
-  }
-  if (typeof e.name === "string" && e.name.length > 0 && e.name !== "Error") {
-    return e.name.slice(0, 40);
-  }
-  return null;
-}
-
-/**
- * Registra el fallo y devuelve el mensaje para el usuario.
+ * Registra el fallo, lo apunta para que llegue el aviso y devuelve el mensaje para
+ * el usuario.
  *
  * @param where Nombre de la acción. Va en el log con el prefijo `[Fill Good]`
  *   para poder encontrarlo por texto, sin depender del `digest`.
  */
 export function serverFailureMessage(where: string, err: unknown): string {
   console.error(`[Fill Good] ${where} falló:`, err);
+  reportFailure(where, err);
   const label = failureLabel(err);
   return label
     ? `Algo ha fallado en el servidor (${label}). Vuelve a intentarlo.`

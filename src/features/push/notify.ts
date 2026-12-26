@@ -2,6 +2,7 @@ import "server-only";
 
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getPriceAlerts } from "@/features/prices/alerts";
+import { logFailure } from "@/lib/failure-log";
 import { isPushConfigured, sendPush, type PushTarget } from "@/lib/push/send";
 
 /**
@@ -56,6 +57,6 @@ export async function notifyPriceRises(
       await supabase.from("push_subscriptions").delete().in("endpoint", gone);
     }
   } catch (err) {
-    console.error("notifyPriceRises falló (ignorado):", err);
+    logFailure("notifyPriceRises falló (ignorado)", err);
   }
 }

@@ -3,6 +3,7 @@ import "server-only";
 import { format, subDays } from "date-fns";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { logFailure } from "@/lib/failure-log";
 import type { Database } from "@/lib/supabase/types";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { baseUnitFactor, unitFamily } from "@/lib/units";
@@ -126,7 +127,7 @@ export async function refreshPriceInsights(
       }),
     );
   } catch (err) {
-    console.error("refreshPriceInsights falló (best-effort):", err);
+    logFailure("refreshPriceInsights falló (best-effort)", err);
   }
 }
 
@@ -200,7 +201,7 @@ export async function computeSavingsForReceipt(
 
     return computeReceiptSavings(paid, history);
   } catch (err) {
-    console.error("computeSavingsForReceipt falló (best-effort):", err);
+    logFailure("computeSavingsForReceipt falló (best-effort)", err);
     return NO_SAVINGS;
   }
 }

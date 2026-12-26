@@ -3,6 +3,7 @@ import "server-only";
 import { auth } from "@clerk/nextjs/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { logFailure } from "@/lib/failure-log";
 import { normalizeName } from "@/lib/normalize";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import type { Database } from "@/lib/supabase/types";
@@ -82,7 +83,7 @@ export async function syncList(
   const read = view === "compra" ? getShoppingModeItems : getListItems;
   const items = await read(listId, target.householdId).catch((err: unknown) => {
     // Lo guardado, guardado está: se contesta igual y ya se releerá.
-    console.error("No se pudo releer la lista:", err);
+    logFailure("No se pudo releer la lista", err);
     return undefined;
   });
   return { status: 200, body: { results, at, items } };

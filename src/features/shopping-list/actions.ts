@@ -4,6 +4,7 @@ import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { logFailure } from "@/lib/failure-log";
 import { normalizeName } from "@/lib/normalize";
 import { todayLocalISO } from "@/lib/dates";
 import { defaultListQuantity } from "@/lib/units";
@@ -855,7 +856,7 @@ export async function checkoutAction(): Promise<
       console.error("Snapshot de compra falló (best-effort):", tripErr);
     }
   } catch (err) {
-    console.error("Snapshot de compra falló (best-effort):", err);
+    logFailure("Snapshot de compra falló (best-effort)", err);
   }
 
   await supabase

@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { syncList } from "@/features/shopping-list/sync-server";
+import { logFailure } from "@/lib/failure-log";
 
 /*
   Por aquí guarda y relee la lista de la compra cada móvil
@@ -41,7 +42,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     return answer(status, body);
   } catch (err) {
     // El móvil lo cuenta como «no se ha podido llegar» y lo reintenta.
-    console.error("No se pudo sincronizar la lista:", err);
+    logFailure("No se pudo sincronizar la lista", err);
     return answer(500, { error: "failed" });
   }
 }

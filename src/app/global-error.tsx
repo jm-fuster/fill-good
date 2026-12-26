@@ -2,6 +2,8 @@
 
 import { useEffect } from "react";
 
+import { reportScreenFailure } from "@/lib/report-screen-failure";
+
 /**
  * Último recurso: solo se muestra si el RootLayout mismo falla (p. ej. el
  * proveedor de Clerk). Sustituye por completo al RootLayout, así que debe
@@ -22,6 +24,7 @@ export default function GlobalError({
 }) {
   useEffect(() => {
     console.error("[Fill Good] error global:", error.digest ?? "", error);
+    reportScreenFailure(error);
   }, [error]);
 
   return (

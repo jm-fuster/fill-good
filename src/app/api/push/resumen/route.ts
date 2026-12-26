@@ -1,10 +1,8 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
-import { createClient } from "@supabase/supabase-js";
-
-import type { Database } from "@/lib/supabase/types";
 import { formatEuro } from "@/lib/money";
 import { isPushConfigured, sendPush, type PushTarget } from "@/lib/push/send";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
  * Resumen mensual del hogar (G4, push). Un único aviso por hogar el día 1, a los
@@ -53,20 +51,7 @@ export async function GET(request: Request) {
     return Response.json({ sent: 0 });
   }
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !serviceKey) {
-    console.error(
-      "Resumen mensual: faltan NEXT_PUBLIC_SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY.",
-    );
-    return Response.json(
-      { error: "Configuración de servidor incompleta" },
-      { status: 500 },
-    );
-  }
-  const admin = createClient<Database>(url, serviceKey, {
-    auth: { persistSession: false },
-  });
+  const admin = createAdminClient();
 
   const { start, end, label } = closedMonthRange(new Date());
   const monthParam = start.slice(0, 7);

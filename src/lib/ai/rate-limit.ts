@@ -2,6 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { AiErrorKind } from "@/lib/ai/errors";
+import { logFailure } from "@/lib/failure-log";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import type { Database } from "@/lib/supabase/types";
@@ -162,7 +163,7 @@ export async function refundAiUsage(
     });
     if (error) console.error(`refund_ai_usage (${kind}):`, error);
   } catch (err) {
-    console.error(`refund_ai_usage (${kind}):`, err);
+    logFailure(`refund_ai_usage (${kind})`, err);
   }
 }
 

@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { RotateCw, TriangleAlert } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { reportScreenFailure } from "@/lib/report-screen-failure";
 
 // Ventana durante la cual NO se vuelve a auto-reintentar tras un intento, para
 // evitar bucles de recarga si el fallo es persistente (Supabase caído, etc.).
@@ -43,6 +44,7 @@ export function ErrorScreen({
       // Rastro en la consola del cliente; el `digest` enlaza con el log del
       // servidor (Vercel) para depurar el fallo real.
       console.error("[Fill Good] error de render:", error.digest ?? "", error);
+      reportScreenFailure(error);
     }
 
     let lastRetry = 0;

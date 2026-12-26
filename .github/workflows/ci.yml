@@ -74,6 +74,10 @@ jobs:
       - if: ${{ !cancelled() }}
         run: npm run check:refresco
       - if: ${{ !cancelled() }}
+        run: npm run check:fallos
+      - if: ${{ !cancelled() }}
+        run: npm run check:copias
+      - if: ${{ !cancelled() }}
         run: npm run check:fechas
       - if: ${{ !cancelled() }}
         run: npm run check:guardas

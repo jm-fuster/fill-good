@@ -47,5 +47,10 @@ public/sw*
 # clerk configuration (can include secrets)
 /.clerk/
 
+# Copias de la base (`npm run copia`) y lo que se saca de ellas, que va sin cifrar
+/copias/
+*.copia
+/devolver*.sql
+
 # Datos que genera `npm run figma:datos` desde el código (design/figma/README.md)
 /design/figma/data/

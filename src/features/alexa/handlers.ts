@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { recordStockEvent } from "@/features/inventory/events";
 import { restocked } from "@/features/inventory/shelf-life";
 import type { MealSlotKey } from "@/features/menus/slots";
+import { logFailure } from "@/lib/failure-log";
 import {
   mergeIntoExisting,
   nextListPosition,
@@ -2483,7 +2484,7 @@ export async function dispatchAlexaRequest(
         return emptyResponse();
     }
   } catch (error) {
-    console.error("Alexa: fallo al procesar la petición.", error);
+    logFailure("Alexa: fallo al procesar la petición", error);
     return speak(SPEECH.error);
   }
 }

@@ -2,6 +2,8 @@ import "server-only";
 
 import webpush from "web-push";
 
+import { reportKnownFailure } from "@/lib/failure-log";
+
 /**
  * Envío de Web Push (M10c). Toda la función es INERTE hasta que existan las
  * claves VAPID en el entorno:
@@ -82,6 +84,9 @@ export async function sendPush(
     } else {
       const status = (r.reason as { statusCode?: number })?.statusCode;
       if (status === 404 || status === 410) gone.push(targets[i].endpoint);
+      // Lo demás no es un móvil que se dio de baja: son nuestras claves, o el
+      // servicio de avisos. Como esto no lanza, sin apuntarlo no se sabría.
+      else reportKnownFailure("Aviso al móvil", `HTTP ${status ?? "sin respuesta"}`);
     }
   });
 

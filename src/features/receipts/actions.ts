@@ -6,11 +6,7 @@ import { after } from "next/server";
 import { generateObject } from "ai";
 
 import { getModel } from "@/lib/ai/models";
-import {
-  aiErrorForLog,
-  aiFailureMessage,
-  classifyAiError,
-} from "@/lib/ai/errors";
+import { aiFailureMessage, logAiFailure } from "@/lib/ai/errors";
 import { serverFailureMessage } from "@/lib/server-failure";
 import { buildReceiptSchema } from "@/lib/ai/receipt-schema";
 import type { ReceiptItemExtraction } from "@/lib/ai/receipt-schema";
@@ -303,12 +299,11 @@ async function readTicket(
     });
     extraction = object;
   } catch (err) {
-    console.error("Error de extracción del ticket:", aiErrorForLog(err));
+    const kind = logAiFailure("Error de extracción del ticket", err);
     // La cuota se apuntó antes de llamar; si Google rechazó la lectura sin
     // hacerla, se devuelve. Si no, obedecer al mensaje de «espera un minuto»
     // veinte veces acababa acusando al usuario de escanear demasiados tickets.
     // Un timeout NO se devuelve: el modelo ya trabajó (ver `refundAiUsage`).
-    const kind = classifyAiError(err);
     await refundAiUsage("receipt", householdId, kind);
     return {
       retry: kind !== "config",

@@ -4,6 +4,7 @@ import { addHours, formatISO, subHours } from "date-fns";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { shiftDays, todayLocalISO } from "@/lib/dates";
+import { logFailure } from "@/lib/failure-log";
 import type { Database } from "@/lib/supabase/types";
 
 type Supabase = SupabaseClient<Database>;
@@ -80,7 +81,7 @@ export async function findPendingTrip(
 
     return { id: target.id, productIds: target.product_ids ?? [] };
   } catch (err) {
-    console.error("findPendingTrip falló (best-effort):", err);
+    logFailure("findPendingTrip falló (best-effort)", err);
     return null;
   }
 }
@@ -125,7 +126,7 @@ export async function linkReceiptToTrip(
     if (updateErr) throw updateErr;
     return trip.productIds;
   } catch (err) {
-    console.error("linkReceiptToTrip falló (best-effort):", err);
+    logFailure("linkReceiptToTrip falló (best-effort)", err);
     return null;
   }
 }
@@ -184,7 +185,7 @@ export async function findUnclaimedRecentReceipt(
     );
     return productIds.size > 0 ? { receiptId: receipt.id, productIds } : null;
   } catch (err) {
-    console.error("findUnclaimedRecentReceipt falló (best-effort):", err);
+    logFailure("findUnclaimedRecentReceipt falló (best-effort)", err);
     return null;
   }
 }

@@ -2,6 +2,8 @@ import "server-only";
 
 import { APICallError, LoadAPIKeyError, RetryError } from "ai";
 
+import { reportKnownFailure } from "@/lib/failure-log";
+
 export type AiErrorKind = "rate_limit" | "timeout" | "config" | "other";
 
 function isAbortLike(e: unknown): boolean {
@@ -103,7 +105,7 @@ function isConfigLike(e: unknown): boolean {
  * La política de privacidad solo anuncia registros técnicos, y para depurar
  * basta con saber qué falló, no qué decía.
  */
-export function aiErrorForLog(err: unknown): Record<string, unknown> {
+function aiErrorForLog(err: unknown): Record<string, unknown> {
   const unwrapped = RetryError.isInstance(err) ? err.lastError : err;
   const e = unwrapped instanceof Error ? unwrapped : null;
   return {
@@ -114,4 +116,28 @@ export function aiErrorForLog(err: unknown): Record<string, unknown> {
       : {}),
     ...(RetryError.isInstance(err) ? { retryReason: err.reason } : {}),
   };
+}
+
+/** Cómo sale cada tipo en el registro. «other» va con el nombre del error. */
+const LOGGED_AS: Record<Exclude<AiErrorKind, "other">, string> = {
+  // Estos dos no tienen arreglo aquí: solo avisan si se repiten en el día.
+  rate_limit: "IA saturada",
+  timeout: "IA lenta",
+  config: "IA mal configurada",
+};
+
+/**
+ * Deja constancia de una petición a la IA que no ha salido y dice de qué tipo es,
+ * que es lo que decide qué se le cuenta al usuario y si recupera el intento.
+ */
+export function logAiFailure(what: string, err: unknown): AiErrorKind {
+  const detail = aiErrorForLog(err);
+  console.error(`${what}:`, detail);
+  const kind = classifyAiError(err);
+  reportKnownFailure(
+    what,
+    kind === "other" ? String(detail.name) : LOGGED_AS[kind],
+    "statusCode" in detail ? `Google contestó ${detail.statusCode}` : null,
+  );
+  return kind;
 }

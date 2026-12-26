@@ -117,7 +117,10 @@ export default function PrivacidadPage() {
         <p>
           <strong>Datos técnicos.</strong> Nuestra infraestructura registra
           datos de conexión (como la dirección IP) en registros técnicos de
-          corta duración, con fines de seguridad y diagnóstico.
+          corta duración, con fines de seguridad y diagnóstico. Y cuando algo
+          falla, la app apunta en qué parte y de qué tipo es el fallo, para que
+          podamos arreglarlo: ni a quién le ha pasado ni lo que estaba
+          escribiendo.
         </p>
       </LegalSection>
 
@@ -156,8 +159,8 @@ export default function PrivacidadPage() {
           </li>
           <li>
             <strong>Seguridad y prevención de abuso</strong> (registros
-            técnicos, límites de peticiones): interés legítimo — art. 6.1.f
-            del RGPD.
+            técnicos, copias de seguridad, límites de peticiones): interés
+            legítimo — art. 6.1.f del RGPD.
           </li>
           <li>
             <strong>Medir el uso para mejorar la app</strong> (qué días se abre
@@ -201,6 +204,11 @@ export default function PrivacidadPage() {
           <li>
             <strong>Vercel</strong> (Vercel Inc., EE. UU.): alojamiento de la
             aplicación y registros técnicos.
+          </li>
+          <li>
+            <strong>GitHub</strong> (GitHub Inc., EE. UU.): guarda nuestras
+            copias de seguridad de la base de datos. Le llegan ya cifradas, y la
+            clave para abrirlas solo la tenemos nosotros.
           </li>
           <li>
             <strong>Google</strong> (API de Gemini): procesamiento con
@@ -296,8 +304,8 @@ export default function PrivacidadPage() {
       <LegalSection title="6. Transferencias internacionales">
         <p>
           Algunos proveedores están establecidos en Estados Unidos (Clerk,
-          Vercel, Google; Supabase, aunque estadounidense, aloja tus datos en la
-          Unión Europea). Esas transferencias se amparan en el Marco de
+          Vercel, GitHub, Google; Supabase, aunque estadounidense, aloja tus
+          datos en la Unión Europea). Esas transferencias se amparan en el Marco de
           Privacidad de Datos UE-EE. UU. (Data Privacy Framework) cuando el
           proveedor está adherido y, en su defecto, en las cláusulas
           contractuales tipo aprobadas por la Comisión Europea. Puedes
@@ -327,8 +335,9 @@ export default function PrivacidadPage() {
           anotaciones de uso de la sección 2 a los 12 meses. De los menús
           borrados solo se guarda, por receta, cuántas veces la planificasteis
           y la cocinasteis y cuándo fue la última, para no proponeros lo que
-          acabáis de comer; desaparece con la receta. Los registros
-          técnicos se conservan durante periodos breves.
+          acabáis de comer; desaparece con la receta. El registro de fallos se
+          borra a los 30 días, y los demás registros técnicos se conservan
+          durante periodos breves.
         </p>
         <p>
           En cuanto a Alexa: los códigos de vinculación caducan a los diez
@@ -338,9 +347,10 @@ export default function PrivacidadPage() {
           miembro del hogar lo retira y cuando borras tu cuenta.
         </p>
         <p>
-          Cuando borras datos, pueden permanecer un tiempo limitado en las
-          copias de seguridad cifradas de nuestros proveedores hasta que estas
-          se renuevan, tras lo cual desaparecen definitivamente.
+          Cuando borras datos, pueden permanecer en las copias de seguridad
+          cifradas hasta que estas se renuevan: 30 días en las nuestras y un
+          tiempo limitado en las de nuestros proveedores. Después desaparecen
+          definitivamente.
         </p>
       </LegalSection>
 
@@ -456,7 +466,8 @@ export default function PrivacidadPage() {
           Toda la comunicación va cifrada (HTTPS). El contenido de cada hogar
           está aislado a nivel de base de datos: solo los miembros de un
           hogar pueden acceder a sus datos, y aplicamos límites anti-abuso a
-          las operaciones sensibles.
+          las operaciones sensibles. Cada noche hacemos una copia de seguridad
+          cifrada, por si hubiera que recuperar algo.
         </p>
       </LegalSection>
 

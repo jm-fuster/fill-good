@@ -2,6 +2,8 @@ import "server-only";
 
 import { createClient } from "@supabase/supabase-js";
 
+import { watchDatabase } from "@/lib/failure-log";
+
 import type { Database } from "./types";
 import { fetchWithJwtRetry } from "./jwt-retry";
 import { sessionToken } from "./session-token";
@@ -31,7 +33,8 @@ export function createServerSupabaseClient() {
 
   return createClient<Database>(SUPABASE_URL, SUPABASE_KEY, {
     accessToken: sessionToken,
-    // Reintenta rechazos PGRST303 ("JWT not yet valid") por desfase de reloj.
-    global: { fetch: fetchWithJwtRetry },
+    // Reintenta rechazos PGRST303 ("JWT not yet valid") por desfase de reloj, y
+    // apunta lo que la base siga rechazando (`failure-log.ts`).
+    global: { fetch: watchDatabase(fetchWithJwtRetry) },
   });
 }

@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { logFailure } from "@/lib/failure-log";
 import { dispatchAlexaRequest } from "@/features/alexa/handlers";
 import { alexaEnvelopeSchema, getApplicationId } from "@/features/alexa/schemas";
 import { safeEqual, verifyAlexaRequest } from "@/features/alexa/verify";
@@ -70,7 +71,7 @@ export async function POST(request: Request) {
   try {
     admin = createAdminClient();
   } catch (error) {
-    console.error("Webhook de Alexa: configuración de Supabase incompleta.", error);
+    logFailure("Webhook de Alexa: configuración de Supabase incompleta", error);
     return Response.json(
       { error: "Configuración de servidor incompleta" },
       { status: 500 },

@@ -2,6 +2,8 @@ import "server-only";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
+import { watchDatabase } from "@/lib/failure-log";
+
 import type { Database } from "./types";
 
 /**
@@ -36,5 +38,7 @@ export function createAdminClient(): SupabaseClient<Database> {
   }
   return createClient<Database>(url, serviceKey, {
     auth: { persistSession: false },
+    // Aquí no hay nadie delante que vea el fallo: se apunta (`failure-log.ts`).
+    global: { fetch: watchDatabase(fetch) },
   });
 }

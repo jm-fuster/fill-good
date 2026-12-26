@@ -11,7 +11,8 @@
  * por un módulo falso que lee los claims y el usuario de `globalThis` y cuenta
  * las llamadas a `currentUser()` y a la renovación (que en la app real son llamadas
  * de red).
- * `server-only` se queda vacío, como fuera de Next. Sin base ni credenciales.
+ * `server-only` se queda vacío, como fuera de Next, y de `next/server` solo hace falta
+ * `after` (con él se apuntan los fallos). Sin base ni credenciales.
  */
 import { build } from "esbuild";
 import { mkdir, rm } from "node:fs/promises";
@@ -46,6 +47,12 @@ export async function currentUser() {
 }
 `;
 
+const falsos = {
+  "@clerk/nextjs/server": clerkFalso,
+  "server-only": "export {};",
+  "next/server": "export const after = (fn) => void fn();",
+};
+
 await mkdir(dirname(salida), { recursive: true });
 await build({
   entryPoints: [join(raiz, "scripts", "session-claims.check.ts")],
@@ -61,12 +68,12 @@ await build({
     {
       name: "clerk-falso",
       setup(b) {
-        b.onResolve({ filter: /^(@clerk\/nextjs\/server|server-only)$/ }, (a) => ({
+        b.onResolve({ filter: /^(@clerk\/nextjs\/server|server-only|next\/server)$/ }, (a) => ({
           path: a.path,
           namespace: "falso",
         }));
         b.onLoad({ filter: /.*/, namespace: "falso" }, (a) => ({
-          contents: a.path === "server-only" ? "export {};" : clerkFalso,
+          contents: falsos[a.path],
           loader: "js",
         }));
       },

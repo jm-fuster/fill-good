@@ -9,11 +9,8 @@ import { format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 
 import { getModel } from "@/lib/ai/models";
-import {
-  aiErrorForLog,
-  aiFailureMessage,
-  classifyAiError,
-} from "@/lib/ai/errors";
+import { aiFailureMessage, logAiFailure } from "@/lib/ai/errors";
+import { reportKnownFailure } from "@/lib/failure-log";
 import { serverFailureMessage } from "@/lib/server-failure";
 import { menuSchema, singleDishSchema } from "@/lib/ai/menu-schema";
 import {
@@ -883,9 +880,8 @@ async function generateMenu(
     });
     generated = object;
   } catch (err) {
-    console.error("Error al generar el menú:", aiErrorForLog(err));
+    const kind = logAiFailure("Error al generar el menú", err);
     // Cuota devuelta si Google no llegó a generar (ver `refundAiUsage`).
-    const kind = classifyAiError(err);
     await refundAiUsage("menu", household.id, kind);
     return { error: aiFailureMessage("generar el menú", kind) };
   }
@@ -973,6 +969,7 @@ async function generateMenu(
   // en vez de dejar al hogar mirando catorce huecos vacíos sin explicación.
   if (aiDishes === 0) {
     console.error("La IA no propuso ningún plato para la semana", { weekStart });
+    reportKnownFailure("Error al generar el menú", "IA sin ningún plato");
     return { error: aiFailureMessage("generar el menú", "other") };
   }
 
@@ -1668,11 +1665,10 @@ async function generateDishForSlot({
     });
     dish = object;
   } catch (err) {
-    console.error("Error al generar el plato:", aiErrorForLog(err));
+    const kind = logAiFailure("Error al generar el plato", err);
     // Cuota devuelta si Google no llegó a generar (ver `refundAiUsage`). Las
     // dos puertas que llegan aquí (el «+» de un hueco y «otra idea») ya la
     // habían apuntado antes de llamar.
-    const kind = classifyAiError(err);
     await refundAiUsage("menu", householdId, kind);
     return { error: aiFailureMessage(what, kind) };
   }

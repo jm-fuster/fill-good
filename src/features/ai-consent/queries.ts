@@ -1,4 +1,5 @@
 import { getCurrentUser, getSessionUserClaims } from "@/lib/current-user";
+import { logFailure } from "@/lib/failure-log";
 
 import { AI_CONSENT_REQUIRED_ERROR, AI_CONSENT_VERSION } from "./version";
 
@@ -51,7 +52,7 @@ export async function getAiConsent(): Promise<AiConsent> {
   try {
     user = await getCurrentUser();
   } catch (err) {
-    console.error("getAiConsent: no se pudo leer el usuario de Clerk:", err);
+    logFailure("getAiConsent: no se pudo leer el usuario de Clerk", err);
     return { consented: false, at: null, version: null, unavailable: true };
   }
   const stored = (user?.publicMetadata?.aiConsent ?? null) as StoredConsent | null;
