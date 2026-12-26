@@ -281,11 +281,15 @@ export default function PrivacidadPage() {
           de la tarjeta del ticket antes de escanearlo.
         </p>
         <p>
-          Entre las preferencias del menú puedes elegir una dieta «sin gluten».
-          Si la eliges porque alguien del hogar lo necesita por salud, ese dato
-          dice algo sobre su salud: solo lo usamos para generar vuestros menús,
-          y lo cubre el consentimiento que das antes de usar la IA. No escribas
-          otros datos de salud en las preferencias ni en las reglas del menú.
+          Entre las preferencias del menú puedes elegir una dieta «sin gluten» y
+          apuntar ingredientes que evitar. Si lo haces porque alguien del hogar
+          lo necesita por salud, ese dato dice algo sobre su salud. Ponerlo es
+          voluntario, y nos autoriza a usarlo solo para elegir los platos que os
+          proponemos y avisaros de los que no encajan. A la IA le llega con el
+          consentimiento que das antes de usarla. Puedes quitarlo cuando quieras
+          en Menús. No escribas otros datos de salud en las preferencias ni en
+          las reglas del menú: basta con el ingrediente, sin decir de quién ni
+          por qué.
         </p>
       </LegalSection>
 

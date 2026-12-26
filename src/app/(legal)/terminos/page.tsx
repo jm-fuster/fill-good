@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default function TerminosPage() {
   return (
-    <LegalPage title="Términos de uso" updated="25 de diciembre de 2026">
+    <LegalPage title="Términos de uso" updated="26 de diciembre de 2026">
       <p>
         Estos términos regulan el uso de <strong>Fill Good</strong>, la
         aplicación para gestionar la despensa del hogar, la lista de la
@@ -115,9 +115,11 @@ export default function TerminosPage() {
           <strong>
             Los menús y recetas no son consejo médico ni nutricional.
           </strong>{" "}
-          Si tienes alergias, intolerancias o necesidades dietéticas,
-          comprueba siempre los ingredientes y el etiquetado real de los
-          productos: no confíes esa comprobación a la app.
+          La app aparta los platos que llevan algo que evitas y dice qué
+          alérgenos tiene cada receta, pero solo mira el nombre de los
+          ingredientes. Si tienes alergias, intolerancias o necesidades
+          dietéticas, comprueba siempre los ingredientes y el etiquetado real de
+          los productos: no confíes esa comprobación a la app.
         </p>
       </LegalSection>
 

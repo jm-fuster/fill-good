@@ -12,6 +12,7 @@ import {
   currentMealSlot,
   type MealSlotKey,
 } from "@/features/menus/slots";
+import { clashIn } from "@/features/recipes/avoided";
 import { describeDish, type Dish } from "@/features/recipes/cookable";
 import {
   dishesFor,
@@ -34,6 +35,8 @@ import { needsIdea, pickIdeas, whatToSpend, type SpendItem } from "./today";
 export type TodayDish = MenuEntry & {
   /** Qué lleva y qué falta, o null si se apuntó a mano y no es una receta. */
   dish: Dish | null;
+  /** Que lleva algo que no se come en casa, ya dicho, o null. */
+  clash: string | null;
   /** Su modo cocinado, o null si no tiene pasos que seguir. */
   cookHref: string | null;
 };
@@ -95,13 +98,22 @@ export async function getToday(): Promise<TodayOverview> {
   const kitchen = kitchenOf(context, inventory);
   const dishes = activeSlots(planBreakfast)
     .flatMap((s) => menu.filter((e) => e.slot === s.key))
-    .map(({ recipe, ...entry }) => ({
-      ...entry,
-      dish: recipe ? describeDish(recipe, kitchen) : null,
-      cookHref: recipe?.hasSteps
-        ? `/recetas/${recipe.ref.id}/cocinar?entrada=${entry.id}&desde=hoy`
-        : null,
-    }));
+    .map(({ recipe, ...entry }) => {
+      const dish = recipe ? describeDish(recipe, kitchen) : null;
+      return {
+        ...entry,
+        dish,
+        clash: dish
+          ? dish.clash
+          : clashIn(
+              { name: entry.freeText ?? "", ingredients: [] },
+              context.avoided,
+            ),
+        cookHref: recipe?.hasSteps
+          ? `/recetas/${recipe.ref.id}/cocinar?entrada=${entry.id}&desde=hoy`
+          : null,
+      };
+    });
 
   return {
     today: todayLocalISO(),

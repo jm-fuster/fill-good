@@ -16,6 +16,7 @@ import { keepFocusIn } from "@/hooks/use-focus-return";
 import { cn } from "@/lib/utils";
 import type { PackRecipe } from "../recipe-book";
 import { SEASON_LABELS } from "../constants";
+import { ClashNote } from "./clash-note";
 import { PackBadges, SaveRecipeButton } from "./pack-recipe";
 
 /** Lo que se pide en los desplegables de esta sección. */
@@ -24,8 +25,6 @@ export type PackFilters = {
   diet: "all" | "vegetarian" | "vegan" | "gluten_free";
 };
 
-const NO_FILTERS: PackFilters = { season: "all", diet: "all" };
-
 const DIET_LABELS: Record<PackFilters["diet"], string> = {
   all: "Cualquiera",
   vegetarian: "Vegetariano",
@@ -33,12 +32,11 @@ const DIET_LABELS: Record<PackFilters["diet"], string> = {
   gluten_free: "Sin gluten",
 };
 
-/** Si una receta pasa los desplegables. Con `null`, nadie los ha tocado. */
+/** Si una receta pasa los desplegables. */
 export function fitsFilters(
   recipe: PackRecipe,
-  filters: PackFilters | null,
+  { season, diet }: PackFilters,
 ): boolean {
-  const { season, diet } = filters ?? NO_FILTERS;
   if (
     season !== "all" &&
     !recipe.seasons.includes(season) &&
@@ -59,6 +57,7 @@ export function fitsFilters(
 export function ExploreRecipes({
   recipes,
   filters,
+  touched,
   onFilter,
   savedKeys,
   searching,
@@ -67,8 +66,10 @@ export function ExploreRecipes({
 }: {
   /** Las que pasan el buscador y los botones de comida. */
   recipes: PackRecipe[];
-  /** Lo elegido en los desplegables, o `null` si no se han tocado. */
-  filters: PackFilters | null;
+  /** Lo que piden los desplegables. */
+  filters: PackFilters;
+  /** Los ha cambiado alguien: si no, dicen cómo se come en casa. */
+  touched: boolean;
   onFilter: (filters: PackFilters) => void;
   /** Las que la casa ya tiene, por su nombre. */
   savedKeys: ReadonlySet<string>;
@@ -78,11 +79,11 @@ export function ExploreRecipes({
   onOpen: (recipe: PackRecipe) => void;
 }) {
   const [open, setOpen] = useState(defaultOpen);
-  const { season, diet } = filters ?? NO_FILTERS;
+  const { season, diet } = filters;
   const filtered = recipes.filter((r) => fitsFilters(r, filters));
   // Buscando, los desplegables dejaban lo encontrado debajo del teclado del móvil. Solo
   // están si se han usado, que entonces puede ser por ellos por lo que falta algo.
-  const showFilters = !searching || filters !== null;
+  const showFilters = !searching || touched;
 
   // Si nada se llama así, lo dice la pantalla una sola vez.
   if (searching && recipes.length === 0) return null;
@@ -240,6 +241,7 @@ function ExploreCard({
           <Badge variant="outline">{dish.prepMinutes} min</Badge>
           <PackBadges recipe={recipe} />
         </span>
+        {dish.clash ? <ClashNote text={dish.clash} /> : null}
       </button>
       <div className="px-3 pb-3">
         {saved ? (

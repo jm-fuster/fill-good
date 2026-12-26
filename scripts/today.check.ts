@@ -263,6 +263,9 @@ function plato(name: string, ingredients: DishIngredient[]): Dish {
     away: ingredients.filter(
       (i) => !i.optional && (i.status === "missing" || i.status === "list"),
     ).length,
+    clash: null,
+    clashTip: null,
+    allergens: [],
   };
 }
 

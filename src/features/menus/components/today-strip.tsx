@@ -6,6 +6,7 @@ import { es } from "date-fns/locale";
 import { Lightbulb } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { ClashNote } from "@/features/recipes/components/clash-note";
 import type { MenuEntry } from "../queries";
 import type { SkipReason } from "../skip-reason";
 import { slotLabel } from "../slots";
@@ -43,6 +44,7 @@ export function TodayStrip({
   today,
   entries,
   cookableRecipeIds,
+  clashes,
   onMarkCooked,
   markingId,
   skip,
@@ -62,6 +64,8 @@ export function TodayStrip({
    * semana— y el botón llevaría la mitad de las veces a un callejón.
    */
   cookableRecipeIds: string[];
+  /** Los que llevan algo que no se come en casa, ya dicho, por su entrada. */
+  clashes: Record<string, string>;
   onMarkCooked: (entry: MenuEntry) => void;
   /** Id del plato que se está guardando: el spinner va solo en SU botón. */
   markingId: string | null;
@@ -139,12 +143,17 @@ export function TodayStrip({
                 del plato: dos líneas por plato y la tira a 166px con dos, que es
                 justo la altura que se venía a ahorrar.
               */}
-              <p className="line-clamp-2 min-w-0 flex-1 text-sm">
-                <span className="text-xs text-muted-foreground">
-                  {slotLabel(entry.slot)}
-                </span>{" "}
-                {text}
-              </p>
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <p className="line-clamp-2 text-sm">
+                  <span className="text-xs text-muted-foreground">
+                    {slotLabel(entry.slot)}
+                  </span>{" "}
+                  {text}
+                </p>
+                {clashes[entry.id] ? (
+                  <ClashNote text={clashes[entry.id]!} />
+                ) : null}
+              </div>
               <DishAnswerButtons
                 entry={entry}
                 cookHref={

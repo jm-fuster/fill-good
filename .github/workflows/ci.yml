@@ -78,6 +78,8 @@ jobs:
       - if: ${{ !cancelled() }}
         run: npm run check:menu
       - if: ${{ !cancelled() }}
+        run: npm run check:evita
+      - if: ${{ !cancelled() }}
         run: npm run check:aguanta
       - if: ${{ !cancelled() }}
         run: npm run check:platos

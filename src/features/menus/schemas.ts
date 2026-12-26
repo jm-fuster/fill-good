@@ -52,7 +52,8 @@ export type MenuRuleInput = z.infer<typeof menuRuleInputSchema>;
 
 /**
  * Perfil de menús del hogar (N3). Solo sesgo cualitativo: nada de números
- * nutricionales. `avoidText` es una preferencia, nunca gestión de alergias.
+ * nutricionales. `avoidText` se comprueba contra el nombre de los ingredientes
+ * (`recipes/avoided.ts`), y eso no es gestión de alergias.
  */
 export const menuPrefsInputSchema = z.object({
   goal: z.enum(["balanced", "light", "muscle", "gain"]),

@@ -60,6 +60,7 @@ import {
   getRecipeCookingAction,
   saveGeneratedRecipeAction,
 } from "@/features/recipes/actions";
+import { ClashNote } from "@/features/recipes/components/clash-note";
 import { RecipeCookingDetails } from "@/features/recipes/components/recipe-cooking";
 import { WriteStepsButton } from "@/features/recipes/components/write-steps-button";
 import {
@@ -154,9 +155,11 @@ export function MenuView({
   slots,
   canCopyPrevious,
   cookableRecipeIds,
+  clashes,
   recipes,
   householdName,
   prefs,
+  avoidNote,
   rules,
 }: {
   weekStart: string;
@@ -191,6 +194,8 @@ export function MenuView({
    * cliente es esta lista, no el texto.
    */
   cookableRecipeIds: string[];
+  /** Los platos que llevan algo que no se come en casa, ya dicho, por su entrada. */
+  clashes: Record<string, string>;
   /**
    * Recetario del hogar, para el buscador del «+» (elegir una receta guardada en
    * vez de escribir texto libre). Lo carga ya la página para los ajustes del
@@ -207,6 +212,8 @@ export function MenuView({
    * aquí; un callback no se puede pasar desde un Server Component.
    */
   prefs: MenuPrefs;
+  /** Qué de lo que se evita no se puede comprobar, o null. */
+  avoidNote: string | null;
   rules: MenuRule[];
 }) {
   const router = useRouter();
@@ -366,6 +373,7 @@ export function MenuView({
     if (part !== WHOLE_WEEK || answer.already) return;
     setRevealKey((k) => k + 1);
     toast.success("Ya tienes el menú de la semana", {
+      description: answer.note,
       /*
         El siguiente paso de una semana recién generada es comprar lo que
         falta, y su botón vive al final de la página, debajo de los siete
@@ -379,9 +387,10 @@ export function MenuView({
         es ver la semana entrar en cascada (`revealKey`) y un modal encima la
         taparía justo cuando se pinta. Por lo mismo el toast no se alarga más
         allá de los 5 s que ya usan los de deshacer: se queda encima de la
-        semana que celebra, y quien no lo coja tiene el botón abajo.
+        semana que celebra, y quien no lo coja tiene el botón abajo. Salvo que
+        cuente qué platos se han cambiado: eso hay que poder leerlo.
       */
-      duration: 5000,
+      duration: answer.note ? 9000 : 5000,
       action: {
         label: "Añadir lo que falte",
         onClick: () => reviewMissing(answer.menuId ?? menuId),
@@ -645,6 +654,7 @@ export function MenuView({
           today={today}
           entries={todayRows}
           cookableRecipeIds={cookableRecipeIds}
+          clashes={clashes}
           onMarkCooked={answers.markCooked}
           markingId={answers.markingId}
           skip={{
@@ -866,19 +876,29 @@ export function MenuView({
                                 aria-label="Fijado"
                               />
                             ) : null}
-                            {/* Resuelto se atenúa, no se tacha: un plato tachado
-                                se lee como "eliminado". Y una palabra que no
-                                cabe se parte con su guion: en escritorio la
-                                columna mide 72 px y a «Espaguetis» se le
-                                cortaba la «s». */}
-                            <span
-                              className={cn(
-                                "line-clamp-2 hyphens-auto break-words print:line-clamp-none",
-                                (cooked || skipped) &&
-                                  "text-muted-foreground print:text-inherit",
-                              )}
-                            >
-                              {text}
+                            <span className="flex min-w-0 flex-col gap-1">
+                              {/* Resuelto se atenúa, no se tacha: un plato
+                                  tachado se lee como "eliminado". Y una palabra
+                                  que no cabe se parte con su guion: en
+                                  escritorio la columna mide 72 px y a
+                                  «Espaguetis» se le cortaba la «s». */}
+                              <span
+                                className={cn(
+                                  "line-clamp-2 hyphens-auto break-words print:line-clamp-none",
+                                  (cooked || skipped) &&
+                                    "text-muted-foreground print:text-inherit",
+                                )}
+                              >
+                                {text}
+                              </span>
+                              {/* Debajo, que al lado le quita 20 px al nombre y lo
+                                  parte. Ya comido o descartado, no avisa de nada. */}
+                              {clashes[entry.id] && !cooked && !skipped ? (
+                                <TriangleAlert
+                                  className="size-3.5 text-warning print:hidden"
+                                  aria-label={clashes[entry.id]}
+                                />
+                              ) : null}
                             </span>
                           </button>
                           {canQuickMark ? (
@@ -1057,6 +1077,7 @@ export function MenuView({
 
       <EditEntryDrawer
         editing={editing}
+        clash={editing?.entryId ? clashes[editing.entryId] : undefined}
         weekStart={weekStart}
         slots={slots}
         recipes={recipes}
@@ -1109,6 +1130,7 @@ export function MenuView({
       <MenuSettingsPanel
         settings={menuSettings}
         prefs={prefs}
+        avoidNote={avoidNote}
         rules={rules}
         recipes={recipes}
       />
@@ -1133,6 +1155,7 @@ export function MenuView({
 
 function EditEntryDrawer({
   editing,
+  clash,
   weekStart,
   slots,
   recipes,
@@ -1144,6 +1167,8 @@ function EditEntryDrawer({
   onSkippedReasonChange,
 }: {
   editing: Editing | null;
+  /** Que el plato lleva algo que no se come en casa, ya dicho. */
+  clash?: string;
   weekStart: string;
   slots: SlotDef[];
   recipes: SavedRecipe[];
@@ -1919,6 +1944,10 @@ function EditEntryDrawer({
               autoComplete="off"
               placeholder="p. ej. Lentejas con verduras"
             />
+            {/* Es de lo guardado: con otro nombre escrito, ya no se sabe. */}
+            {clash && value === editing?.current ? (
+              <ClashNote text={clash} />
+            ) : null}
             {/*
               Editar el texto DESVINCULA la receta (`updateMenuEntryAction` lo
               hace a propósito: lo editado pasa a ser texto libre). En un plato ya

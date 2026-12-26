@@ -53,6 +53,14 @@ import {
 } from "@/features/shopping-list/queries";
 import { sanitizeQuantity, trimIngredientName } from "@/features/recipes/ai-draft";
 import {
+  readAvoided,
+  unclearNote,
+  whatClashes,
+  type Avoided,
+} from "@/features/recipes/avoided";
+import { packOfTheDay } from "@/features/recipes/cookable-server";
+import type { SeedRecipe } from "@/features/recipes/seed";
+import {
   getRecipeCostsForIds,
   getRecipeSignals,
   getSavedRecipesForMenu,
@@ -76,12 +84,15 @@ import {
   summarizeAvailability,
   type RecipeAvailability,
 } from "./prompt-context";
-import {
-  freshAlternative,
-  replaceRecentRepeats,
-  type RepeatContext,
-} from "./recent-repeats";
+import { freshAlternative, replaceRecentRepeats } from "./recent-repeats";
 import { isSkipReason } from "./skip-reason";
+import {
+  fitAlternative,
+  isUnfit,
+  replaceUnfitDishes,
+  unfitNote,
+  type SwapContext,
+} from "./unfit-dishes";
 import { weeklyBudgetTarget } from "./week-budget";
 import { pantryStock, type MissingCandidate } from "./missing";
 import { computeMissingForRecipes, insertMissingToList } from "./missing-server";
@@ -135,6 +146,8 @@ export type MenuState = {
   menuId?: string;
   /** El plato que ha puesto la IA, para poder nombrarlo desde otra pantalla. */
   dish?: string;
+  /** Qué platos de la IA se han cambiado porque llevaban algo que se evita en casa. */
+  note?: string;
   /** No se ha hecho porque el plato ya no es el que se ve: hay que releer la semana. */
   outdated?: boolean;
   /** true si falta el consentimiento de IA: la UI debe pedirlo antes de reintentar. */
@@ -197,10 +210,21 @@ async function nextPosition(
 type DishPayload = {
   description: string | null;
   ingredients: { name: string; quantity: number | null; unit: UnitType | null }[];
+  /** La receta de la app que es, si se ha puesto en lugar de otro. */
+  seed?: SeedRecipe;
 };
 
-/** Un plato que se ha inventado la IA, con el id que tendrá su receta. */
+/** Un plato que no está en el recetario, con el id que tendrá su receta. */
 type InventedDish = DishPayload & { id: string; name: string; slot: string };
+
+function payloadOf(dish: MenuDish): DishPayload {
+  return (
+    (dish.payload as DishPayload | undefined) ?? {
+      description: null,
+      ingredients: [],
+    }
+  );
+}
 
 /** Lo que cabe en `recipes`, que es algo que un modelo no sabe. */
 const MAX_DISH_NAME = 160;
@@ -212,8 +236,9 @@ function cleanDishName(name: string): string {
 }
 
 /**
- * Guarda como recetas los platos que se ha inventado la IA, fuera del recetario
- * (`is_saved = false`). Dice si ha podido; si no, no deja nada a medias.
+ * Guarda como recetas los platos que no están en el recetario, y fuera de él
+ * (`is_saved = false`): los que se ha inventado la IA y las recetas de la app que han
+ * entrado en su lugar. Dice si ha podido; si no, no deja nada a medias.
  *
  * Van todos en la misma escritura, así que uno solo que no cupiera en la base se
  * llevaría por delante la semana entera: por eso se ajusta antes lo que venga largo o
@@ -232,10 +257,25 @@ async function saveInventedDishes(
       name: dish.name,
       normalized_name: normalizeName(dish.name),
       description: dish.description?.slice(0, MAX_DISH_DESCRIPTION) ?? null,
-      servings: recipe.servings,
-      meal_types: [dish.slot],
-      source: "ai",
       created_by: recipe.userId,
+      // Las mismas columnas en todas: las que le falten a una fila las pone a null.
+      ...(dish.seed
+        ? {
+            servings: dish.seed.servings,
+            prep_minutes: dish.seed.prepMinutes,
+            meal_types: dish.seed.mealTypes,
+            seasons: dish.seed.seasons,
+            steps: dish.seed.steps,
+            source: "seed",
+          }
+        : {
+            servings: recipe.servings,
+            prep_minutes: null,
+            meal_types: [dish.slot],
+            seasons: ["all"],
+            steps: [],
+            source: "ai",
+          }),
     })),
   );
   if (error) {
@@ -346,6 +386,8 @@ type HouseholdMenuContext = {
   /** Objetivo de gasto semanal en € (del presupuesto mensual), o null. */
   weeklyBudget: number | null;
   prefs: MenuPrefs;
+  /** Lo que no se come en casa, para revisar los platos que proponga. */
+  avoided: Avoided;
   /** Reglas ACTIVAS, para la validación determinista posterior (`rules.ts`). */
   activeRules: MenuRule[];
   /** Recetario COMPLETO (sin filtrar por temporada ni recortar): resuelve ids. */
@@ -440,16 +482,19 @@ async function loadHouseholdMenuContext(
       .filter((id): id is string => id !== null),
   );
 
-  // Dos filtros, no uno: la temporada y el HUECO. Una receta de solo desayuno en
-  // un hogar que no planifica desayuno no tiene dónde ir, y ofrecérsela al modelo
-  // solo consigue que la ponga de cena. Las nombradas por una regla activa
-  // sobreviven al filtro, la misma promesa que con el tope de recetas: si la
+  // Tres filtros: la temporada, el HUECO y lo que se evita. Una receta de solo
+  // desayuno en un hogar que no planifica desayuno no tiene dónde ir, y ofrecérsela
+  // al modelo solo consigue que la ponga de cena; y una con gambas donde se evita el
+  // marisco habría que cambiarla después. Las nombradas por una regla activa
+  // sobreviven a los dos últimos, la misma promesa que con el tope de recetas: si la
   // regla existe, el modelo tiene que saber que la receta existe.
+  const avoided = readAvoided(prefs);
   const activeSlotKeys = activeSlots(prefs.planBreakfast).map((s) => s.key);
   const seasonalRecipes = savedRecipes.filter(
     (r) =>
       (r.seasons.includes("all") || r.seasons.includes(season)) &&
-      (recipeFitsActiveSlots(r.mealTypes, activeSlotKeys) ||
+      ((recipeFitsActiveSlots(r.mealTypes, activeSlotKeys) &&
+        whatClashes(r, avoided) === null) ||
         ruleRecipeIds.has(r.id)),
   );
   const availabilityById = new Map<string, RecipeAvailability>();
@@ -562,19 +607,48 @@ async function loadHouseholdMenuContext(
     recentDishes,
     weeklyBudget: weeklyBudgetTarget(household?.monthlyBudget ?? null),
     prefs,
+    avoided,
     activeRules,
     savedRecipes,
   };
 }
 
-/** Lo que necesita `recent-repeats.ts` del contexto del hogar. */
-function repeatContext(context: HouseholdMenuContext): RepeatContext {
+/** Lo que hace falta del hogar para cambiar un plato de la IA por otro. */
+function swapContext(context: HouseholdMenuContext): SwapContext {
+  const { recipes, savedRecipes, season } = context;
+  const byId = new Map(savedRecipes.map((r) => [r.id, r]));
+  const names = new Set(savedRecipes.map((r) => normalizeName(r.name)));
   return {
+    avoided: context.avoided,
+    contentsOf: (dish) =>
+      (dish.savedRecipeId && byId.get(dish.savedRecipeId)) || {
+        name: dish.name,
+        ingredients: payloadOf(dish).ingredients,
+      },
+    own: recipes.map(({ id, name, mealTypes }) => ({
+      name,
+      mealTypes,
+      ingredients: byId.get(id)?.ingredients ?? [],
+      dish: { savedRecipeId: id, name },
+    })),
+    pack: packOfTheDay()
+      .filter(
+        (r) =>
+          (r.seasons.includes("all") || r.seasons.includes(season)) &&
+          !names.has(normalizeName(r.name)),
+      )
+      .map((seed) => {
+        const { name, description, mealTypes, ingredients } = seed;
+        const payload: DishPayload = { description, ingredients, seed };
+        return {
+          name,
+          mealTypes,
+          ingredients,
+          dish: { savedRecipeId: null, name, payload },
+        };
+      }),
     recentDishes: context.recentDishes,
-    candidates: context.recipes,
     rules: context.activeRules,
-    dietStyle: context.prefs.dietStyle,
-    avoidText: context.prefs.avoidText,
   };
 }
 
@@ -901,8 +975,10 @@ async function generateMenu(
     };
   });
 
+  const swaps = swapContext(context);
+  const fit = replaceUnfitDishes({ days: structDays }, swaps);
   const patched = validateAndPatchRules(
-    replaceRecentRepeats({ days: structDays }, repeatContext(context)),
+    replaceRecentRepeats(fit.menu, swaps),
     validatable,
   );
 
@@ -932,14 +1008,11 @@ async function generateMenu(
         // marcador de exceso recortado no lo es: va como texto, «(elegir plato)».
         if (!recipeId && !dish.placeholder) {
           recipeId = crypto.randomUUID();
-          const { description = null, ingredients = [] } = (dish.payload ??
-            {}) as Partial<DishPayload>;
           inventedDishes.push({
+            ...payloadOf(dish),
             id: recipeId,
             name: dish.name,
             slot: meal.slot,
-            description,
-            ingredients,
           });
         }
         return {
@@ -956,6 +1029,14 @@ async function generateMenu(
       });
     });
   });
+
+  // Nada valía ni había con qué cambiarlo. La semana que hubiera se queda como está.
+  if (newEntries.length === 0) {
+    return {
+      error:
+        "No se pudo generar el menú: todo lo que ha propuesto la IA lleva algo que evitas. Prueba otra vez.",
+    };
+  }
 
   const notSaved = { error: "No se pudo guardar el menú. Vuelve a intentarlo." };
   const invented = await saveInventedDishes(supabase, inventedDishes, {
@@ -996,7 +1077,7 @@ async function generateMenu(
 
   // Limpia recetas efímeras huérfanas de generaciones anteriores.
   await cleanupOrphanEphemeralRecipes(supabase, household.id);
-  return { ok: true, menuId };
+  return { ok: true, menuId, note: unfitNote(fit) };
 }
 
 /**
@@ -1586,37 +1667,42 @@ async function generateDishForSlot({
 
   const resolver = makeSavedRecipeResolver(savedRecipes);
   const savedId = resolver.resolve(dish.saved_recipe_id, dish.recipe_name);
-  const name =
-    (savedId && resolver.byId.get(savedId)?.name) ||
-    cleanDishName(dish.recipe_name);
+  const payload: DishPayload = {
+    description: dish.description,
+    ingredients: dish.ingredients,
+  };
+  const proposed: MenuDish = {
+    savedRecipeId: savedId,
+    name:
+      (savedId && resolver.byId.get(savedId)?.name) ||
+      cleanDishName(dish.recipe_name),
+    payload,
+  };
 
-  // La misma red que la semana entera: si repite un plato de las dos semanas
-  // anteriores, se cambia por una receta que no esté ya en esta ni sea la que se
-  // quería cambiar.
-  const fresh = freshAlternative(
-    { savedRecipeId: savedId, name },
-    slot,
-    currentDish ? [...otherDishes, currentDish] : otherDishes,
-    repeatContext(context),
-  );
-  if (fresh) return { recipe: { id: fresh.id, name: fresh.name } };
+  // Las mismas redes que la semana entera: si lleva algo que se evita o repite un plato
+  // de las dos semanas anteriores, se cambia por otro que no esté ya en esta ni sea el
+  // que se quería cambiar.
+  const swaps = swapContext(context);
+  const taken = currentDish ? [...otherDishes, currentDish] : otherDishes;
+  const chosen = isUnfit(proposed, swaps)
+    ? fitAlternative(slot, taken, swaps)
+    : (freshAlternative(proposed, slot, taken, swaps) ?? proposed);
+  if (!chosen) {
+    return {
+      error: `No se pudo ${what}: la IA ha propuesto «${proposed.name}», que lleva algo que evitas. Prueba otra vez.`,
+    };
+  }
 
   // Determina la receta destino: una guardada o una efímera nueva.
-  if (savedId) return { recipe: { id: savedId, name } };
+  const { name } = chosen;
+  if (chosen.savedRecipeId) return { recipe: { id: chosen.savedRecipeId, name } };
 
   const recipe = { id: crypto.randomUUID(), name };
   const saved =
     name !== "" &&
     (await saveInventedDishes(
       supabase,
-      [
-        {
-          ...recipe,
-          slot,
-          description: dish.description,
-          ingredients: dish.ingredients,
-        },
-      ],
+      [{ ...payloadOf(chosen), ...recipe, slot }],
       { householdId, userId, servings: prefs.servings },
     ));
   return saved ? { recipe } : { error: aiFailureMessage(what, "other") };
@@ -2661,15 +2747,20 @@ export async function deleteRuleAction(ruleId: string): Promise<RuleState> {
 // Perfil de menús del hogar (N3)
 // ---------------------------------------------------------------------------
 
+export type PrefsState = RuleState & {
+  /** Qué de lo que se evita no se va a poder comprobar. */
+  note?: string;
+};
+
 /**
  * Guarda (upsert) el perfil de menús del hogar. Crear la fila —aunque sea con
  * defaults ("Ahora no")— marca el onboarding como resuelto y no vuelve a
- * aparecer. Revalida /menus para que el nuevo nº de huecos (desayuno) y el
- * sesgo del prompt tengan efecto inmediato.
+ * aparecer. Revalida la app entera porque lo que se evita se mira en Menús, en las
+ * recetas, en Hoy y en «Qué puedes cocinar».
  */
 export async function saveMenuPrefsAction(
   input: MenuPrefsInput,
-): Promise<RuleState> {
+): Promise<PrefsState> {
   const household = await getCurrentHousehold();
   if (!household) return { error: "No perteneces a ningún hogar." };
 
@@ -2697,8 +2788,8 @@ export async function saveMenuPrefsAction(
   );
   if (error) return { error: "No se pudieron guardar las preferencias." };
 
-  revalidatePath("/menus");
-  return { ok: true };
+  revalidatePath("/", "layout");
+  return { ok: true, note: unclearNote(readAvoided(d)) ?? undefined };
 }
 
 /**

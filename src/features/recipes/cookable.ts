@@ -36,6 +36,13 @@ import {
   type PantryContext,
 } from "@/features/menus/missing";
 import { slotAcceptsRecipe } from "@/features/menus/rules";
+import {
+  allergensIn,
+  clashText,
+  clashTip,
+  whatClashes,
+  type Avoided,
+} from "./avoided";
 import type { DishNeeds } from "./starter-dishes";
 
 /**
@@ -112,6 +119,12 @@ export type Dish = {
    * contar lo opcional. Decide el grupo en el que sale el plato.
    */
   away: number;
+  /** Que lleva algo que no se come en casa, ya dicho, o null. */
+  clash: string | null;
+  /** Cómo se quita ese aviso, si es una receta de la casa y se puede. */
+  clashTip: string | null;
+  /** Los alérgenos que se ven en los nombres de lo que lleva. */
+  allergens: string[];
 };
 
 /** El momento en que se pregunta: decide la temporada y si toca comida o cena. */
@@ -226,11 +239,15 @@ function toDishIngredient(
   };
 }
 
-/** La casa contra la que se mira un plato: qué hay, qué está apuntado, qué corre prisa. */
+/**
+ * La casa contra la que se mira un plato: qué hay, qué está apuntado, qué corre prisa y
+ * qué no se come.
+ */
 export type Kitchen = {
   index: CatalogIndex;
   pantry: PantryContext;
   urgent: ReadonlyMap<string, Due>;
+  avoided: Avoided;
 };
 
 /**
@@ -240,8 +257,9 @@ export type Kitchen = {
  */
 export function describeDish(
   recipe: DishRecipe,
-  { index, pantry, urgent }: Kitchen,
+  { index, pantry, urgent, avoided }: Kitchen,
 ): Dish {
+  const clash = whatClashes(recipe, avoided);
   const ingredients = classifyIngredients(
     recipe.ingredients,
     index,
@@ -259,6 +277,9 @@ export function describeDish(
     away: ingredients.filter(
       (i) => !i.optional && (i.status === "missing" || i.status === "list"),
     ).length,
+    clash: clash && clashText(clash),
+    clashTip: clash && recipe.ref.kind === "saved" ? clashTip(clash) : null,
+    allergens: allergensIn(recipe.ingredients),
   };
 }
 

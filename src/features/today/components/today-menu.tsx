@@ -17,6 +17,7 @@ import {
 import { useDishAnswers } from "@/features/menus/components/use-dish-answers";
 import { skipReasonLabel } from "@/features/menus/skip-reason";
 import { slotLabel } from "@/features/menus/slots";
+import { ClashNote } from "@/features/recipes/components/clash-note";
 import { DishSheet } from "@/features/recipes/components/dish-sheet";
 import type { Dish } from "@/features/recipes/cookable";
 import {
@@ -187,11 +188,18 @@ function DishRow({
               <CalendarOff className="size-3.5 shrink-0" aria-hidden />
               No se hizo{reason ? ` · ${reason}` : ""}
             </span>
-          ) : missing ? (
-            <span className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
-              {missing}
-            </span>
-          ) : null}
+          ) : (
+            <>
+              {entry.clash ? (
+                <ClashNote text={entry.clash} className="mt-0.5" />
+              ) : null}
+              {missing ? (
+                <span className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
+                  {missing}
+                </span>
+              ) : null}
+            </>
+          )}
         </Text>
         {resolved ? null : (
           <DishAnswerButtons

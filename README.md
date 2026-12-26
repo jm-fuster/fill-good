@@ -182,7 +182,8 @@ defiende una regla que ni el compilador ni el lint pueden ver:
 | `check:atras` | El «atrás» del móvil: que con un panel abierto lo cierre sin irse de la pantalla, que no haya uno que no haga nada y que no traiga otra vez la pantalla que se acaba de dejar ni el formulario ya guardado |
 | `check:borradores` | Lo que se deja sin guardar en una receta o corrigiendo un ticket: que vuelva entero, que solo salga donde se dejó y que se vaya al guardarlo, al descartarlo y al cerrar sesión |
 | `check:guardas` | Server Actions reales: no pisan lo ya cocinado ni dan por hecha una escritura que no tocó nada; guardar dos veces lo mismo en la lista no lo duplica, lo comprado hoy no hereda la fecha de lo que se acabó y cada cosa vuelve a entrar donde se guarda; lo que hace la IA no pisa lo que alguien haya cambiado mientras tanto, y si se corta la conexión ni se da por perdido ni se hace dos veces |
-| `check:menu` | Lo que sabe la IA antes de planificar y las reglas que reescriben la semana |
+| `check:menu` | Lo que sabe la IA antes de planificar, por qué se cambian los platos que lleven algo que se evita en casa y las reglas que reescriben la semana |
+| `check:evita` | Lo que no se come en casa: qué es cada alimento según su nombre, cómo se lee lo escrito en «Evitar ingredientes», qué platos lo llevan y qué alérgenos tiene cada uno |
 | `check:aguanta` | Cuánto se dice que aguanta lo fresco sin fecha, y que nunca se dé por caducado |
 | `check:platos` | Qué platos salen con la despensa y qué producto vale por otro, que el botón prometa lo que luego enseña la pantalla y que las recetas del pack digan cómo se hacen |
 | `check:hoy` | Lo que propone la primera pantalla: qué gastar y en qué orden, cuándo preguntar qué se come y que diga lo mismo que la lista |

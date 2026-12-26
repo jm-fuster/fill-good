@@ -125,7 +125,10 @@ function countRecipe(menu: MenuStructure, recipeId: string): number {
 }
 
 /** ¿El hueco admite esta receta según sus tipos de comida? Sin tipos ⇒ cualquiera. */
-export function slotAcceptsRecipe(slot: string, mealTypes: string[]): boolean {
+export function slotAcceptsRecipe(
+  slot: string,
+  mealTypes: readonly string[],
+): boolean {
   return mealTypes.length === 0 || mealTypes.includes(slot);
 }
 

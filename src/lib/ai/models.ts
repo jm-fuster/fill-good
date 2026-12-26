@@ -35,9 +35,10 @@ const DEFAULT_MODELS = {
    *
    * Lo que se pierde: lite repite uno o dos platos de las dos semanas
    * anteriores aunque el prompt se lo prohíba. Los cambia la app
-   * (`recent-repeats.ts`), salvo en las casas con dieta, ingredientes a evitar o
-   * reglas en texto libre, que solo entiende el modelo. `gemini-helium` no
-   * repite y cabe mejor en el presupuesto, pero tarda 57-85 s.
+   * (`recent-repeats.ts`), salvo en las casas con reglas en texto libre o que
+   * evitan algo que no está en el nombre de un ingrediente, que solo entiende el
+   * modelo. `gemini-helium` no repite y cabe mejor en el presupuesto, pero tarda
+   * 57-85 s.
    */
   menus: "gemini-3.5-flash-lite",
   /**

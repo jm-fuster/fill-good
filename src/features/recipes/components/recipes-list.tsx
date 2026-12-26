@@ -12,6 +12,7 @@ import { normalizeName } from "@/lib/normalize";
 import { relativeDaysLabel } from "@/lib/dates";
 import type { BookRecipe, PackRecipe, RecipeBook } from "../recipe-book";
 import { takeAskedRecipe } from "../sheet-href";
+import { ClashNote } from "./clash-note";
 import { CostBadge } from "./cost-badge";
 import {
   ExploreRecipes,
@@ -68,12 +69,18 @@ export function RecipesList({ book }: { book: RecipeBook }) {
     dish.key.includes(q) && (meal === "all" || mealTypes.includes(meal));
   const own = recipes.filter(fits);
   const ownKeys = new Set(recipes.map((r) => r.dish.key));
+  // Las de la app salen ya con la dieta de la casa. Buscando no, que los desplegables no
+  // están a la vista y no se sabría por qué falta una.
+  const filters: PackFilters = packFilters ?? {
+    season: "all",
+    diet: q || book.diet === "omnivore" ? "all" : book.diet,
+  };
   // Buscando, una que ya está guardada sale arriba y no hace falta otra vez.
   const toExplore = pack.filter(
     (r) => fits(r) && !(q && ownKeys.has(r.dish.key)),
   );
   const found =
-    own.length + toExplore.filter((r) => fitsFilters(r, packFilters)).length;
+    own.length + toExplore.filter((r) => fitsFilters(r, filters)).length;
 
   const nothing = q
     ? own.length + toExplore.length === 0 &&
@@ -171,7 +178,8 @@ export function RecipesList({ book }: { book: RecipeBook }) {
 
         <ExploreRecipes
           recipes={toExplore}
-          filters={packFilters}
+          filters={filters}
+          touched={packFilters !== null}
           onFilter={setPackFilters}
           savedKeys={ownKeys}
           searching={q !== ""}
@@ -245,6 +253,7 @@ function OwnRecipeCard({
         </Badge>
         <CostBadge cost={recipe.cost} />
       </span>
+      {dish.clash ? <ClashNote text={dish.clash} /> : null}
       {sig && (hasRating || hasCooked) ? (
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
           {hasRating ? (

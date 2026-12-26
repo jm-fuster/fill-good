@@ -10,80 +10,54 @@
  */
 import { normalizeName } from "@/lib/normalize";
 
-import type { DietStyle } from "./queries";
-import { cloneMenu, slotAcceptsRecipe, type MenuStructure } from "./rules";
-
-export type FreshRecipe = { id: string; name: string; mealTypes: string[] };
-
-export type RepeatContext = {
-  /** Nombres de los platos recientes (ver `collectRecentDishes`). */
-  recentDishes: readonly { name: string }[];
-  /** Recetario de temporada, de más a menos recomendable. */
-  candidates: readonly FreshRecipe[];
-  /** Reglas ACTIVAS del hogar. */
-  rules: readonly {
-    kind: string;
-    recipeId: string | null;
-    textRule: string | null;
-  }[];
-  dietStyle: DietStyle;
-  avoidText: string | null;
-};
+import {
+  cloneMenu,
+  slotAcceptsRecipe,
+  type MenuDish,
+  type MenuStructure,
+} from "./rules";
+import {
+  canCheckAll,
+  fitsForSure,
+  isRequired,
+  type SwapContext,
+} from "./unfit-dishes";
 
 /**
- * ¿Puede la app elegir una receta sin preguntarle al modelo?
+ * El plato por el que cambiar este, o `null` si se queda como está: porque no se
+ * repite, porque una regla lo exige o porque no hay ninguno mejor. Un plato repetido
+ * es mejor que un hueco.
  *
- * Solo si no hay nada que ella no sepa comprobar. La dieta, los ingredientes que
- * se evitan y las reglas en texto libre viven en el prompt: ninguna receta dice
- * en la base si lleva gluten, así que en esas casas un plato repetido se queda.
- * Repetir es un fastidio; colar lo que alguien no puede comer es otra cosa.
- */
-function canChooseAlone(ctx: RepeatContext): boolean {
-  return (
-    ctx.dietStyle === "omnivore" &&
-    !ctx.avoidText?.trim() &&
-    !ctx.rules.some((r) => r.kind === "free_text" && r.textRule?.trim())
-  );
-}
-
-/**
- * La receta por la que cambiar este plato, o `null` si se queda como está: porque
- * no se repite, porque una regla lo exige o porque no hay ninguna mejor. Un plato
- * repetido es mejor que un hueco.
+ * Donde el hogar pide algo que la app no sabe comprobar, no se elige ninguno: repetir
+ * es un fastidio; colar lo que alguien no puede comer es otra cosa.
  *
  * El desayuno no se toca: el propio prompt pide que sea «sencillo y repetible».
  */
 export function freshAlternative(
-  dish: { savedRecipeId: string | null; name: string },
+  dish: MenuDish,
   slot: string,
   /** Platos que ya están en la semana, para no cambiar una repetición por otra. */
   weekDishNames: Iterable<string>,
-  ctx: RepeatContext,
-): FreshRecipe | null {
-  if (slot === "breakfast" || !canChooseAlone(ctx)) return null;
+  ctx: SwapContext,
+): MenuDish | null {
+  if (slot === "breakfast" || !canCheckAll(ctx)) return null;
 
   const recent = new Set(ctx.recentDishes.map((d) => normalizeName(d.name)));
   if (!recent.has(normalizeName(dish.name))) return null;
 
-  const requiredByRule = ctx.rules.some(
-    (r) =>
-      r.kind === "recipe_min_week" &&
-      r.recipeId !== null &&
-      r.recipeId === dish.savedRecipeId,
-  );
-  if (requiredByRule) return null;
+  if (isRequired(dish, ctx)) return null;
 
   const taken = new Set([...weekDishNames].map((n) => normalizeName(n)));
-  return (
-    ctx.candidates.find((c) => {
-      const name = normalizeName(c.name);
-      return (
-        slotAcceptsRecipe(slot, c.mealTypes) &&
-        !recent.has(name) &&
-        !taken.has(name)
-      );
-    }) ?? null
-  );
+  const fresh = ctx.own.find((r) => {
+    const name = normalizeName(r.name);
+    return (
+      slotAcceptsRecipe(slot, r.mealTypes) &&
+      !recent.has(name) &&
+      !taken.has(name) &&
+      fitsForSure(r, ctx.avoided)
+    );
+  });
+  return fresh ? { ...fresh.dish } : null;
 }
 
 /**
@@ -93,7 +67,7 @@ export function freshAlternative(
  */
 export function replaceRecentRepeats(
   menu: MenuStructure,
-  ctx: RepeatContext,
+  ctx: SwapContext,
 ): MenuStructure {
   const next = cloneMenu(menu);
   const meals = next.days.flatMap((day) => day.meals);
@@ -108,7 +82,7 @@ export function replaceRecentRepeats(
         meals.flatMap((m) => m.dishes.map((d) => d.name)),
         ctx,
       );
-      if (fresh) meal.dishes[i] = { savedRecipeId: fresh.id, name: fresh.name };
+      if (fresh) meal.dishes[i] = fresh;
     }
   }
   return next;

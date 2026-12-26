@@ -7,6 +7,7 @@ import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import type { UnitType } from "@/lib/supabase/types";
 import { getActiveHouseholdId } from "@/features/household/queries";
 import { getLatestUnitPrices } from "@/features/prices/queries";
+import { allergensIn } from "./avoided";
 import { computeRecipeCost, type CostIngredient, type RecipeCost } from "./cost";
 
 export type MealTypeValue = "breakfast" | "lunch" | "dinner";
@@ -331,6 +332,8 @@ export type RecipeCooking = {
    * ficha: la del recetario solo existe para las guardadas.
    */
   isSaved: boolean;
+  /** Los alérgenos que se ven en los nombres de los ingredientes. */
+  allergens: string[];
   ingredients: {
     name: string;
     quantity: number | null;
@@ -376,6 +379,7 @@ export async function getRecipeForCooking(
     steps: recipe.steps ?? [],
     stepsFromAi: recipe.steps_source === "ai",
     isSaved: recipe.is_saved,
+    allergens: allergensIn(ings ?? []),
     ingredients: (ings ?? []).map((i) => ({
       name: i.name,
       quantity: i.quantity === null ? null : Number(i.quantity),

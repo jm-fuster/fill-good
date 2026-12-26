@@ -87,13 +87,21 @@ import {
 import {
   freshAlternative,
   replaceRecentRepeats,
-  type RepeatContext,
 } from "@/features/menus/recent-repeats";
+import {
+  fitAlternative,
+  isUnfit,
+  replaceUnfitDishes,
+  unfitNote,
+  type Substitute,
+  type SwapContext,
+} from "@/features/menus/unfit-dishes";
 import {
   assessWeekBudget,
   servingsFactor,
   weeklyBudgetTarget,
 } from "@/features/menus/week-budget";
+import { readAvoided } from "@/features/recipes/avoided";
 import { menuSchema } from "@/lib/ai/menu-schema";
 import { normalizeName } from "@/lib/normalize";
 
@@ -1292,22 +1300,39 @@ seccion("El contrato con el modelo: un hueco puede llegar vacío");
 seccion("Platos que la IA repite: cuándo los cambia la app y cuándo no");
 // ---------------------------------------------------------------------------
 
+/** Una receta del hogar que se puede poner. Lo que lleva, en `ingredientes`. */
+const receta = (
+  name: string,
+  mealTypes: string[] = [],
+  ingredientes: string[] = [name],
+): Substitute => ({
+  name,
+  mealTypes,
+  ingredients: ingredientes.map((n) => ({ name: n })),
+  dish: guardada(name),
+});
+const nada = readAvoided({ dietStyle: "omnivore", avoidText: null });
+const evita = (avoidText: string) =>
+  readAvoided({ dietStyle: "omnivore", avoidText });
+const dieta = (dietStyle: Parameters<typeof readAvoided>[0]["dietStyle"]) =>
+  readAvoided({ dietStyle, avoidText: null });
+const nombres = (menu: MenuStructure) =>
+  menu.days
+    .flatMap((d) => d.meals.flatMap((m) => m.dishes.map((x) => x.name)))
+    .join();
+const semana = (...dias: MenuDay[]): MenuStructure => ({ days: dias });
+const LIBRE = { kind: "free_text", recipeId: null, textRule: "Los lunes, legumbre" };
+
 {
-  const recetario = (...nombres: string[]) =>
-    nombres.map((name) => ({ id: name, name, mealTypes: [] as string[] }));
-  const casa = (extra: Partial<RepeatContext> = {}): RepeatContext => ({
+  const casa = (extra: Partial<SwapContext> = {}): SwapContext => ({
     recentDishes: [{ name: "Lentejas" }, { name: "Pisto" }],
-    candidates: recetario("Pisto", "Arroz", "Merluza", "Lentejas"),
+    own: ["Pisto", "Arroz", "Merluza", "Lentejas"].map((n) => receta(n)),
+    pack: [receta("Garbanzos")],
     rules: [],
-    dietStyle: "omnivore",
-    avoidText: null,
+    avoided: nada,
+    contentsOf: ({ name }) => ({ name, ingredients: [{ name }] }),
     ...extra,
   });
-  const nombres = (menu: MenuStructure) =>
-    menu.days
-      .flatMap((d) => d.meals.flatMap((m) => m.dishes.map((x) => x.name)))
-      .join();
-  const semana = (...dias: MenuDay[]): MenuStructure => ({ days: dias });
   const LENTEJAS = guardada("Lentejas");
 
   {
@@ -1340,11 +1365,9 @@ seccion("Platos que la IA repite: cuándo los cambia la app y cuándo no");
     check("dos repetidos no se cambian por la misma", r === "Arroz,Merluza", r);
   }
   {
-    const candidates = [
-      { id: "Tostadas", name: "Tostadas", mealTypes: ["breakfast"] },
-    ];
+    const own = [receta("Tostadas", ["breakfast"])];
     const menu = semana(dia(0, { cena: [LENTEJAS] }));
-    const r = nombres(replaceRecentRepeats(menu, casa({ candidates })));
+    const r = nombres(replaceRecentRepeats(menu, casa({ own })));
     check("si ninguna encaja, se queda: mejor repetir que un hueco", r === "Lentejas", r);
   }
   {
@@ -1365,35 +1388,20 @@ seccion("Platos que la IA repite: cuándo los cambia la app y cuándo no");
   }
 
   /*
-    Lo que más importa de esta sección. La app no sabe qué lleva una receta: la
-    dieta y lo que se evita solo están en el prompt. Quitar esta guarda no rompe
+    Lo que más importa de esta sección. Quitar cualquiera de estas guardas no rompe
     ningún tipo ni ninguna pantalla; le pone gluten a quien no puede comerlo.
   */
-  const casos: [string, Partial<RepeatContext>][] = [
-    ["sin gluten", { dietStyle: "gluten_free" }],
-    ["vegetariana", { dietStyle: "vegetarian" }],
-    ["vegana", { dietStyle: "vegan" }],
-    ["que evita un ingrediente", { avoidText: "marisco" }],
-    [
-      "con una regla escrita a mano",
-      {
-        rules: [
-          { kind: "free_text", recipeId: null, textRule: "Los lunes, legumbre" },
-        ],
-      },
-    ],
-  ];
-  for (const [caso, extra] of casos) {
-    check(
-      `en una casa ${caso} la app no elige por su cuenta`,
-      freshAlternative(LENTEJAS, "dinner", [], casa(extra)) === null,
-    );
-  }
-  check(
-    "«ingredientes a evitar» en blanco no cuenta como evitar",
-    freshAlternative(LENTEJAS, "dinner", [], casa({ avoidText: "  " }))?.id ===
-      "Arroz",
-  );
+  const cambiaPor = (extra: Partial<SwapContext>) =>
+    freshAlternative(LENTEJAS, "dinner", [], casa(extra))?.name ?? null;
+  const own = [receta("Macarrones"), receta("Ragú de la abuela"), receta("Merluza"), receta("Arroz")];
+  check("sin gluten se salta los macarrones y lo que no conoce", cambiaPor({ avoided: dieta("gluten_free"), own }) === "Merluza");
+  check("una casa vegetariana, también la merluza", cambiaPor({ avoided: dieta("vegetarian"), own: own.slice(1) }) === "Arroz");
+  check("y la que evita el pescado", cambiaPor({ avoided: evita("pescado"), own: own.slice(1) }) === "Arroz");
+  check("si nada vale seguro, se queda el repetido", cambiaPor({ avoided: dieta("gluten_free"), own: own.slice(0, 2) }) === null);
+  check("donde se pide algo que no sabemos comprobar no se elige", cambiaPor({ avoided: evita("nada frito") }) === null);
+  check("ni con una regla escrita a mano", cambiaPor({ rules: [LIBRE] }) === null);
+  check("«ingredientes a evitar» en blanco no cuenta como evitar", cambiaPor({ avoided: evita("  ") }) === "Arroz");
+  check("un repetido no se cambia por una receta de la app", cambiaPor({ own: [] }) === null);
   check(
     "el desayuno se puede repetir",
     freshAlternative(LENTEJAS, "breakfast", [], casa()) === null,
@@ -1402,6 +1410,93 @@ seccion("Platos que la IA repite: cuándo los cambia la app y cuándo no");
     "un plato que no se repite se queda",
     freshAlternative(inventado("Sopa"), "dinner", [], casa()) === null,
   );
+}
+
+// ---------------------------------------------------------------------------
+seccion("Platos de la IA que llevan algo que no se come en casa");
+// ---------------------------------------------------------------------------
+
+{
+  const casa = (extra: Partial<SwapContext> = {}): SwapContext => ({
+    recentDishes: [{ name: "Pisto" }],
+    own: [receta("Pisto"), receta("Merluza"), receta("Ragú de la abuela")],
+    pack: [receta("Tostadas", ["breakfast"]), receta("Garbanzos"), receta("Gambas al ajillo", [], ["Gambas"])],
+    rules: [],
+    avoided: evita("marisco"),
+    contentsOf: ({ name, payload }) => ({
+      name,
+      ingredients: ((payload as string[] | undefined) ?? [name]).map((n) => ({ name: n })),
+    }),
+    ...extra,
+  });
+  const plato = (name: string, ...lleva: string[]): MenuDish => ({ ...inventado(name), payload: lleva });
+  const PAELLA = plato("Paella del señorito", "Arroz", "Gambas");
+  const SOPA = plato("Sopa de verduras", "Zanahorias");
+  const cambia = (menu: MenuStructure, extra: Partial<SwapContext> = {}) => {
+    const r = replaceUnfitDishes(menu, casa(extra));
+    return `${nombres(r.menu)} · ${r.swapped} · ${r.dropped}`;
+  };
+
+  {
+    const menu = semana(dia(0, { comida: [SOPA], cena: [PAELLA] }));
+    const antes = JSON.stringify(menu);
+    const r = cambia(menu);
+    check("se cambia el que lo lleva, por una receta de la casa que no sea reciente", r === "Sopa de verduras,Merluza · 1 · 0", r);
+    check("sin mutar el menú que recibe", JSON.stringify(menu) === antes);
+  }
+  {
+    const r = cambia(semana(dia(0, { cena: [PAELLA] }), dia(1, { cena: [PAELLA] })));
+    check("dos no se cambian por el mismo, y tras las de casa van las de la app", r === "Merluza,Garbanzos · 2 · 0", r);
+  }
+  {
+    const r = cambia(semana(dia(0, { cena: [PAELLA] }), dia(1, { cena: [PAELLA] }), dia(2, { cena: [PAELLA] })));
+    check("si no queda otra, vale repetir uno reciente", r === "Merluza,Garbanzos,Pisto · 3 · 0", r);
+  }
+  {
+    const r = cambia(semana(dia(0, { cena: [PAELLA, SOPA] })), { own: [], pack: [] });
+    check("si no hay nada que poner se quita, y el otro plato del hueco se queda", r === "Sopa de verduras · 0 · 1", r);
+  }
+  {
+    const r = cambia(semana(dia(0, { cena: [PAELLA] })), { own: [receta("Ragú de la abuela")], pack: [] });
+    check("lo que no se sabe qué lleva no vale", r === " · 0 · 1", r);
+  }
+  {
+    const cerrados = semana(
+      dia(0, { cena: [PAELLA], locked: true }),
+      dia(1, { cena: [{ ...PAELLA, immutable: true }] }),
+    );
+    const r = cambia(cerrados);
+    check("lo ya vivido y lo fijado no se tocan", r === "Paella del señorito,Paella del señorito · 0 · 0", r);
+  }
+  {
+    const rules = [{ kind: "recipe_min_week", recipeId: "Gambas", textRule: null }];
+    check("lo que una regla pide cada semana se queda", !isUnfit(guardada("Gambas"), casa({ rules })));
+    check("si la regla es de otra receta, no", isUnfit(guardada("Gambas"), casa({ rules: [{ ...rules[0]!, recipeId: "Pisto" }] })));
+    check("ni si solo dice cuántas veces como mucho", isUnfit(guardada("Gambas"), casa({ rules: [{ ...rules[0]!, kind: "recipe_max_week" }] })));
+  }
+  {
+    // «Somos celíacos» puede estar escrito en una regla, y esa solo la lee la IA.
+    const sinCasa = { own: [], recentDishes: [] };
+    check("con una regla escrita a mano no se ponen platos de la app", fitAlternative("dinner", [], casa({ ...sinCasa, rules: [LIBRE] })) === null);
+    check("ni donde se pide algo que no sabemos comprobar", fitAlternative("dinner", [], casa({ ...sinCasa, avoided: evita("marisco, nada frito") })) === null);
+    check("pero los suyos sí", fitAlternative("dinner", [], casa({ rules: [LIBRE] }))?.name === "Merluza");
+  }
+  {
+    const r = cambia(semana(...[0, 1].map((d) => ({ dayIndex: d, meals: [{ slot: "breakfast", dishes: [PAELLA] }] }))), { own: [] });
+    check("el desayuno puede ser el mismo todos los días", r === "Tostadas,Tostadas · 2 · 0", r);
+  }
+  {
+    const r = cambia(semana(dia(0, { cena: [PAELLA] })), { avoided: nada });
+    check("donde no se evita nada no cambia nada", r === "Paella del señorito · 0 · 0", r);
+  }
+  const cuenta = (swapped: number, dropped: number) => unfitNote({ swapped, dropped });
+  check("y se cuenta con sus palabras",
+    cuenta(0, 0) === undefined &&
+      cuenta(1, 0) === "Hemos cambiado 1 plato que llevaba algo que evitas." &&
+      cuenta(3, 0) === "Hemos cambiado 3 platos que llevaban algo que evitas." &&
+      cuenta(0, 1) === "Hemos quitado 1 plato que llevaba algo que evitas." &&
+      cuenta(2, 1) === "Hemos cambiado 2 platos y quitado 1, porque llevaban algo que evitas.",
+    [cuenta(1, 0), cuenta(3, 0), cuenta(0, 1), cuenta(2, 1)]);
 }
 
 console.log(

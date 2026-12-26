@@ -94,7 +94,10 @@ export function useAskMenu(weekStart: string) {
       toast.success(`Nueva idea para ${place}: «${answer.dish}»`, goSee);
     } else if (!onScreen) {
       const from = format(parseISO(weekStart), "d 'de' MMMM", { locale: es });
-      toast.success(`Ya tienes el menú de la semana del ${from}`, goSee);
+      toast.success(`Ya tienes el menú de la semana del ${from}`, {
+        ...goSee,
+        description: answer.note,
+      });
     }
     // La pantalla en la que se esté ahora puede enseñar algo de esa semana.
     if (!onScreen) router.refresh();

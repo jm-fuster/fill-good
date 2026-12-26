@@ -10,6 +10,7 @@ import { MenuShareActions } from "@/features/menus/components/menu-share-actions
 import { MenuPrefsOnboarding } from "@/features/menus/components/menu-prefs";
 import {
   getCookableRecipeIds,
+  getEntryClashes,
   getMenuPrefs,
   getMenuRules,
   getPendingCheckinEntries,
@@ -21,6 +22,7 @@ import {
   servingsFactor,
 } from "@/features/menus/week-budget";
 import { getCurrentHousehold } from "@/features/household/queries";
+import { readAvoided, unclearNote } from "@/features/recipes/avoided";
 import { getRecipeCostsForIds, getSavedRecipes } from "@/features/recipes/queries";
 import { getWeekStart, shiftWeek, todayLocalISO } from "@/lib/dates";
 
@@ -79,9 +81,11 @@ export default async function MenusPage({
     .filter((e) => e.date === todayLocalISO())
     .map((e) => e.recipeId)
     .filter((id): id is string => Boolean(id));
-  const [costMap, cookableRecipeIds] = await Promise.all([
+  const avoided = readAvoided(prefs);
+  const [costMap, cookableRecipeIds, clashes] = await Promise.all([
     getRecipeCostsForIds(recipeIds),
     getCookableRecipeIds(todayRecipeIds),
+    getEntryClashes(entries, avoided),
   ]);
   let weekCostTotal = 0;
   let weekCostComplete = true;
@@ -172,6 +176,7 @@ export default async function MenusPage({
         slots={slots}
         canCopyPrevious={canCopyPrevious}
         cookableRecipeIds={cookableRecipeIds}
+        clashes={clashes}
         // El mismo recetario que usan las reglas: sirve al buscador del «+».
         recipes={recipes}
         householdName={household?.name ?? null}
@@ -180,6 +185,7 @@ export default async function MenusPage({
         // monta `MenuSettings` porque el menú de ese icono dispara además el
         // «rehacer todo», que es suyo.
         prefs={prefs}
+        avoidNote={unclearNote(avoided)}
         rules={rules}
       />
       {!prefs.configured ? <MenuPrefsOnboarding /> : null}

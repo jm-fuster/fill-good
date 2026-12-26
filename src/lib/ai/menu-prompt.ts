@@ -107,6 +107,23 @@ const DIET_PHRASES: Record<DietStyle, string> = {
     "TODOS los platos deben ser SIN GLUTEN: nada de trigo, cebada, centeno ni derivados (pan, pasta o harinas con gluten normales).",
 };
 
+/**
+ * El objetivo de la casa, su dieta y lo que evita. Los platos se revisan después por el
+ * nombre de los ingredientes, así que unos macarrones sin gluten tienen que decirlo.
+ */
+function goalBlock({ goal, dietStyle, avoidText }: MenuPrefs): string {
+  return [
+    GOAL_PHRASES[goal],
+    DIET_PHRASES[dietStyle],
+    avoidText ? `Evita SIEMPRE estos ingredientes: ${avoidText}.` : "",
+    avoidText || dietStyle === "gluten_free"
+      ? "Si usas la versión de un producto que no lleva lo que se evita, escríbelo en el nombre del ingrediente: «Macarrones sin gluten», «Leche sin lactosa»."
+      : "",
+  ]
+    .filter((s) => s.length > 0)
+    .join(" ");
+}
+
 /** Etiqueta legible del nº de raciones ("1 ración" / "N raciones"). */
 function servingsLabel(servings: number): string {
   return servings === 1 ? "1 ración" : `${servings} raciones`;
@@ -341,18 +358,6 @@ export function buildMenuPrompt(context: MenuPromptContext): string {
   const pinned = context.pinned ?? [];
   const prefs = context.prefs ?? DEFAULT_PROMPT_PREFS;
 
-  // Objetivo del hogar (N3): frases fijas por objetivo + estilo de dieta +
-  // ingredientes a evitar. Es el sesgo prioritario tras las reglas obligatorias.
-  const goalBlock = [
-    GOAL_PHRASES[prefs.goal],
-    DIET_PHRASES[prefs.dietStyle],
-    prefs.avoidText
-      ? `Evita SIEMPRE estos ingredientes: ${prefs.avoidText}.`
-      : "",
-  ]
-    .filter((s) => s.length > 0)
-    .join(" ");
-
   const mealsText = prefs.planBreakfast
     ? "DESAYUNO, COMIDA y CENA cada día"
     : "COMIDA y CENA cada día";
@@ -407,7 +412,7 @@ Reglas obligatorias del hogar:
 ${rulesText}
 
 Objetivo del hogar (PRIORITARIO):
-${goalBlock}
+${goalBlock(prefs)}
 ${budgetSection(context.weeklyBudget)}${skippedSlotsSection(
     context.skippedSlots ?? [],
   )}${recentDishesSection(context.recentDishes ?? [])}${pinnedSection}
@@ -457,15 +462,6 @@ export function buildRerollPrompt(context: RerollPromptContext): string {
   const prefs = context.prefs ?? DEFAULT_PROMPT_PREFS;
   const slotLabel =
     slot === "dinner" ? "cena" : slot === "breakfast" ? "desayuno" : "comida";
-  const goalBlock = [
-    GOAL_PHRASES[prefs.goal],
-    DIET_PHRASES[prefs.dietStyle],
-    prefs.avoidText
-      ? `Evita SIEMPRE estos ingredientes: ${prefs.avoidText}.`
-      : "",
-  ]
-    .filter((s) => s.length > 0)
-    .join(" ");
   const rations = servingsLabel(prefs.servings);
 
   const recipesText =
@@ -513,7 +509,7 @@ Reglas del hogar:
 ${rulesText}
 
 Objetivo del hogar (PRIORITARIO):
-${goalBlock}
+${goalBlock(prefs)}
 ${recentDishesSection(context.recentDishes ?? [])}
 Otros platos de la semana (NO los repitas):
 ${otherText}

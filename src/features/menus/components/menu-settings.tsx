@@ -28,7 +28,13 @@ import { Separator } from "@/components/ui/separator";
 import type { SavedRecipe } from "@/features/recipes/queries";
 import type { MenuPrefs, MenuRule } from "../queries";
 import { saveMenuPrefsAction } from "../actions";
-import { PrefsFields, toInput, toState, type FormState } from "./menu-prefs";
+import {
+  PrefsFields,
+  prefsSaved,
+  toInput,
+  toState,
+  type FormState,
+} from "./menu-prefs";
 import { MenuRulesFields } from "./menu-rules";
 
 /**
@@ -159,11 +165,14 @@ export function MenuSettings({
 /** El panel de ajustes, montado en un sitio fijo (ver `MenuSettings`). */
 export function MenuSettingsPanel({
   prefs,
+  avoidNote,
   rules,
   recipes,
   settings,
 }: {
   prefs: MenuPrefs;
+  /** Qué de lo guardado en «Evitar ingredientes» no se puede comprobar, o null. */
+  avoidNote: string | null;
   rules: MenuRule[];
   recipes: SavedRecipe[];
   settings: MenuSettingsState;
@@ -182,7 +191,7 @@ export function MenuSettingsPanel({
         toast.error(r.error);
         return;
       }
-      toast.success("Preferencias guardadas");
+      prefsSaved("Preferencias guardadas", r.note);
       setOpen(false);
       router.refresh();
     });
@@ -199,7 +208,14 @@ export function MenuSettingsPanel({
         </ResponsiveModalHeader>
 
         <div className="flex flex-col gap-4 px-4">
-          <PrefsFields state={state} onChange={setState} />
+          <PrefsFields
+            state={state}
+            onChange={setState}
+            // Es de lo guardado: mientras se cambia, no se sabe.
+            avoidNote={
+              state.avoidText === (prefs.avoidText ?? "") ? avoidNote : null
+            }
+          />
           <Separator />
           {/*
             Los huecos que se ofrecen salen de las preferencias GUARDADAS, no de

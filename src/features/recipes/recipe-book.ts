@@ -5,6 +5,7 @@ import { getInventory } from "@/features/inventory/queries";
 import {
   getMenuPrefs,
   getUpcomingDishes,
+  type DietStyle,
   type UpcomingDish,
 } from "@/features/menus/queries";
 import { activeSlots, type SlotDef } from "@/features/menus/slots";
@@ -14,6 +15,7 @@ import {
   getProductCatalog,
 } from "@/features/shopping-list/queries";
 import { shiftDays, todayLocalISO } from "@/lib/dates";
+import { readAvoided } from "./avoided";
 import { describeDish, type Dish } from "./cookable";
 import { kitchenOf, packDish, savedDish } from "./cookable-server";
 import { computeRecipeCost, type RecipeCost } from "./cost";
@@ -61,6 +63,8 @@ export type RecipeBook = {
   /** Todas, también las que la casa ya ha guardado: son el mismo plato si se llaman igual. */
   pack: PackRecipe[];
   plan: MenuPlan;
+  /** Cómo se come en casa: con qué dieta se empieza a mirar las de la app. */
+  diet: DietStyle;
   /** No hay nada en casa, o nadie lo ha apuntado. */
   pantryEmpty: boolean;
 };
@@ -84,7 +88,10 @@ export async function getRecipeBook(): Promise<RecipeBook> {
       getUpcomingDishes(PLAN_DAYS),
     ]);
 
-  const kitchen = kitchenOf({ catalog, list }, inventory);
+  const kitchen = kitchenOf(
+    { catalog, list, avoided: readAvoided(prefs) },
+    inventory,
+  );
   const signalsById = new Map(signals.map((s) => [s.recipeId, s]));
   const today = todayLocalISO();
 
@@ -109,6 +116,7 @@ export async function getRecipeBook(): Promise<RecipeBook> {
       slots: activeSlots(prefs.planBreakfast),
       dishes,
     },
+    diet: prefs.dietStyle,
     pantryEmpty: inventory.every((i) => i.quantity <= 0),
   };
 }

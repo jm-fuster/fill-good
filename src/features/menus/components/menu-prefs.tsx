@@ -79,13 +79,21 @@ export function toInput(s: FormState): MenuPrefsInput {
   };
 }
 
+/** Lo que se dice al guardarlas, con lo que la app no va a poder comprobar. */
+export function prefsSaved(done: string, note?: string) {
+  toast.success(done, note ? { description: note, duration: 9000 } : undefined);
+}
+
 /** Campos compartidos por el onboarding y «Ajustes del menú». */
 export function PrefsFields({
   state,
   onChange,
+  avoidNote,
 }: {
   state: FormState;
   onChange: (next: FormState) => void;
+  /** Qué de lo que se evita no se puede comprobar, si algo. */
+  avoidNote?: string | null;
 }) {
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     onChange({ ...state, [key]: value });
@@ -201,11 +209,19 @@ export function PrefsFields({
           onChange={(e) => set("avoidText", e.target.value)}
           maxLength={300}
           placeholder="p. ej. cilantro, marisco, hígado"
+          aria-describedby="prefs-avoid-help"
         />
-        <p className="text-xs text-muted-foreground">
-          Es una preferencia para los menús generados, no una garantía frente a
-          alergias o intolerancias.
-        </p>
+        <div
+          id="prefs-avoid-help"
+          className="flex flex-col gap-1 text-xs text-pretty text-muted-foreground"
+        >
+          <p>
+            Si un plato de la IA lleva algo de esto, lo cambiamos por otro, y en
+            las recetas te avisamos. Miramos el nombre de los ingredientes, así
+            que no es una garantía frente a alergias o intolerancias.
+          </p>
+          {avoidNote ? <p>{avoidNote}</p> : null}
+        </div>
       </div>
     </div>
   );
@@ -235,7 +251,7 @@ export function MenuPrefsOnboarding() {
         toast.error(r.error);
         return;
       }
-      toast.success(done);
+      prefsSaved(done, r.note);
       setOpen(false);
       router.refresh();
     });

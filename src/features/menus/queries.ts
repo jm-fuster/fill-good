@@ -3,8 +3,14 @@ import "server-only";
 import { cache } from "react";
 
 import type { AiLook } from "@/lib/ask-ai";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getActiveHouseholdId } from "@/features/household/queries";
+import {
+  avoidsAnything,
+  clashIn,
+  type Avoided,
+} from "@/features/recipes/avoided";
 import type { DishRecipe } from "@/features/recipes/cookable";
 import { shiftDays, todayLocalISO } from "@/lib/dates";
 import type { UnitType } from "@/lib/supabase/types";
@@ -113,6 +119,55 @@ export async function getMenuEntries(menuId: string): Promise<MenuEntry[]> {
 
   const rows = (data ?? []) as unknown as EntryRow[];
   return rows.map(mapEntryRow);
+}
+
+/**
+ * Qué platos del menú llevan algo que no se come en casa, ya dicho y por el id de su
+ * entrada. De una receta se miran los ingredientes; de lo escrito a mano solo se sabe cómo
+ * se llama. Si no se evita nada, no se pregunta.
+ */
+export async function getEntryClashes(
+  entries: readonly MenuEntry[],
+  avoided: Avoided,
+): Promise<Record<string, string>> {
+  const householdId = await getActiveHouseholdId();
+  if (!householdId || entries.length === 0 || !avoidsAnything(avoided)) {
+    return {};
+  }
+  const supabase = createServerSupabaseClient();
+  const recipeIds = [...new Set(entries.flatMap((e) => e.recipeId ?? []))];
+  const { data, error } = await fetchAllRows((from, to) =>
+    supabase
+      .from("recipe_ingredients")
+      .select("recipe_id, name, optional")
+      .eq("household_id", householdId)
+      .in("recipe_id", recipeIds)
+      .order("position", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to),
+  );
+  if (error) throw error;
+
+  const ingredientsOf = new Map<string, { name: string; optional: boolean }[]>();
+  for (const { recipe_id, ...ingredient } of data ?? []) {
+    ingredientsOf.set(recipe_id, [
+      ...(ingredientsOf.get(recipe_id) ?? []),
+      ingredient,
+    ]);
+  }
+  return Object.fromEntries(
+    entries.flatMap((entry) => {
+      const { id, recipeId, recipeName, freeText } = entry;
+      const clash = clashIn(
+        {
+          name: recipeName ?? freeText ?? "",
+          ingredients: (recipeId && ingredientsOf.get(recipeId)) || [],
+        },
+        avoided,
+      );
+      return clash ? [[id, clash]] : [];
+    }),
+  );
 }
 
 /**

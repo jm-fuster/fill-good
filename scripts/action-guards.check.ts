@@ -51,6 +51,7 @@ import {
   moveMenuEntryAction,
   removeMenuEntryAction,
   rerollMenuEntryAction,
+  saveMenuPrefsAction,
   toggleEntryCookedAction,
   toggleEntryPinnedAction,
   toggleEntrySkippedAction,
@@ -1163,28 +1164,32 @@ console.log("\nEl relevo de modelo de las recetas");
     );
   }
 
-  // --- Los platos que la IA repite -------------------------------------------
+  // --- Los platos de la IA que hay que cambiar --------------------------------
 
   /*
     La decisión la fija `check:menu`; aquí, que las DOS puertas que piden platos
     a la IA la usen de verdad. Olvidarla en una es la forma habitual de fallar.
   */
-  console.log("\nLos platos repetidos se cambian en las dos puertas");
   const PROXIMA = shiftWeek(SEMANA, 1);
   const ANTERIOR = shiftWeek(PROXIMA, -1);
   const recetas = [
-    { id: "r-lentejas", name: "Lentejas" },
-    { id: "r-tortilla", name: "Tortilla de patatas" },
-  ].map((r) => ({
+    { id: "r-lentejas", name: "Lentejas", lleva: ["Lentejas"] },
+    { id: "r-tortilla", name: "Tortilla de patatas", lleva: ["Patatas", "Huevos"] },
+  ].map(({ lleva, ...r }) => ({
     ...r,
     meal_types: [],
     seasons: ["all"],
     servings: 2,
     prep_minutes: 30,
-    recipe_ingredients: [],
+    recipe_ingredients: lleva.map((name) => ({
+      name,
+      product_id: null,
+      quantity: 1,
+      unit: "ud",
+      optional: false,
+    })),
   }));
-  const plato = { recipe_name: "lentejas", saved_recipe_id: null, description: null, ingredients: [] };
-  const conPrefs = (prefs: Record<string, unknown>) =>
+  const conPrefs = (prefs: Record<string, unknown>, suyas = recetas) =>
     usar({
       weekly_menus: {
         single: { id: "m-nuevo" },
@@ -1195,7 +1200,7 @@ console.log("\nEl relevo de modelo de las recetas");
           { id: "e-prev", menu_id: "m-prev", date: ANTERIOR, meal_slot: "dinner", position: 0, recipe_id: "r-lentejas", free_text: null, cooked_at: null, skipped_at: null, skipped_reason: null, source: "ai", pinned: false, recipe: { name: "Lentejas", is_saved: true, source: "manual" } },
         ],
       },
-      recipes: { list: recetas },
+      recipes: { list: suyas },
       household_menu_prefs: {
         single: { goal: "balanced", diet_style: "omnivore", avoid_text: null, servings: 2, plan_breakfast: false, checkin_enabled: true, ...prefs },
       },
@@ -1207,25 +1212,82 @@ console.log("\nEl relevo de modelo de las recetas");
       .flatMap((e) => [e.datos].flat())
       .map((fila) => fila.recipe_id);
 
+  /** Pide un plato por cada puerta, y Google contesta con ese. */
   const puertas = {
-    "la semana entera": {
-      contenido: { days: [{ day_index: 6, meals: [{ slot: "dinner", dishes: [plato] }] }] },
-      accion: () => generateMenuAction(PROXIMA, "fill", PETICION),
-    },
-    "un hueco suelto": {
-      contenido: plato,
-      accion: () => generateSlotEntryAction(PROXIMA, getWeekDays(PROXIMA)[6]!, "dinner", PETICION),
-    },
+    "la semana entera": (plato: object) =>
+      conGoogle(
+        { [RELEVO]: "bien" },
+        () => ({ days: [{ day_index: 6, meals: [{ slot: "dinner", dishes: [plato] }] }] }),
+        () => generateMenuAction(PROXIMA, "fill", PETICION),
+      ),
+    "un hueco suelto": (plato: object) =>
+      conGoogle(
+        { [RELEVO]: "bien" },
+        () => plato,
+        () => generateSlotEntryAction(PROXIMA, getWeekDays(PROXIMA)[6]!, "dinner", PETICION),
+      ),
   };
-  for (const [nombre, puerta] of Object.entries(puertas)) {
-    const normal = conPrefs({});
-    const c = await conGoogle({ [RELEVO]: "bien" }, () => puerta.contenido, puerta.accion);
-    check(`${nombre}: lo de la semana pasada se cambia por otra receta`, !c.r.error && puestos(normal).join() === "r-tortilla", { r: c.r, puestos: puestos(normal) });
+  const platoDe = (recipe_name: string, ...lleva: string[]) => ({
+    recipe_name,
+    saved_recipe_id: null,
+    description: null,
+    ingredients: lleva.map((name) => ({ name, quantity: 1, unit: "ud" })),
+  });
 
-    const sinGluten = conPrefs({ diet_style: "gluten_free" });
-    const d = await conGoogle({ [RELEVO]: "bien" }, () => puerta.contenido, puerta.accion);
-    check(`${nombre}: en una casa sin gluten la app no elige por su cuenta`, !d.r.error && puestos(sinGluten).join() === "r-lentejas", { r: d.r, puestos: puestos(sinGluten) });
+  console.log("\nLos platos repetidos se cambian en las dos puertas");
+  for (const [nombre, pide] of Object.entries(puertas)) {
+    const normal = conPrefs({});
+    const c = await pide(platoDe("lentejas"));
+    check(`${nombre}: lo de la semana pasada se cambia por otra receta`, !c.r.error && puestos(normal).join() === "r-tortilla", { r: c.r, puestos: puestos(normal) });
   }
+
+  console.log("\nY los que llevan algo que no se come en casa");
+  type Guardada = { id: string; name: string; source: string; is_saved?: boolean; steps?: string[] };
+  const guardadas = (cliente: SupabaseClient<Database>) =>
+    escriturasEn(cliente, "recipes")
+      .filter((e) => e.op === "insert")
+      .flatMap((e) => [e.datos].flat()) as unknown as Guardada[];
+  const arroz = platoDe("Arroz con gambas", "Arroz", "Gambas");
+  for (const [nombre, pide] of Object.entries(puertas)) {
+    const deTodo = conPrefs({});
+    const a = await pide(arroz);
+    const [suyo] = guardadas(deTodo);
+    check(
+      `${nombre}: en una casa que come de todo se queda el de la IA`,
+      !a.r.error && a.r.note === undefined && suyo?.name === "Arroz con gambas" && suyo.source === "ai" && puestos(deTodo).join() === suyo.id,
+      { r: a.r, suyo },
+    );
+
+    const sinMarisco = conPrefs({ avoid_text: "marisco" });
+    const b = await pide(arroz);
+    check(
+      `${nombre}: donde se evita el marisco entra una receta suya`,
+      !b.r.error && guardadas(sinMarisco).length === 0 && ["r-tortilla", "r-lentejas"].includes(String(puestos(sinMarisco))),
+      { r: b.r, puestos: puestos(sinMarisco) },
+    );
+
+    const sinRecetas = conPrefs({ avoid_text: "marisco" }, []);
+    const c = await pide(arroz);
+    const [deLaApp] = guardadas(sinRecetas);
+    check(
+      `${nombre}: si no tiene ninguna, una de la app, con sus pasos y fuera de «Mis recetas»`,
+      !c.r.error && deLaApp?.source === "seed" && Boolean(deLaApp.steps?.length) && !deLaApp.is_saved && puestos(sinRecetas).join() === deLaApp.id,
+      { r: c.r, deLaApp },
+    );
+
+    const sinNada = conPrefs({ avoid_text: "marisco, poca sal" }, []);
+    const d = await pide(arroz);
+    check(
+      `${nombre}: si no hay nada que valga seguro se dice, y no se toca la semana`,
+      Boolean(d.r.error?.includes("algo que evitas")) && escriturasEn(sinNada, "menu_entries").length + guardadas(sinNada).length === 0,
+      { r: d.r, escrito: escriturasEn(sinNada, "menu_entries") },
+    );
+  }
+  conPrefs({ avoid_text: "marisco" });
+  const contado = await puertas["la semana entera"](arroz);
+  check("y a quien pide la semana se le cuenta", contado.r.note === "Hemos cambiado 1 plato que llevaba algo que evitas.", contado.r);
+  const guardadasPrefs = await saveMenuPrefsAction({ goal: "balanced", dietStyle: "omnivore", avoidText: "marisco, nada frito", servings: 2, planBreakfast: false });
+  check("al guardarlo se dice lo que no se va a poder comprobar", Boolean(guardadasPrefs.ok && guardadasPrefs.note?.includes("«nada frito»") && !guardadasPrefs.note.includes("marisco")), guardadasPrefs);
 
   clearInterval(vivo);
   AbortSignal.timeout = plazoReal;

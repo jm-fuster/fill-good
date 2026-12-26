@@ -7,6 +7,7 @@ import {
   ChevronDown,
   Dot,
   ShoppingCart,
+  TriangleAlert,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -31,7 +32,7 @@ import {
 } from "../cookable-actions";
 import { asSentences, splitLinks } from "../recipe-link";
 import { useStepsBeingWritten, useWriteSteps } from "../step-writing";
-import { amountLabel, RecipeStepList } from "./recipe-cooking";
+import { AllergenNote, amountLabel, RecipeStepList } from "./recipe-cooking";
 import { WriteStepsButton } from "./write-steps-button";
 
 /**
@@ -87,6 +88,19 @@ export function DishDetails({
         {facts}
       </ResponsiveModalHeader>
 
+      {dish.clash ? (
+        <div className="mx-4 mb-4 flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/15 p-3 text-sm">
+          <TriangleAlert
+            className="mt-0.5 size-4 shrink-0 text-warning"
+            aria-hidden
+          />
+          <div className="flex min-w-0 flex-col gap-1 text-pretty">
+            <p className="font-medium text-warning">{dish.clash}</p>
+            {dish.clashTip ? <p>{dish.clashTip}</p> : null}
+          </div>
+        </div>
+      ) : null}
+
       {dish.ingredients.length > 0 ? (
         <ul className="flex flex-col gap-2.5 px-4 pb-2 text-sm">
           {dish.ingredients.map((i) => (
@@ -103,6 +117,7 @@ export function DishDetails({
           Todavía no dice qué ingredientes lleva.
         </p>
       )}
+      <AllergenNote allergens={dish.allergens} className="px-4 py-2" />
 
       {/* Las del pack los traen todas; a una del hogar le pueden faltar. */}
       {dish.hasSteps || dish.ref.kind !== "seed" ? (

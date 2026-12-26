@@ -13,8 +13,6 @@
  *     en el navegador con los datos ya masticados, o sea que es una segunda cuenta
  *     de lo mismo, y promete un número que la pantalla siguiente enseña. Aquí se
  *     comparan las dos con el pack y el catálogo de verdad.
- *   · `recipes/pack-fit.ts`: qué platos del pack no se proponen según lo que el
- *     hogar no come.
  *   · `recipes/seed`: cómo se hace cada plato del pack.
  *   · `trigramSearch`, en `lib/similarity.ts`: el atajo con el que se busca el
  *     producto de nombre más parecido. Cuál de los parecidos vale, en la primera.
@@ -24,7 +22,8 @@
  *
  * Lo que NO se prueba: las consultas (`cookable-server.ts`), el pintado, ni que
  * «lo que falta» sea lo que la lista apuntaría (eso, en `check:menu`). Lo que
- * escriben los dos botones de la ficha está en `check:guardas`.
+ * escriben los dos botones de la ficha está en `check:guardas`, y qué platos no van
+ * con lo que se come en casa, en `check:evita`.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -37,6 +36,7 @@ import {
   type CatalogEntry,
 } from "@/features/menus/missing";
 import {
+  describeDish,
   dishNeeds,
   groupDishes,
   rankDishes,
@@ -48,7 +48,7 @@ import {
   type DishCandidate,
   type UrgencyRow,
 } from "@/features/recipes/cookable";
-import { packDishFits } from "@/features/recipes/pack-fit";
+import { readAvoided } from "@/features/recipes/avoided";
 import { recipeInputSchema } from "@/features/recipes/schemas";
 import { SEED_RECIPES } from "@/features/recipes/seed";
 import { countDishes } from "@/features/recipes/starter-dishes";
@@ -256,6 +256,7 @@ const dentroDe = (dias: number) => {
   return d.toISOString().slice(0, 10);
 };
 const CENA_DE_INVIERNO: CookingMoment = { todayISO: HOY, season: "winter", slot: "dinner" };
+const NADA_QUE_EVITAR = readAvoided({ dietStyle: "omnivore", avoidText: null });
 
 const ing = (name: string, optional = false): CandidateIngredient => ({
   name,
@@ -308,6 +309,7 @@ function salen(
     }),
   );
   return rankDishes({
+    avoided: NADA_QUE_EVITAR,
     candidates: platos,
     index: INDICE,
     pantry: { ...pantryStock(filas), listProductIds: new Set(lista), listNames: new Set() },
@@ -563,6 +565,7 @@ function catalogoSembrado(): CatalogEntry[] {
     const boton = countDishes(needs, new Set(marcados.map((c) => c.id)));
     const filas = marcados.map((c) => ({ productId: c.id, productName: c.name, quantity: 1 }));
     const pantalla = rankDishes({
+      avoided: NADA_QUE_EVITAR,
       candidates: candidatos,
       index,
       pantry: { ...pantryStock(filas), listProductIds: new Set(), listNames: new Set() },
@@ -627,67 +630,27 @@ seccion("El nombre más parecido del catálogo");
 }
 
 // ---------------------------------------------------------------------------
-seccion("Los platos del pack que no van con cómo come la casa");
+seccion("Lo que dice la ficha de lo que lleva");
 // ---------------------------------------------------------------------------
 
-const propuestos = (avoidText: string | null, dietStyle: Parameters<typeof packDishFits>[1]["dietStyle"] = "omnivore") =>
-  SEED_RECIPES.filter((r) => packDishFits(r, { dietStyle, avoidText }));
-const llevan = (platos: typeof SEED_RECIPES, ingrediente: RegExp) =>
-  platos.filter((r) => r.ingredients.some((i) => ingrediente.test(normalizeName(i.name)))).map((r) => r.name);
-
-check("sin nada que evitar sale el pack entero", propuestos(null).length === SEED_RECIPES.length);
-check("una casa vegetariana no ve carne ni pescado", llevan(propuestos(null, "vegetarian"), /pollo|cerdo|jamon|carne|merluza|salmon|atun|gambas/).length === 0);
-check("una vegana, tampoco huevos ni lácteos", llevan(propuestos(null, "vegan"), /huevo|leche|queso|nata|mantequilla|yogur|miel|mayonesa/).length === 0);
-check("ni pasta o pan una sin gluten", llevan(propuestos(null, "gluten_free"), /^pan|macarrones|espaguetis/).length === 0);
-
-// Lo que se escribe, y lo que entonces no puede llevar ningún plato.
-const EVITA: [dicho: string, ingrediente: RegExp][] = [
-  ["marisco", /gambas/],
-  ["Nada de mariscos ni frutos secos", /gambas|frutos secos/],
-  ["soy alérgica a las nueces", /frutos secos/],
-  ["pescado", /merluza|salmon|atun/],
-  ["cerdo", /cerdo|jamon|carne picada/],
-  ["carne", /pollo|carne|cerdo|jamon/],
-  ["carne de cerdo", /cerdo|jamon|carne picada/],
-  ["Lactosa", /leche|nata|queso|mantequilla|yogur/],
-  ["huevo", /huevo|mayonesa/],
-  ["gluten", /^pan|macarrones|espaguetis/],
-  ["legumbres", /lentejas|garbanzos|guisantes/],
-  ["cebolla", /cebolla/],
-  ["brócoli y pepino", /brocoli|pepino/],
-];
-for (const [dicho, ingrediente] of EVITA) {
-  const con = llevan(propuestos(dicho), ingrediente);
-  const antes = llevan(SEED_RECIPES, ingrediente).length;
-  check(`«${dicho}» quita los ${antes} platos que lo llevan`, antes > 0 && con.length === 0, con);
-}
-for (const dicho of ["poca sal", "aceite de palma", "nada frito", "picante", "cilantro", "alcohol"]) {
-  check(`«${dicho}» no quita ninguno`, propuestos(dicho).length === SEED_RECIPES.length);
-}
-check("«carne de cerdo» no deja sin pollo", llevan(propuestos("carne de cerdo"), /pollo/).length > 0);
-
 {
-  /*
-    El filtro sabe qué es marisco porque alguien leyó el pack ingrediente a
-    ingrediente. Con un plato nuevo de mejillones, «marisco» dejaría de quitar
-    todo el marisco sin que nada fallara: esta lista es la que obliga a mirarlo.
-    Al añadir aquí un ingrediente, míralo antes contra las familias de
-    `pack-fit.ts`.
-  */
-  const REVISADOS = new Set(
-    `aceite de oliva virgen extra, ajos, arroz, atun en lata, brocoli, cacao soluble,
-     calabacines, caldo de pollo, carne picada, cebollas, cereales, espaguetis,
-     frutos secos, gambas congeladas, garbanzos cocidos, guisantes congelados,
-     huevos, jamon cocido, jamon serrano, leche, lechuga, lentejas, limones,
-     lomo de cerdo, macarrones, mantequilla, manzanas, mayonesa, merluza, miel,
-     nata para cocinar, pan, pan de molde, pan rallado, patatas, pechugas de pollo,
-     pepinos, pimientos, platanos, queso curado, queso rallado, sal, salmon,
-     tomate frito, tomates, vinagre, yogures, zanahorias`.split(/,\s*/),
-  );
-  const nuevos = [
-    ...new Set(SEED_RECIPES.flatMap((r) => r.ingredients.map((i) => normalizeName(i.name)))),
-  ].filter((n) => !REVISADOS.has(n));
-  check("todos los ingredientes del pack están revisados", nuevos.length === 0, nuevos);
+  // Qué es cada alimento está en `check:evita`; aquí, que a la ficha le llegue.
+  const ficha = (kind: "saved" | "menu" | "seed", ingredientes: string[], dietStyle: "omnivore" | "gluten_free") =>
+    describeDish(
+      { ...plato("Macarrones con tomate", ingredientes), ref: { kind, id: "m" } },
+      {
+        index: INDICE,
+        pantry: { ...pantryStock([]), listProductIds: new Set(), listNames: new Set() },
+        urgent: new Map(),
+        avoided: readAvoided({ dietStyle, avoidText: null }),
+      },
+    );
+  const suya = ficha("saved", ["Macarrones", "Queso rallado", "Tomate frito"], "gluten_free");
+  check("una casa sin gluten ve que los macarrones lo llevan", suya.clash === "Lleva gluten: macarrones.", suya.clash);
+  check("y cómo quitar el aviso, si la receta es suya", suya.clashTip !== null);
+  check("si es de la app o del menú, no, que no se edita", ficha("seed", ["Macarrones"], "gluten_free").clashTip === null && ficha("menu", ["Macarrones"], "gluten_free").clashTip === null);
+  check("los alérgenos salen en todas las casas", ficha("seed", ["Macarrones", "Queso rallado"], "omnivore").allergens.join() === "gluten,leche");
+  check("y sin nada que evitar no hay aviso", ficha("saved", ["Macarrones"], "omnivore").clash === null);
 }
 
 // ---------------------------------------------------------------------------

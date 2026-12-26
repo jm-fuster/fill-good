@@ -1,5 +1,7 @@
 import { aiProvenanceAttrs } from "@/lib/ai/provenance";
+import { nameList } from "@/lib/name-list";
 import { formatQuantity, formatQuantityValue } from "@/lib/units";
+import { cn } from "@/lib/utils";
 import type { RecipeCooking } from "../queries";
 import { spoonsLabel } from "../spoons";
 
@@ -50,6 +52,24 @@ export function RecipeIngredientList({
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Los alérgenos que se ven en los ingredientes, y hasta dónde llega eso. */
+export function AllergenNote({
+  allergens,
+  className,
+}: {
+  allergens: string[];
+  className?: string;
+}) {
+  if (allergens.length === 0) return null;
+  return (
+    <p className={cn("text-xs text-pretty text-muted-foreground", className)}>
+      <span className="font-medium text-foreground">Alérgenos:</span>{" "}
+      {nameList(allergens, Infinity)}, por el nombre de los ingredientes. Con una
+      alergia, mira siempre la etiqueta.
+    </p>
   );
 }
 
@@ -126,6 +146,7 @@ export function RecipeCookingDetails({ recipe }: { recipe: RecipeCooking }) {
             Este plato no tiene ingredientes apuntados.
           </p>
         )}
+        <AllergenNote allergens={recipe.allergens} />
       </section>
 
       <section className="flex flex-col gap-2">

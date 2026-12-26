@@ -14,6 +14,7 @@ import {
   type ActiveListContents,
   type CatalogProduct,
 } from "@/features/shopping-list/queries";
+import { readAvoided, whatClashes, type Avoided } from "./avoided";
 import {
   dishNeeds,
   rankDishes,
@@ -23,7 +24,6 @@ import {
   type DishRecipe,
   type Kitchen,
 } from "./cookable";
-import { packDishFits } from "./pack-fit";
 import {
   getRecipeSignals,
   getSavedRecipesForMenu,
@@ -41,8 +41,8 @@ export type CookingContext = {
   candidates: DishCandidate[];
   catalog: CatalogProduct[];
   list: ActiveListContents;
-  /** El hogar evita ingredientes: la pantalla dice hasta dónde llega el filtro. */
-  avoids: boolean;
+  /** Lo que no se come en casa. Los platos que lo llevan ya no están aquí. */
+  avoided: Avoided;
 };
 
 /** Una receta del hogar, como el plato que es. */
@@ -83,7 +83,7 @@ const PACK_STEP = 7;
  * orden, y una casa que no valora ni marca lo que cocina —la mayoría, al
  * empezar— tendría siempre los mismos platos arriba.
  */
-function packOfTheDay() {
+export function packOfTheDay() {
   const day = Date.parse(todayLocalISO()) / 86_400_000;
   const start = (day * PACK_STEP) % SEED_RECIPES.length;
   return [...SEED_RECIPES.slice(start), ...SEED_RECIPES.slice(0, start)];
@@ -91,9 +91,12 @@ function packOfTheDay() {
 
 /**
  * Los platos que se le pueden proponer al hogar: sus recetas y, detrás, las del
- * pack que no tenga ya guardadas y vayan con cómo come. El recetario suele estar
- * vacío al empezar (de seis casas con despensa, cuatro no tienen ni una), así que
- * sin el pack la pantalla no tendría nada que decir justo cuando más falta hace.
+ * pack que no tenga ya guardadas. El recetario suele estar vacío al empezar (de seis
+ * casas con despensa, cuatro no tienen ni una), así que sin el pack la pantalla no
+ * tendría nada que decir justo cuando más falta hace.
+ *
+ * Los que llevan algo que no se come en casa no se proponen, tampoco los suyos: esos
+ * siguen en «Mis recetas», con su aviso.
  */
 export async function getCookingContext(): Promise<CookingContext> {
   const householdId = await getActiveHouseholdId();
@@ -120,8 +123,7 @@ export async function getCookingContext(): Promise<CookingContext> {
     .filter(
       (r) =>
         !savedNames.has(normalizeName(r.name)) &&
-        recipeFitsActiveSlots(r.mealTypes, slots) &&
-        packDishFits(r, prefs),
+        recipeFitsActiveSlots(r.mealTypes, slots),
     )
     .map((r) => ({
       ...packDish(r),
@@ -131,17 +133,20 @@ export async function getCookingContext(): Promise<CookingContext> {
       lastCookedAt: null,
     }));
 
+  const avoided = readAvoided(prefs);
   return {
-    candidates: [...own, ...pack],
+    candidates: [...own, ...pack].filter(
+      (dish) => whatClashes(dish, avoided) === null,
+    ),
     catalog,
     list,
-    avoids: Boolean(prefs.avoidText?.trim()),
+    avoided,
   };
 }
 
 /** La casa contra la que se miran los platos, preparada una vez para todos. */
 export function kitchenOf(
-  context: Pick<CookingContext, "catalog" | "list">,
+  context: Pick<CookingContext, "catalog" | "list" | "avoided">,
   inventory: readonly InventoryEntry[],
 ): Kitchen {
   return {
@@ -152,6 +157,7 @@ export function kitchenOf(
       listNames: context.list.names,
     },
     urgent: urgentProducts(inventory),
+    avoided: context.avoided,
   };
 }
 
