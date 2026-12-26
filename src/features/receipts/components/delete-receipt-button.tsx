@@ -16,7 +16,9 @@ import {
   ResponsiveModalTitle,
 } from "@/components/ui/responsive-modal";
 import { useLeave } from "@/hooks/use-leave";
+import { forgetUnsaved } from "@/lib/unsaved";
 import { deleteReceiptAction } from "../actions";
+import { unsavedReviewKey } from "../unsaved-review";
 
 /**
  * Botón «Descartar ticket» con confirmación en `ResponsiveModal` (nunca
@@ -54,6 +56,7 @@ export function DeleteReceiptButton({
           toast.error(result.error);
           return;
         }
+        forgetUnsaved(unsavedReviewKey(receiptId));
         toast.success("Ticket descartado");
         if (redirectTo) {
           // Sin cerrar antes el modal, que se va con la página: en el móvil, cerrarlo

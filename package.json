@@ -34,6 +34,7 @@
     "check:adivina": "node scripts/check-icon-guess.mjs",
     "check:sesion": "node scripts/check-session-claims.mjs",
     "check:atras": "node scripts/check-panel-history.mjs",
+    "check:borradores": "node scripts/check-unsaved.mjs",
     "compare:menu": "node scripts/compare-menu-models.mjs",
     "informe:uso": "node scripts/usage-report.mjs",
     "figma:datos": "node design/figma/gen-tokens.mjs && node design/figma/gen-icons.mjs && node design/figma/gen-drawings.mjs && node design/figma/text-styles.mjs",

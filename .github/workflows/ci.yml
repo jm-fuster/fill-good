@@ -70,6 +70,8 @@ jobs:
       - if: ${{ !cancelled() }}
         run: npm run check:atras
       - if: ${{ !cancelled() }}
+        run: npm run check:borradores
+      - if: ${{ !cancelled() }}
         run: npm run check:fechas
       - if: ${{ !cancelled() }}
         run: npm run check:guardas

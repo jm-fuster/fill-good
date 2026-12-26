@@ -12,6 +12,7 @@ import { ActionBar } from "@/components/layout/action-bar";
 import { EmptyState } from "@/components/layout/empty-state";
 import { LeaveLink } from "@/components/layout/leave-link";
 import type { ComboboxProduct } from "@/components/product-combobox";
+import { UnsavedNotice } from "@/components/unsaved-notice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,6 +27,11 @@ import { chainLabel, chainOptions } from "@/features/prices/chains";
 import type { ReceiptSavingsSummary } from "@/features/prices/savings";
 import type { TripComparison } from "@/features/shopping-list/trip-comparison";
 import { useLeave } from "@/hooks/use-leave";
+import {
+  useLeftUnsaved,
+  useUnsaved,
+  type LeftUnsaved,
+} from "@/hooks/use-unsaved";
 import { actionErrorMessage } from "@/lib/action-error";
 import type { AliasSighting } from "@/lib/alias-rename";
 import { formatEuro } from "@/lib/money";
@@ -41,31 +47,21 @@ import {
   isPriceOnly,
   questionOf,
   toDecision,
-  toReviewLines,
   type ReviewContext,
   type ReviewLine,
 } from "../review";
+import {
+  correctionsIn,
+  reviewOf,
+  unsavedReviewKey,
+  withCorrections,
+  type Review,
+} from "../unsaved-review";
 import { DeleteReceiptButton } from "./delete-receipt-button";
 import { ReceiptLine } from "./receipt-line";
 import { SavingsCelebration } from "./savings-celebration";
 
-/**
- * Repaso de lo que se ha leído en un ticket, antes de guardarlo. Casi siempre está
- * bien, así que se lee de arriba abajo y se confirma: se corrige tocando una línea, y
- * lo único que se pregunta es si algo que se parece a un producto de casa es el mismo
- * (ver `review.ts`).
- */
-export function ReceiptReview({
-  receipt,
-  items,
-  products,
-  packByProduct,
-  suggestions,
-  alreadyStockedProductIds,
-  unitByProduct,
-  householdChains,
-  aliasSightings,
-}: {
+type ReceiptReviewProps = {
   receipt: ReceiptHeader;
   items: ReceiptItem[];
   products: ComboboxProduct[];
@@ -87,18 +83,58 @@ export function ReceiptReview({
    * sale el aviso de «en este supermercado salía con otro nombre».
    */
   aliasSightings: AliasSighting[];
+};
+
+/**
+ * Repaso de lo que se ha leído en un ticket, antes de guardarlo. Casi siempre está
+ * bien, así que se lee de arriba abajo y se confirma: se corrige tocando una línea, y
+ * lo único que se pregunta es si algo que se parece a un producto de casa es el mismo
+ * (ver `review.ts`).
+ */
+export function ReceiptReview(props: ReceiptReviewProps) {
+  const { receipt, items, products } = props;
+  const read = useMemo(() => reviewOf(receipt, items), [receipt, items]);
+  const left = useLeftUnsaved(unsavedReviewKey(receipt.id), (value) =>
+    receipt.status === "confirmed" ? null : withCorrections(read, value, products),
+  );
+  return (
+    <ReviewFields
+      key={left ? "left" : "read"}
+      {...props}
+      read={read}
+      left={left}
+    />
+  );
+}
+
+function ReviewFields({
+  receipt,
+  items,
+  products,
+  packByProduct,
+  suggestions,
+  alreadyStockedProductIds,
+  unitByProduct,
+  householdChains,
+  aliasSightings,
+  read,
+  left,
+}: ReceiptReviewProps & {
+  /** El ticket como se leyó. */
+  read: Review;
+  /** Con lo que se corrigió la otra vez, si no se llegó a confirmar. */
+  left: LeftUnsaved<Review> | null;
 }) {
   const router = useRouter();
   const id = useId();
-  const [storeName, setStoreName] = useState(receipt.storeName ?? "");
+  const start = left?.value ?? read;
+  const [storeName, setStoreName] = useState(start.storeName);
   // Cadena del ticket (L15 f5). Es corregible porque de ella dependen el historial de
   // precios por tienda y los avisos de ahorro: un ticket de Gadis archivado como
   // "otro" no cuenta para nada.
-  const [storeChain, setStoreChain] = useState(receipt.storeChain ?? "");
-  const [purchaseDate, setPurchaseDate] = useState(receipt.purchasedAt ?? "");
-  const [total, setTotal] = useState(
-    receipt.total === null ? "" : String(receipt.total),
-  );
+  const [storeChain, setStoreChain] = useState(start.storeChain);
+  const [purchaseDate, setPurchaseDate] = useState(start.purchaseDate);
+  const [total, setTotal] = useState(start.total);
   const [saving, setSaving] = useState(false);
   const { leave, leaving } = useLeave();
   const pending = saving || leaving;
@@ -132,12 +168,13 @@ export function ReceiptReview({
     ],
   );
 
-  const [lines, setLines] = useState(() => toReviewLines(items));
-  // Quién va delante se decide al entrar: contestar o corregir no cambia nada de sitio.
+  const [lines, setLines] = useState(start.lines);
+  // Quién va delante lo dice lo que se leyó: contestar o corregir no cambia nada de sitio,
+  // tampoco si se sigue otro día.
   const [asked] = useState(
     () =>
       new Set(
-        lines
+        read.lines
           .filter((line) => questionOf(line, context) !== null)
           .map((line) => line.itemId),
       ),
@@ -163,6 +200,25 @@ export function ReceiptReview({
     [],
   );
 
+  const review: Review = { storeName, storeChain, purchaseDate, total, lines };
+  const unsaved = useUnsaved(
+    unsavedReviewKey(receipt.id),
+    alreadySaved ? null : correctionsIn(review, read),
+    "",
+    {
+      title: "Ticket sin confirmar",
+      description: "Tus correcciones seguirán ahí cuando vuelvas.",
+    },
+  );
+
+  function fill(next: Review) {
+    setStoreName(next.storeName);
+    setStoreChain(next.storeChain);
+    setPurchaseDate(next.purchaseDate);
+    setTotal(next.total);
+    setLines(next.lines);
+  }
+
   async function confirm() {
     setSaving(true);
     try {
@@ -178,6 +234,7 @@ export function ReceiptReview({
         toast.error(result.error);
         return;
       }
+      unsaved.forget();
       const stocked = result.added ?? 0;
       const reused = result.alreadyStocked ?? 0;
       if (stocked > 0) {
@@ -281,6 +338,19 @@ export function ReceiptReview({
 
   return (
     <div className="flex flex-col gap-5 pb-action-bar md:pb-4">
+      {left ? (
+        <UnsavedNotice
+          action="Descartarlas"
+          discarded="Correcciones descartadas"
+          onDiscard={() => {
+            fill(read);
+            return () => fill(review);
+          }}
+        >
+          Aquí tienes las correcciones que dejaste sin confirmar.
+        </UnsavedNotice>
+      ) : null}
+
       <CollapsibleFields
         title={storeName.trim() || "Sin tienda"}
         hint={receiptSummary({ storeName, storeChain, purchaseDate, total })}

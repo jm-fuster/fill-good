@@ -5,11 +5,13 @@ import { PageHeader } from "@/components/layout/page-header";
 import { RecipeForm } from "@/features/recipes/components/recipe-form";
 import { getStockByProduct } from "@/features/inventory/queries";
 import { getProductCatalog } from "@/features/shopping-list/queries";
+import { getActiveHouseholdId } from "@/features/household/queries";
 
 export const metadata: Metadata = { title: "Nueva receta" };
 
 export default async function NuevaRecetaPage() {
-  const [catalog, stock] = await Promise.all([
+  const [householdId, catalog, stock] = await Promise.all([
+    getActiveHouseholdId(),
     getProductCatalog(),
     getStockByProduct(),
   ]);
@@ -20,7 +22,7 @@ export default async function NuevaRecetaPage() {
         backHref="/recetas"
         backLabel="Mis recetas"
       />
-      <RecipeForm catalog={catalog} stock={stock} />
+      <RecipeForm householdId={householdId} catalog={catalog} stock={stock} />
     </PageContainer>
   );
 }

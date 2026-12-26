@@ -25,6 +25,7 @@
 
 import { deletePushSubscriptionAction } from "@/features/push/actions";
 import { PENDING_PREFIX } from "@/features/shopping-list/storage-keys";
+import { UNSAVED_PREFIXES } from "@/lib/unsaved";
 
 /** Subcadena que identifica la caché de precache de Serwist, que NO se borra. */
 const PRESERVED_CACHE_SUBSTRING = "precache";
@@ -45,7 +46,15 @@ const PRESERVED_CACHE_SUBSTRING = "precache";
  * una preferencia, igual que `lista:` ya se llevaba `lista:grouped`: un prefijo
  * por pantalla se mantiene solo; una lista de excepciones, no.
  */
-const HOUSEHOLD_LOCALSTORAGE_PREFIXES = ["lista:", "cocinar:", "al-dia:"];
+const HOUSEHOLD_LOCALSTORAGE_PREFIXES = [
+  "lista:",
+  "cocinar:",
+  "al-dia:",
+  ...UNSAVED_PREFIXES,
+];
+
+/** Lo que no se pierde aunque la sesión se acabe sola: solo está en este dispositivo. */
+const UNSENT_PREFIXES = [PENDING_PREFIX, ...UNSAVED_PREFIXES];
 
 /**
  * Cancela la suscripción push de ESTE dispositivo: borra la fila del servidor y
@@ -90,9 +99,11 @@ async function clearPushSubscription(): Promise<void> {
 
 /**
  * `keepUnsent`: que se quede lo hecho en la lista sin cobertura y todavía por
- * enviar. Es para cuando la sesión se acaba sola: al volver del súper con ella
- * caducada, borrarlo dejaría sin marcar la compra entera. No lo ve nadie más: solo
- * se envía a su lista, y si quien entra después no es de ese hogar, se descarta.
+ * enviar, y lo que se dejó sin guardar en una receta o en un ticket. Es para cuando la
+ * sesión se acaba sola: al volver del súper con ella caducada, borrarlo dejaría sin
+ * marcar la compra entera. No lo ve nadie más: lo de la lista solo se envía a su lista, y
+ * si quien entra después no es de ese hogar, se descarta; lo demás lleva en el nombre el
+ * hogar, la receta o el ticket, y solo sale ahí.
  */
 export async function clearLocalAppData({ keepUnsent = false } = {}): Promise<void> {
   // Suscripción push (fila en servidor + endpoint del navegador). Va primero
@@ -117,7 +128,9 @@ export async function clearLocalAppData({ keepUnsent = false } = {}): Promise<vo
   try {
     if (typeof localStorage !== "undefined") {
       for (const key of Object.keys(localStorage)) {
-        if (keepUnsent && key.startsWith(PENDING_PREFIX)) continue;
+        if (keepUnsent && UNSENT_PREFIXES.some((prefix) => key.startsWith(prefix))) {
+          continue;
+        }
         if (HOUSEHOLD_LOCALSTORAGE_PREFIXES.some((prefix) => key.startsWith(prefix))) {
           localStorage.removeItem(key);
         }

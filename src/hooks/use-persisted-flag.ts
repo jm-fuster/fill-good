@@ -1,5 +1,7 @@
 import * as React from "react";
 
+import { readStored, writeStored } from "@/lib/device-storage";
+
 /**
  * Preferencia booleana persistida en `localStorage`, por dispositivo.
  *
@@ -25,31 +27,8 @@ function subscribe(callback: () => void) {
   };
 }
 
-/**
- * Lo que el navegador no ha dejado guardar, que vale mientras la página siga abierta.
- * Con las cookies bloqueadas falla hasta nombrar `localStorage`, y una preferencia
- * no puede tirar la pantalla que la lee.
- */
-const unsaved = new Map<string, string | null>();
-
-function read(key: string): string | null {
-  const value = unsaved.get(key);
-  if (value !== undefined) return value;
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
 function write(key: string, value: string | null) {
-  try {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, value);
-    unsaved.delete(key);
-  } catch {
-    unsaved.set(key, value);
-  }
+  writeStored(key, value);
   notify();
 }
 
@@ -60,7 +39,7 @@ export function usePersistedFlag(
   const value = React.useSyncExternalStore(
     subscribe,
     () => {
-      const raw = read(key);
+      const raw = readStored(key);
       return raw === null ? defaultValue : raw === "1";
     },
     () => defaultValue,
@@ -86,7 +65,7 @@ export function usePersistedChoice(
 ): [string | null, React.Dispatch<React.SetStateAction<string | null>>] {
   const value = React.useSyncExternalStore(
     subscribe,
-    () => read(key),
+    () => readStored(key),
     () => null,
   );
 
@@ -94,7 +73,7 @@ export function usePersistedChoice(
     // Se BORRA la clave en vez de guardar "null": así «sin elegir» es un solo
     // estado (ausencia) y no dos que haya que tratar igual en cada lectura.
     (next: React.SetStateAction<string | null>) =>
-      write(key, typeof next === "function" ? next(read(key)) : next),
+      write(key, typeof next === "function" ? next(readStored(key)) : next),
     [key],
   );
 

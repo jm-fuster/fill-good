@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { UnsavedNotice } from "@/components/unsaved-notice";
 import {
   Select,
   SelectContent,
@@ -40,6 +41,11 @@ import { normalizeName } from "@/lib/normalize";
 import { cn } from "@/lib/utils";
 import { useLeave } from "@/hooks/use-leave";
 import { usePastedLines, type Paste } from "@/hooks/use-pasted-lines";
+import {
+  useLeftUnsaved,
+  useUnsaved,
+  type LeftUnsaved,
+} from "@/hooks/use-unsaved";
 import { AiConsentModal } from "@/features/ai-consent/components/ai-consent-modal";
 import { useAskConsent } from "@/features/ai-consent/use-ask-consent";
 import type { ProductStock } from "@/features/inventory/queries";
@@ -66,19 +72,27 @@ import {
   type IngredientRow,
   type PastedDraft,
   type PasteTarget,
-  type RecipeDraft,
   type StepRow,
 } from "../paste-recipe";
 import { readRecipeParts, splitLongStep } from "../read-recipe-text";
 import { recipeLinkIn, splitLinks } from "../recipe-link";
 import type { RecipeIngredientInput, RecipeInput } from "../schemas";
 import { recipeSheetHref } from "../sheet-href";
+import {
+  contentOf,
+  emptyRow,
+  emptyStep,
+  isUnsaved,
+  readWriting,
+  unsavedRecipeKey,
+  writingOf,
+  type RecipeWriting,
+} from "../unsaved-recipe";
 import { useRecipeLink, type RecipeLink } from "../use-recipe-link";
 import {
   MEAL_TYPE_OPTIONS,
   RECIPE_GENERATION_STEPS,
   SEASON_OPTIONS,
-  seasonsToChoice,
 } from "../constants";
 import {
   createRecipeAction,
@@ -88,21 +102,6 @@ import {
   type RecipeDetailsDraft,
 } from "../actions";
 import { LinkNotice } from "./link-notice";
-
-function emptyRow(key: number): IngredientRow {
-  return {
-    key,
-    name: "",
-    quantity: "",
-    unit: NO_UNIT,
-    optional: false,
-    productId: null,
-  };
-}
-
-function emptyStep(key: number): StepRow {
-  return { key, text: "" };
-}
 
 /** Tono del badge de stock por ingrediente (tokens semánticos). */
 type StockTone = "muted" | "success" | "warning";
@@ -156,50 +155,60 @@ function stockInfo(
   return { text, tone: stockInAskUnit >= qty ? "success" : "warning" };
 }
 
-export function RecipeForm({
-  recipe,
-  catalog = [],
-  stock = {},
-  backHref = "/recetas",
-}: {
+type RecipeFormProps = {
   recipe?: RecipeForEdit;
-  catalog?: CatalogProduct[];
-  stock?: Record<string, ProductStock>;
+  catalog: CatalogProduct[];
+  stock: Record<string, ProductStock>;
   /** De donde se vino: ahí se vuelve al cancelar y al guardar los cambios. */
   backHref?: string;
+};
+
+export function RecipeForm({
+  householdId,
+  ...props
+}: RecipeFormProps & { householdId: string | null }) {
+  const { recipe, catalog } = props;
+  const unsavedKey = unsavedRecipeKey(recipe?.id, householdId);
+  const left = useLeftUnsaved(unsavedKey, (value) => readWriting(value, catalog));
+  return (
+    <RecipeFields
+      key={left ? "left" : "saved"}
+      {...props}
+      unsavedKey={unsavedKey}
+      left={left}
+    />
+  );
+}
+
+function RecipeFields({
+  recipe,
+  catalog,
+  stock,
+  backHref = "/recetas",
+  unsavedKey,
+  left,
+}: RecipeFormProps & {
+  unsavedKey: string;
+  /** Lo que se dejó sin guardar la otra vez: se sigue por ahí. */
+  left: LeftUnsaved<RecipeWriting> | null;
 }) {
-  const { leave } = useLeave();
+  const { leave, leaving } = useLeave();
   const isEdit = Boolean(recipe);
 
-  const [name, setName] = useState(recipe?.name ?? "");
-  const [description, setDescription] = useState(recipe?.description ?? "");
-  const [servings, setServings] = useState(String(recipe?.servings ?? 2));
-  const [prepMinutes, setPrepMinutes] = useState(
-    recipe?.prepMinutes != null ? String(recipe.prepMinutes) : "",
-  );
-  const [mealTypes, setMealTypes] = useState<MealTypeValue[]>(
-    (recipe?.mealTypes ?? ["lunch"]).filter(
-      (m): m is MealTypeValue =>
-        m === "breakfast" || m === "lunch" || m === "dinner",
-    ),
-  );
-  const [season, setSeason] = useState<SeasonValue>(
-    seasonsToChoice(recipe?.seasons ?? ["all"]),
-  );
+  const saved = useMemo(() => writingOf(recipe), [recipe]);
+  const savedContent = useMemo(() => contentOf(saved), [saved]);
+  const start = left?.value ?? saved;
 
-  const initialRows: IngredientRow[] =
-    recipe && recipe.ingredients.length > 0
-      ? recipe.ingredients.map(toRow)
-      : [emptyRow(0)];
-  const [rows, setRows] = useState<IngredientRow[]>(initialRows);
-  const nextKey = useRef(initialRows.length);
-
-  const initialSteps: StepRow[] =
-    recipe && recipe.steps.length > 0
-      ? recipe.steps.map((text, i) => ({ key: i, text }))
-      : [emptyStep(0)];
-  const [steps, setSteps] = useState<StepRow[]>(initialSteps);
-  const nextStepKey = useRef(initialSteps.length);
+  const [name, setName] = useState(start.name);
+  const [description, setDescription] = useState(start.description);
+  const [servings, setServings] = useState(start.servings);
+  const [prepMinutes, setPrepMinutes] = useState(start.minutes);
+  const [mealTypes, setMealTypes] = useState<MealTypeValue[]>(start.mealTypes);
+  const [season, setSeason] = useState<SeasonValue>(start.season);
+  const [rows, setRows] = useState<IngredientRow[]>(start.rows);
+  const nextKey = useRef(start.rows.length);
+  const [steps, setSteps] = useState<StepRow[]>(start.steps);
+  const nextStepKey = useRef(start.steps.length);
   // La marca de IA acompaña al texto guardado, no al campo: en cuanto se toca
   // un paso ya es el borrador de una persona (y guardarlo la quita en la base).
   const stepsFromAi =
@@ -223,7 +232,7 @@ export function RecipeForm({
   }
 
   /** Se han pegado unas cantidades que no dicen para cuántos son. */
-  const [asksServings, setAsksServings] = useState(false);
+  const [asksServings, setAsksServings] = useState(start.asksServings);
   const formRef = useRef<HTMLFormElement>(null);
   const servingsRef = useRef<HTMLInputElement>(null);
   const rowsRef = useRef<HTMLUListElement>(null);
@@ -303,24 +312,63 @@ export function RecipeForm({
     });
   }
 
-  const draft: RecipeDraft = {
+  const draft: RecipeWriting = {
     name,
     description,
     servings,
     minutes: prepMinutes,
     asksServings,
+    mealTypes,
+    season,
     rows,
     steps,
   };
 
-  function fill(next: RecipeDraft) {
+  function fill(next: RecipeWriting) {
     setName(next.name);
     setDescription(next.description);
     setServings(next.servings);
     setPrepMinutes(next.minutes);
     setAsksServings(next.asksServings);
+    setMealTypes(next.mealTypes);
+    setSeason(next.season);
     setRows(next.rows);
     setSteps(next.steps);
+    // Las filas que se añadan después no pueden repetir la `key` de una de estas.
+    nextKey.current = Math.max(nextKey.current, ...next.rows.map((r) => r.key + 1));
+    nextStepKey.current = Math.max(
+      nextStepKey.current,
+      ...next.steps.map((s) => s.key + 1),
+    );
+  }
+
+  const [base, setBase] = useState(left?.base ?? savedContent);
+  /** Otra persona la ha guardado desde que se dejó a medias. */
+  const [isOutdated] = useState(isEdit && base !== savedContent);
+  const hasUnsaved = isUnsaved(draft, savedContent);
+  const unsaved = useUnsaved(
+    unsavedKey,
+    hasUnsaved ? draft : null,
+    base,
+    isEdit
+      ? {
+          title: "Cambios sin guardar",
+          description: "Los encontrarás al volver a editar la receta.",
+        }
+      : {
+          title: "Receta sin guardar",
+          description: "Lo que has escrito sigue en «Nueva receta».",
+        },
+  );
+  const [cancelOpen, setCancelOpen] = useState(false);
+
+  /** Vuelve a lo guardado, o a una receta en blanco. */
+  function discard() {
+    dismissPasteToast();
+    recipeLink.forget();
+    fill(saved);
+    setBase(savedContent);
+    return () => fill(draft);
   }
 
   /** Una sola cuenta para las dos listas: basta con que no se repitan. */
@@ -336,7 +384,7 @@ export function RecipeForm({
     if (rowsRef.current?.contains(document.activeElement)) {
       rowsRef.current.focus({ preventScroll: true });
     }
-    fill(pasted);
+    fill({ ...draft, ...pasted });
     if (!pasted.message) return;
     dismissPasteToast();
     pasteToast.current = toast.success(pasted.message.title, {
@@ -588,6 +636,7 @@ export function RecipeForm({
         setPending(false);
         return;
       }
+      unsaved.forget();
       toast.success(isEdit ? "Receta actualizada" : "Receta guardada");
       // De una nueva se abre la ficha: lo que sigue es ver qué falta y ponerle día.
       leave(isEdit || !result.id ? backHref : recipeSheetHref(result.id), {
@@ -611,6 +660,7 @@ export function RecipeForm({
       toast.error(result.error);
       return;
     }
+    unsaved.forget();
     toast.success("Receta eliminada");
     leave("/recetas", { saved: true });
   }
@@ -621,6 +671,21 @@ export function RecipeForm({
       onSubmit={handleSubmit}
       className="flex flex-col gap-6 pb-8"
     >
+      {left ? (
+        <UnsavedNotice
+          action={isEdit ? "Descartarlos" : "Empezar de cero"}
+          discarded={isEdit ? "Cambios descartados" : "Receta en blanco"}
+          onDiscard={discard}
+        >
+          {isEdit
+            ? "Aquí tienes los cambios que dejaste sin guardar."
+            : "Sigues con la receta que dejaste sin guardar."}
+          {isOutdated
+            ? " La receta ha cambiado desde entonces: si guardas, se quedará como la ves aquí."
+            : null}
+        </UnsavedNotice>
+      ) : null}
+
       {/* Datos básicos */}
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-2">
@@ -1119,12 +1184,46 @@ export function RecipeForm({
         <Button
           type="button"
           variant="ghost"
-          onClick={() => leave(backHref)}
+          onClick={() => (hasUnsaved ? setCancelOpen(true) : leave(backHref))}
           disabled={pending}
         >
           Cancelar
         </Button>
       </div>
+
+      <ResponsiveModal open={cancelOpen} onOpenChange={setCancelOpen}>
+        <ResponsiveModalContent>
+          <ResponsiveModalHeader>
+            <ResponsiveModalTitle>
+              {isEdit ? "¿Descartar los cambios?" : "¿Descartar esta receta?"}
+            </ResponsiveModalTitle>
+            <ResponsiveModalDescription>
+              {isEdit
+                ? "La receta se quedará como estaba."
+                : "Se borrará lo que has escrito."}
+            </ResponsiveModalDescription>
+          </ResponsiveModalHeader>
+          <ResponsiveModalFooter className="gap-2">
+            <Button
+              type="button"
+              variant="destructive"
+              size="lg"
+              loading={leaving}
+              onClick={() => {
+                unsaved.forget();
+                leave(backHref);
+              }}
+            >
+              Sí, descartar
+            </Button>
+            <ResponsiveModalClose asChild>
+              <Button type="button" variant="ghost">
+                Seguir escribiendo
+              </Button>
+            </ResponsiveModalClose>
+          </ResponsiveModalFooter>
+        </ResponsiveModalContent>
+      </ResponsiveModal>
 
       {isEdit ? (
         <ResponsiveModal open={deleteOpen} onOpenChange={setDeleteOpen}>
