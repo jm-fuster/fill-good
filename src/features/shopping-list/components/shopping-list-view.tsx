@@ -307,7 +307,7 @@ export function ShoppingListView({
         onClick={() => setAdding(true)}
       >
         <Plus aria-hidden />
-        Añadir varios
+        Elegir productos
       </Button>
     </div>
   );
@@ -377,7 +377,7 @@ export function ShoppingListView({
                 onClick={() => setAdding(true)}
               >
                 <Plus aria-hidden />
-                Añadir varios
+                Elegir productos
               </Button>
             }
           />
@@ -520,7 +520,7 @@ export function ShoppingListView({
       >
         <Button
           size="icon"
-          aria-label="Añadir varios productos"
+          aria-label="Elegir productos"
           className={fabButtonClass}
           onClick={() => setAdding(true)}
         >

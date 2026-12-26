@@ -47,10 +47,10 @@ export type GeneratedIngredient = {
 };
 
 /**
- * Numeración o viñeta al principio de un paso («1.», «2)», «1 - », «- », «• »).
- * El prompt pide no numerar, pero los modelos numeran de todas formas y el
- * número lo pone la app al pintar: dejarlo dentro produce un «1. 1. Pica la
- * cebolla».
+ * Numeración o viñeta al principio de un paso («1.», «2)», «1 - », «3.- », «1º »,
+ * «Paso 2: », «- », «• »). El prompt pide no numerar, pero los modelos numeran de
+ * todas formas y el número lo pone la app al pintar: dejarlo dentro produce un
+ * «1. 1. Pica la cebolla».
  *
  * El guion detrás de un número exige que lo siguiente NO sea otra cifra, y esa
  * es la parte que hay que respetar: con `\d{1,2}\s*[.)-]` a secas, un paso que
@@ -58,7 +58,8 @@ export type GeneratedIngredient = {
  * medio»— perdía el extremo inferior y se quedaba en «40 g de sal por litro».
  * Un número menos en una cantidad no se ve, y aquí las cantidades se compran.
  */
-const STEP_MARKER = /^\s*(?:\d{1,2}\s*[.)]\s+|\d{1,2}\s*-\s+(?!\d)|[-*•]\s+)/;
+const STEP_MARKER =
+  /^\s*(?:paso\s+\d{1,2}\s*[.:)–—-]*\s+|\d{1,2}\s*[.)]-?\s+|\d[º°ª][.)-]*\s+(?!C(?!\p{L}))|\d{1,2}\s*-\s+(?!\d)|[-*•]\s+)/iu;
 
 /**
  * Deja un paso en una sola línea y sin su numeración. Lo usa también el pegado

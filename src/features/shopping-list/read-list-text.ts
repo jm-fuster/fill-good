@@ -43,7 +43,7 @@ const SENDER =
   /^\[?[\d:/.,\sapm]*\d:\d\d[\d:/.,\sapm]*(?:\]|\s-)\s[^:]+:\s/i;
 
 /** La viñeta, el número o la casilla de una lista, y el dibujo que la sigue. */
-const BULLET =
+export const BULLET =
   /^(?:(?:[-–—•·*+●○■□▢◦‣✓☐]|\[[ x]?\]|\d{1,2}\s?[.)-](?!\d)|\d\ufe0f?\u20e3)\s*)+/i;
 const LEADING = /^[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\s¿¡]+/u;
 

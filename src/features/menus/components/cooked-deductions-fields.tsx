@@ -132,10 +132,12 @@ export function CookedDeductionsFields({
             {informational.map((it) => (
               <li
                 key={it.key}
-                className="flex items-center justify-between gap-2 rounded-lg border border-dashed p-2 text-sm"
+                className="flex flex-wrap items-center justify-between gap-x-2 rounded-lg border border-dashed p-2 text-sm"
               >
-                <span className="min-w-0 truncate">{it.ingredientName}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">
+                {/* Si no caben en una línea, el motivo baja: «Aceite de oliva vi…»
+                    no dice cuál es. */}
+                <span className="min-w-0 break-words">{it.ingredientName}</span>
+                <span className="text-xs text-muted-foreground">
                   {it.reason}
                 </span>
               </li>

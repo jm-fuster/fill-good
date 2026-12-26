@@ -9,6 +9,7 @@
  * /recetas/nueva. Importa los topes desde aquí, nunca desde `schemas.ts`.
  */
 export const MAX_RECIPE_STEPS = 30;
+export const MAX_RECIPE_STEP_LENGTH = 500;
 export const MAX_RECIPE_INGREDIENTS = 50;
 /**
  * Tope del NOMBRE de un ingrediente. Se exporta porque es el único de esta

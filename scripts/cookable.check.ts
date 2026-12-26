@@ -213,6 +213,18 @@ const loTiene = ([a, b]: [string, string]) =>
   check(`con otros ${malas.length} no, por mucho que se parezcan`, mal.length === 0, mal);
 }
 {
+  // Unos dientes de ajo vinculados a «Ajos», que se han acabado.
+  const casa = buildCatalogIndex([
+    producto("ajos", "Ajos"),
+    producto("morado", "Ajo morado malla"),
+    producto("pasta", "Pasta de dientes"),
+  ]);
+  const sale = (hay: string) =>
+    resolveAvailable("dientes de ajo", "ajos", casa, new Set([hay]))?.productId ?? null;
+  check("lo vinculado también encuentra sus variedades", sale("morado") === "morado", sale("morado"));
+  check("y no se cambia por lo que solo se le parece", sale("pasta") === "ajos", sale("pasta"));
+}
+{
   // Las alitas se parecen más. Descartarlas no puede dejar sin las pechugas.
   const casa = buildCatalogIndex([
     producto("alitas", "Alitas de pollo"),
@@ -335,6 +347,31 @@ seccion("Qué platos salen");
     [["patatas", 1], ["huevos", 1]],
   );
   check("lo opcional no hace falta", d?.away === 0, d);
+}
+{
+  // La leche de la masa y la de la salsa: la ficha dice la que hace falta en total.
+  const parte = (quantity: number | null, unit: UnitType | null, optional = false) => ({
+    ...ing("Leche", optional),
+    quantity,
+    unit,
+  });
+  const leche = (...partes: CandidateIngredient[]) => {
+    const [d] = salen([plato("Crepes", partes)], [["leche", 1]]);
+    const filas = d.ingredients.filter((i) => i.name === "Leche");
+    return filas.map((i) => `${i.quantity} ${i.unit}${i.optional ? " ?" : ""}`).join(" | ");
+  };
+  const casos: [que: string, sale: string, esperado: string][] = [
+    ["en dos partes de la receta, se suma", leche(parte(250, "ml"), parte(50, "ml")), "300 ml"],
+    ["también en otra medida", leche(parte(1, "l"), parte(500, "ml")), "1.5 l"],
+    ["si no se puede sumar, lo primero", leche(parte(2, "ud"), parte(50, "ml")), "2 ud"],
+    ["la que no dice cuánta no quita la otra", leche(parte(null, null), parte(50, "ml")), "50 ml"],
+    [
+      "opcional, solo si lo es en las dos",
+      leche(parte(250, "ml"), parte(50, "ml", true)),
+      "300 ml",
+    ],
+  ];
+  for (const [que, sale, esperado] of casos) check(que, sale === esperado, sale);
 }
 {
   const ds = salen([TORTILLA, PURE], [["arroz", 1]]);

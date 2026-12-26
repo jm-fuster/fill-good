@@ -41,6 +41,7 @@ import {
   trigramSearch,
 } from "@/lib/similarity";
 import type { UnitType } from "@/lib/supabase/types";
+import { addStockQuantity, type UnitContent } from "@/lib/units";
 import { couldBe, isAssumedBasic, varietyOf } from "./ingredient-match";
 
 export type MatchKind = "product_id" | "exact" | "fuzzy" | "variety";
@@ -237,8 +238,13 @@ export function resolveAvailable(
   if (match && available.has(match.productId)) return match;
 
   // Con varias en casa, la primera del catálogo: llega ordenado por lo más
-  // comprado, así que es la que el hogar gasta.
-  const variety = varietiesOf(norm, index).find((c) => available.has(c.id));
+  // comprado, así que es la que el hogar gasta. Unos «Dientes de ajo» vinculados a
+  // «Ajos» salen también del «Ajo morado», que por su nombre no se encontraría.
+  const names =
+    match?.kind === "product_id" ? [norm, normalizeName(match.productName)] : [norm];
+  const variety = names
+    .flatMap((name) => varietiesOf(name, index))
+    .find((c) => available.has(c.id));
   return variety
     ? {
         productId: variety.id,
@@ -290,6 +296,8 @@ export type ClassifiedIngredient<T> = {
   /** Clave estable: el producto emparejado o, sin él, el nombre. */
   key: string;
   ingredient: T;
+  /** Los demás que casan con el mismo producto, para sumar lo que piden. */
+  repeats: T[];
   status: IngredientStatus;
   match: ResolvedMatch | null;
 };
@@ -309,8 +317,7 @@ export function classifyIngredients<
   pantry: PantryContext,
 ): ClassifiedIngredient<T>[] {
   const threshold = pantry.fuzzyThreshold ?? DEFAULT_FUZZY_THRESHOLD;
-  const result: ClassifiedIngredient<T>[] = [];
-  const seen = new Set<string>();
+  const result = new Map<string, ClassifiedIngredient<T>>();
 
   for (const ingredient of ingredients) {
     const norm = normalizeName(ingredient.name);
@@ -348,12 +355,35 @@ export function classifyIngredients<
     }
 
     const key = match ? `p:${match.productId}` : `n:${norm}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    result.push({ key, ingredient, status, match });
+    const same = result.get(key);
+    if (same) same.repeats.push(ingredient);
+    else result.set(key, { key, ingredient, repeats: [], status, match });
   }
 
-  return result;
+  return [...result.values()];
+}
+
+/** Lo mismo en dos partes de la receta: la harina de la masa y la de la crema. */
+export function together<
+  T extends { name: string; quantity: number | null; unit: UnitType | null },
+>(first: T, second: T, content: UnitContent = null): T {
+  if (second.quantity === null) return first;
+  if (first.quantity === null) return { ...second, name: first.name };
+  if (first.unit === null && second.unit === null) {
+    // Dos dientes de ajo y una cabeza no son tres de nada.
+    const isSame = normalizeName(first.name) === normalizeName(second.name);
+    return isSame ? { ...first, quantity: first.quantity + second.quantity } : first;
+  }
+  if (second.unit === null) return first;
+  if (first.unit === null) return { ...second, name: first.name };
+  const quantity = addStockQuantity(
+    first.quantity,
+    first.unit,
+    second.quantity,
+    second.unit,
+    content,
+  );
+  return quantity === null ? first : { ...first, quantity };
 }
 
 export function computeMissingIngredients(

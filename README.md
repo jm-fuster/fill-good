@@ -189,6 +189,7 @@ defiende una regla que ni el compilador ni el lint pueden ver:
 | `check:rotulos` | La clave con la que se reconocen los nombres de los tickets |
 | `check:ticket` | La revisión de un ticket: qué se reconoce al leerlo, que un producto nuevo no sea una decisión, por qué parecidos se pregunta y que lo que se lee sea lo que entra |
 | `check:receta-ia` | Que la IA complete cantidades sin renombrar los ingredientes |
+| `check:receta-pegada` | Cómo se lee una receta copiada de una web o de un mensaje, y a qué campo va cada cosa |
 | `check:alexa` | El estado de la conversación con Alexa |
 | `check:acciones` | Que un módulo `"use server"` solo exporte acciones |
 

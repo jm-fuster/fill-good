@@ -4,6 +4,7 @@ import {
   MAX_INGREDIENT_QUANTITY,
   MAX_RECIPE_INGREDIENT_NAME,
   MAX_RECIPE_INGREDIENTS,
+  MAX_RECIPE_STEP_LENGTH,
   MAX_RECIPE_STEPS,
 } from "./limits";
 
@@ -31,7 +32,7 @@ const stepSchema = z
   .string()
   .trim()
   .min(1)
-  .max(500, "Un paso no puede ser tan largo: pártelo en dos.");
+  .max(MAX_RECIPE_STEP_LENGTH, "Un paso no puede ser tan largo: pártelo en dos.");
 
 /** Un ingrediente del formulario de receta. */
 export const recipeIngredientSchema = z.object({

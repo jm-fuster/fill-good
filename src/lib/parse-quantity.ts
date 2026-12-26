@@ -25,7 +25,11 @@ const UNIT_ALIASES: Record<string, UnitType> = {
   kgs: "kg",
   kilo: "kg",
   kilos: "kg",
+  kilogramo: "kg",
+  kilogramos: "kg",
   ml: "ml",
+  mililitro: "ml",
+  mililitros: "ml",
   l: "l",
   lt: "l",
   litro: "l",
@@ -95,9 +99,14 @@ const LINKING_DE = /^(?:de(?:\s+|$)|d['’]\s*)/i;
 
 /** En lo que viene, que también se dice detrás: «leche, 2 botellas», «atún 3 latas». */
 const CONTAINERS =
-  "(?:bandeja|barra|bolsa|bote|botella|bri(?:c|k|ck)|caja|cart[oó]n|garrafa|lata|malla|manojo|pack|paquete|tableta|tarro|tubo)(?:e?s)?";
+  "(?:bandeja|barra|bolsa|bote|botella|bri(?:c|k|ck)|caja|cart[oó]n|garrafa|lata|malla|manojo|pack|paquete|sobre|tableta|tarrina|tarro|tubo)(?:e?s)?";
 export const CONTAINER = new RegExp(`^${CONTAINERS} de `, "i");
-const CONTAINER_LAST = new RegExp(`^(.+?)[,:]?\\s(\\S+ ${CONTAINERS})$`, "i");
+/** Cuántos envases. Sin una cantidad delante, el envase es del nombre: «atún en lata». */
+const HOW_MANY = `(?:\\d\\S*|${Object.keys(NUMBER_WORDS).join("|")}|medi[oa]|un[oa]s|vari[oa]s|algun[oa]s?)`;
+const CONTAINER_LAST = new RegExp(
+  `^(.+?)[,:]?\\s(${HOW_MANY} ${CONTAINERS})$`,
+  "i",
+);
 
 /** «Atún: 3 latas» → «3 latas de atún». Las marcas conservan sus mayúsculas. */
 const containerFirst = (text: string) =>
@@ -106,6 +115,10 @@ const containerFirst = (text: string) =>
       ? `${amount} de ${name.toLowerCase()}`
       : `${amount} de ${name}`,
   );
+
+/** «1.500 g» son mil quinientos; «1.500 kg», uno y medio. */
+export const THOUSANDS =
+  /(\d)\.(\d{3})(?=\s?(?:gr?s?|gramos?|ml|mililitros?|cc)(?!\p{L}))/giu;
 
 function toNumber(raw: string): number | null {
   const n = Number(raw.replace(",", "."));
@@ -175,7 +188,8 @@ export function parseAmount(
   text: string,
 ): Pick<ParsedItem, "quantity" | "unit"> | null {
   // Se lee como si fuera detrás de un nombre, con uno de mentira.
-  const item = parseTrailing(`_ ${withDigits(text.trim())}`);
+  const plain = withDigits(text.trim().replace(THOUSANDS, "$1$2"));
+  const item = parseTrailing(`_ ${plain}`);
   return item?.name === "_"
     ? { quantity: item.quantity, unit: item.unit }
     : null;
@@ -204,7 +218,7 @@ function parseSeparated(text: string): ParsedItem | null {
  * producto que ya tenías. Lo fija `check:lista`.
  */
 export function parseQuantityFromText(input: string): ParsedItem {
-  const text = input.trim().replace(/\s+/g, " ");
+  const text = input.trim().replace(/\s+/g, " ").replace(THOUSANDS, "$1$2");
   const separated = parseSeparated(text);
   // «12 huevos camperos, 2 ud»: si las unidades van detrás, el número de delante es
   // del nombre. Con una medida no: «2 botes de tomate, 400 g» son dos botes.

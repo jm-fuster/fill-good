@@ -395,6 +395,9 @@ seccion("Cantidad dentro del texto");
     ["500 g d'arròs", "arròs", 500, "g"],
     ["2 yogures griegos", "yogures griegos", 2, null],
     ["2 latas de atún", "latas de atún", 2, null],
+    // El punto de los miles. Con una medida grande es el de los decimales.
+    ["1.500 g de patatas", "patatas", 1500, "g"],
+    ["1.500 kg de patatas", "patatas", 1.5, "kg"],
     ["1 kg. de patatas", "patatas", 1, "kg"],
     ["6 unidades de yogur", "yogur", 6, "ud"],
     // La equis de multiplicar no es parte del nombre.
@@ -434,7 +437,11 @@ seccion("Cantidad dentro del texto");
     ["2 botes de tomate, 400 g", "botes de tomate, 400 g", 2, null],
     ["Atún: 3 latas", "latas de atún", 3, null],
     ["La Casera 2 botellas", "botellas de La Casera", 2, null],
+    ["levadura, 1 sobre", "sobre de levadura", 1, null],
+    // Sin decir cuántos, el envase es del nombre.
     ["atún en lata", "atún en lata", null, null],
+    ["2 atún en lata", "atún en lata", 2, null],
+    ["200 g de atún en lata", "atún en lata", 200, "g"],
   ];
   for (const [escrito, name, quantity, unit] of casos) {
     const r = parseQuantityFromText(escrito);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronUp, Plus, Trash } from "lucide-react";
 import { toast } from "sonner";
@@ -39,7 +39,7 @@ import { actionErrorMessage, safeAction } from "@/lib/action-error";
 import { aiProvenanceAttrs } from "@/lib/ai/provenance";
 import { normalizeName } from "@/lib/normalize";
 import { cn } from "@/lib/utils";
-import type { UnitType } from "@/lib/supabase/types";
+import { usePastedLines, type Paste } from "@/hooks/use-pasted-lines";
 import { AiConsentModal } from "@/features/ai-consent/components/ai-consent-modal";
 import { useAskConsent } from "@/features/ai-consent/use-ask-consent";
 import type { ProductStock } from "@/features/inventory/queries";
@@ -51,7 +51,21 @@ import type { CatalogProduct } from "@/features/shopping-list/queries";
 import { ProductAutocomplete } from "@/features/shopping-list/components/product-autocomplete";
 import type { RecipeForEdit, MealTypeValue, SeasonValue } from "../queries";
 import { cleanStepText } from "../ai-draft";
-import { MAX_INGREDIENT_QUANTITY, MAX_RECIPE_STEPS } from "../limits";
+import {
+  MAX_INGREDIENT_QUANTITY,
+  MAX_RECIPE_STEP_LENGTH,
+  MAX_RECIPE_STEPS,
+} from "../limits";
+import {
+  NO_UNIT,
+  pasteRecipe,
+  toRow,
+  type IngredientRow,
+  type PasteTarget,
+  type RecipeDraft,
+  type StepRow,
+} from "../paste-recipe";
+import { splitLongStep } from "../read-recipe-text";
 import type { RecipeIngredientInput, RecipeInput } from "../schemas";
 import {
   MEAL_TYPE_OPTIONS,
@@ -66,24 +80,6 @@ import {
   updateRecipeAction,
   type RecipeDetailsDraft,
 } from "../actions";
-
-type IngredientRow = {
-  key: number;
-  name: string;
-  quantity: string;
-  unit: string; // "none" o UnitType
-  optional: boolean;
-  productId: string | null;
-};
-
-/**
- * Un paso del editor. Lleva `key` propia por lo mismo que las filas de
- * ingrediente: si la posición fuera la key, reordenar remontaría los campos y el
- * foco se caería del que estás moviendo.
- */
-type StepRow = { key: number; text: string };
-
-const NO_UNIT = "none";
 
 function emptyRow(key: number): IngredientRow {
   return {
@@ -111,7 +107,7 @@ type StockTone = "muted" | "success" | "warning";
 function stockInfo(
   stock: ProductStock | undefined,
   quantity: string,
-  unit: string,
+  unit: IngredientRow["unit"],
 ): { text: string; tone: StockTone } | null {
   if (!stock) return { text: "No lo tienes", tone: "muted" };
 
@@ -127,7 +123,7 @@ function stockInfo(
 
   // El stock se lleva a la unidad de la receta: exacto en la misma familia y,
   // entre ud y medida, con el contenido del envase si el producto lo declara.
-  const askUnit = unit as UnitType;
+  const askUnit = unit;
   const stockInAskUnit = convertQuantity(
     stock.quantity,
     stock.unit,
@@ -182,14 +178,7 @@ export function RecipeForm({
 
   const initialRows: IngredientRow[] =
     recipe && recipe.ingredients.length > 0
-      ? recipe.ingredients.map((ing, i) => ({
-          key: i,
-          name: ing.name,
-          quantity: ing.quantity != null ? String(ing.quantity) : "",
-          unit: ing.unit ?? NO_UNIT,
-          optional: ing.optional,
-          productId: ing.productId,
-        }))
+      ? recipe.ingredients.map(toRow)
       : [emptyRow(0)];
   const [rows, setRows] = useState<IngredientRow[]>(initialRows);
   const nextKey = useRef(initialRows.length);
@@ -221,6 +210,19 @@ export function RecipeForm({
     const norm = normalizeName(row.name);
     return norm ? (catalogByNorm.get(norm)?.id ?? null) : null;
   }
+
+  /** Se han pegado unas cantidades que no dicen para cuántos son. */
+  const [asksServings, setAsksServings] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const servingsRef = useRef<HTMLInputElement>(null);
+  const rowsRef = useRef<HTMLUListElement>(null);
+  /** El aviso con su «Deshacer», que solo vale para lo último pegado y dentro de aquí. */
+  const pasteToast = useRef<string | number | null>(null);
+  function dismissPasteToast() {
+    if (pasteToast.current !== null) toast.dismiss(pasteToast.current);
+  }
+  const onLeave = useEffectEvent(dismissPasteToast);
+  useEffect(() => () => onLeave(), []);
 
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -291,47 +293,69 @@ export function RecipeForm({
   }
 
   /**
-   * Pegar un texto con saltos de línea reparte una línea por paso: así llega una
-   * receta copiada de cualquier sitio, y dejarla caer entera en un solo campo
-   * obliga a partirla a mano justo cuando ya la tenías escrita.
+   * Una receta copiada de una web o de un mensaje: sus ingredientes y sus pasos se
+   * reparten por el formulario (`paste-recipe.ts`), caiga donde caiga.
+   */
+  function pasteWhole(
+    target: Omit<PasteTarget, "rest">,
+    { data, rest }: Paste,
+  ): boolean {
+    const before = { name, servings, asksServings, rows, steps };
+    // Una sola cuenta para las dos listas: basta con que no se repitan.
+    const nextId = () => {
+      const id = Math.max(nextKey.current, nextStepKey.current);
+      nextKey.current = nextStepKey.current = id + 1;
+      return id;
+    };
+    const pasted = pasteRecipe(before, { ...target, rest }, data, catalog, nextId);
+    if (!pasted) return false;
+
+    const fill = (draft: RecipeDraft) => {
+      setName(draft.name);
+      setServings(draft.servings);
+      setAsksServings(draft.asksServings);
+      setRows(draft.rows);
+      setSteps(draft.steps);
+    };
+    fill(pasted);
+    if (pasted.message) {
+      dismissPasteToast();
+      pasteToast.current = toast.success(pasted.message.title, {
+        description: pasted.message.notes.join(" ") || undefined,
+        duration: 8000,
+        action: { label: "Deshacer", onClick: () => fill(before) },
+      });
+    }
+    // Fuera del campo: su desplegable y el teclado tapaban lo que ha entrado.
+    if (target.field === "ingredient") {
+      if (pasted.message) rowsRef.current?.focus({ preventScroll: true });
+      else document.getElementById(`ing-${target.key}-qty`)?.focus();
+    }
+    return true;
+  }
+
+  /**
+   * Pegar un texto con saltos de línea en un paso reparte una línea por paso, y no hace
+   * falta partirlo a mano.
    *
    * El paso donde pegas conserva su `key`, que es lo que mantiene el foco donde
    * estaba. La numeración de las líneas la quita `cleanStepText`, el MISMO recorte
    * que se aplica a lo que escribe la IA: dos copias de esa regla acababan
    * arregladas solo en una.
+   *
+   * @param text El paso con lo pegado en el sitio de la SELECCIÓN: la primera línea va
+   *   cosida a lo que hubiera delante del cursor y la última, a lo de detrás.
    */
-  function handleStepPaste(
-    key: number,
-    event: React.ClipboardEvent<HTMLTextAreaElement>,
-  ) {
-    const pasted = event.clipboardData.getData("text");
-    if (!pasted.includes("\n")) return; // una línea: pegado normal del navegador
+  function pasteSteps(key: number, text: string): boolean {
+    const partes = text
+      .split(/\r?\n/)
+      .map(cleanStepText)
+      .flatMap(splitLongStep)
+      .filter(Boolean);
+    if (partes.length === 0) return false;
 
-    /*
-      Lo pegado ocupa el sitio de la SELECCIÓN: la primera línea se cose a lo que
-      hubiera delante del cursor y la última recoge lo que hubiera detrás (con una
-      sola línea, las dos cosas caen en el mismo paso). Sin esto, seleccionar un
-      paso y pegar encima no sustituía nada —lo seleccionado se quedaba y lo pegado
-      se iba al final—, y el mismo gesto hacía dos cosas distintas según si el
-      portapapeles traía un salto de línea o no.
-    */
-    const el = event.currentTarget;
-    const start = el.selectionStart ?? el.value.length;
-    const end = el.selectionEnd ?? start;
-    const lineas = pasted.split(/\r?\n/);
-    lineas[0] = `${el.value.slice(0, start)}${lineas[0]}`;
-    lineas[lineas.length - 1] += el.value.slice(end);
-    const partes = lineas.map(cleanStepText).filter(Boolean);
-    if (partes.length === 0) return;
-
-    event.preventDefault();
-
-    /*
-      El tope se aplica AL PEGAR y no al guardar. Una receta copiada de una web
-      trae de propina su encabezado y su lista de ingredientes, así que dejar
-      entrar las cuarenta líneas convertía el «Guardar» en un «Demasiados pasos»
-      con treinta filas que borrar a mano, después de haber pegado.
-    */
+    // El tope se aplica AL PEGAR y no al guardar: ahí ya eran un «Demasiados pasos» y
+    // diez filas que borrar a mano.
     const sitio = Math.max(MAX_RECIPE_STEPS - (steps.length - 1), 1);
     const cabe = partes.slice(0, sitio);
     if (cabe.length < partes.length) {
@@ -351,7 +375,27 @@ export function RecipeForm({
         s.key === key ? [{ ...s, text: cabe[0] }, ...nuevas] : [s],
       ),
     );
+    return true;
   }
+
+  usePastedLines(
+    formRef,
+    (text, paste) => {
+      const { id } = paste.field;
+      if (id === "recipe-name") return pasteWhole({ field: "name" }, paste);
+      const row = rows.find(({ key }) => id === `ing-${key}-name`);
+      if (row) return pasteWhole({ field: "ingredient", key: row.key }, paste);
+      const step = steps.find(({ key }) => id === `recipe-step-${key}`);
+      if (!step) return false;
+      return (
+        pasteWhole({ field: "step", key: step.key }, paste) ||
+        // Una línea se queda donde se pega, si cabe.
+        ((paste.data.includes("\n") || text.length > MAX_RECIPE_STEP_LENGTH) &&
+          pasteSteps(step.key, text))
+      );
+    },
+    { oneLine: true },
+  );
 
   /** Raciones para las que están escritas las cantidades, en palabras. */
   const servingsCount = Number(servings) || 2;
@@ -377,7 +421,7 @@ export function RecipeForm({
         quantity: r.quantity.trim()
           ? Number(r.quantity.replace(",", "."))
           : null,
-        unit: r.unit === NO_UNIT ? null : (r.unit as UnitType),
+        unit: r.unit === NO_UNIT ? null : r.unit,
         optional: r.optional,
         productId: r.productId,
       }));
@@ -408,14 +452,7 @@ export function RecipeForm({
    * los pasos aquí no puede perder nada mientras no se pulse guardar.
    */
   function applyDetails(details: RecipeDetailsDraft) {
-    const nextRows: IngredientRow[] = details.ingredients.map((ing, i) => ({
-      key: i,
-      name: ing.name,
-      quantity: ing.quantity != null ? String(ing.quantity) : "",
-      unit: ing.unit ?? NO_UNIT,
-      optional: ing.optional,
-      productId: ing.productId,
-    }));
+    const nextRows = details.ingredients.map(toRow);
     setRows(nextRows.length > 0 ? nextRows : [emptyRow(0)]);
     nextKey.current = Math.max(nextRows.length, 1);
 
@@ -517,7 +554,11 @@ export function RecipeForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-6 pb-8">
+    <form
+      ref={formRef}
+      onSubmit={handleSubmit}
+      className="flex flex-col gap-6 pb-8"
+    >
       {/* Datos básicos */}
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-2">
@@ -530,7 +571,14 @@ export function RecipeForm({
             maxLength={160}
             autoComplete="off"
             placeholder="p. ej. Lentejas con verduras"
+            aria-describedby={isEdit ? undefined : "recipe-paste-hint"}
           />
+          {isEdit ? null : (
+            <p id="recipe-paste-hint" className="text-xs text-muted-foreground">
+              Si ya la tienes escrita, pégala aquí entera y cada cosa irá a su
+              sitio.
+            </p>
+          )}
         </div>
 
         <div className="flex flex-col gap-2">
@@ -552,6 +600,7 @@ export function RecipeForm({
           <div className="flex flex-col gap-2">
             <Label htmlFor="recipe-servings">Raciones</Label>
             <Input
+              ref={servingsRef}
               id="recipe-servings"
               type="number"
               inputMode="numeric"
@@ -559,7 +608,10 @@ export function RecipeForm({
               max={99}
               step={1}
               value={servings}
-              onChange={(e) => setServings(e.target.value)}
+              onChange={(e) => {
+                setServings(e.target.value);
+                setAsksServings(false);
+              }}
             />
           </div>
           <div className="flex flex-col gap-2">
@@ -641,7 +693,38 @@ export function RecipeForm({
       {/* Ingredientes */}
       <fieldset className="flex flex-col gap-3" disabled={generating}>
         <legend className="mb-1 text-sm font-medium">Ingredientes</legend>
-        <ul className="flex flex-col gap-3">
+        {asksServings ? (
+          <div className="flex flex-col gap-2 rounded-xl border border-warning/40 bg-warning/15 p-3">
+            <p className="text-sm text-warning">
+              Lo que has pegado no dice para cuántas raciones es. Ahora pone{" "}
+              {servingsCount}.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setAsksServings(false);
+                // Al centro: arriba lo tapaba el aviso de lo que se acaba de pegar.
+                servingsRef.current?.scrollIntoView({ block: "center" });
+                servingsRef.current?.focus({ preventScroll: true });
+                servingsRef.current?.select();
+              }}
+              className="self-start bg-background"
+            >
+              Cambiar raciones
+            </Button>
+          </div>
+        ) : (
+          <p className="mb-1 text-xs text-muted-foreground">
+            Con las cantidades para {servingsLabel}. Si pegas una lista, cada
+            línea es un ingrediente.
+          </p>
+        )}
+        <ul
+          ref={rowsRef}
+          tabIndex={-1}
+          className="flex flex-col gap-3 outline-none"
+        >
           {rows.map((row) => {
             const resolved = resolveProductId(row);
             const info = resolved
@@ -700,6 +783,11 @@ export function RecipeForm({
                   {info.text}
                 </Badge>
               ) : null}
+              {row.source ? (
+                <p className="text-xs break-words text-muted-foreground">
+                  Ponía: {row.source}
+                </p>
+              ) : null}
               {/* La unidad crece hasta lo que ocupa «Mililitros (ml)» y la cantidad
                   se queda con el resto. Con la letra ampliada, `flex-wrap` baja
                   «Opcional» en vez de sacarlo de la pantalla. */}
@@ -740,11 +828,15 @@ export function RecipeForm({
                   </Label>
                   <Select
                     value={row.unit}
-                    onValueChange={(v) => patchRow(row.key, { unit: v })}
+                    onValueChange={(v) =>
+                      patchRow(row.key, { unit: v as IngredientRow["unit"] })
+                    }
                   >
+                    {/* A 320 px a «Mililitros (ml)» le faltan 7 px: se los da el
+                        margen de dentro. Las cucharas pegadas llegan en ml. */}
                     <SelectTrigger
                       id={`ing-${row.key}-unit`}
-                      className="w-full"
+                      className="w-full max-[21.5rem]:gap-1 max-[21.5rem]:px-2"
                     >
                       <SelectValue />
                     </SelectTrigger>
@@ -795,7 +887,7 @@ export function RecipeForm({
         </legend>
         <p className="mb-1 text-xs text-muted-foreground">
           Uno por paso, en orden, con las cantidades para {servingsLabel}. Si
-          pegas una receta entera, cada línea se convierte en un paso.
+          pegas varias líneas, cada una es un paso.
         </p>
         <ol
           className="flex flex-col gap-3"
@@ -823,8 +915,7 @@ export function RecipeForm({
                   id={`recipe-step-${step.key}`}
                   value={step.text}
                   onChange={(e) => patchStep(step.key, e.target.value)}
-                  onPaste={(e) => handleStepPaste(step.key, e)}
-                  maxLength={500}
+                  maxLength={MAX_RECIPE_STEP_LENGTH}
                   /* `min-w-0`: sin él, el campo mide como poco su palabra más
                      larga, y un enlace pegado en un paso ensanchaba la página. */
                   className="min-h-20 min-w-0"

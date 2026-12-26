@@ -1,6 +1,7 @@
 import { aiProvenanceAttrs } from "@/lib/ai/provenance";
 import { formatQuantity, formatQuantityValue } from "@/lib/units";
 import type { RecipeCooking } from "../queries";
+import { spoonsLabel } from "../spoons";
 
 type CookingIngredient = RecipeCooking["ingredients"][number];
 
@@ -13,9 +14,9 @@ type CookingIngredient = RecipeCooking["ingredients"][number];
  */
 export function amountLabel(ing: CookingIngredient): string {
   if (ing.quantity === null) return "al gusto";
-  return ing.unit
-    ? formatQuantity(ing.quantity, ing.unit)
-    : formatQuantityValue(ing.quantity);
+  if (!ing.unit) return formatQuantityValue(ing.quantity);
+  const spoons = ing.unit === "ml" ? spoonsLabel(ing.quantity) : undefined;
+  return spoons ?? formatQuantity(ing.quantity, ing.unit);
 }
 
 /**
@@ -30,13 +31,17 @@ export function RecipeIngredientList({
   ingredients: CookingIngredient[];
 }) {
   return (
-    <ul className="flex flex-col gap-1.5 text-sm">
+    // La columna mide lo que la cantidad más larga, y los nombres empiezan a la vez.
+    <ul className="grid grid-cols-[minmax(4rem,auto)_minmax(0,1fr)] gap-x-2 gap-y-1.5 text-sm">
       {ingredients.map((ing, i) => (
-        <li key={`${ing.name}-${i}`} className="flex gap-2">
-          <span className="min-w-16 shrink-0 tabular-nums text-muted-foreground">
+        <li
+          key={`${ing.name}-${i}`}
+          className="col-span-full grid grid-cols-subgrid"
+        >
+          <span className="tabular-nums text-muted-foreground">
             {amountLabel(ing)}
           </span>
-          <span className="min-w-0 flex-1">
+          <span>
             {ing.name}
             {ing.optional ? (
               <span className="text-muted-foreground"> (opcional)</span>

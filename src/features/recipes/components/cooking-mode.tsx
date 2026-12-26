@@ -505,15 +505,18 @@ function CookingPrep({
             </div>
           ) : null}
 
-          <ul className="flex flex-col gap-1">
+          <ul className="grid grid-cols-[auto_minmax(4rem,auto)_minmax(0,1fr)] gap-x-3 gap-y-1">
             {recipe.ingredients.map((ing, i) => {
               const id = `mise-${i}`;
               const falta = missingNames.has(ing.name);
               return (
-                <li key={`${ing.name}-${i}`}>
+                <li
+                  key={`${ing.name}-${i}`}
+                  className="col-span-full grid grid-cols-subgrid"
+                >
                   <Label
                     htmlFor={id}
-                    className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-1 font-normal"
+                    className="col-span-full grid min-h-11 cursor-pointer grid-cols-subgrid items-center gap-x-3 rounded-lg px-1 font-normal"
                   >
                     <Checkbox
                       id={id}
@@ -531,28 +534,30 @@ function CookingPrep({
                     />
                     <span
                       className={cn(
-                        "min-w-16 shrink-0 text-sm tabular-nums text-muted-foreground",
+                        "text-sm tabular-nums text-muted-foreground",
                         ready.has(i) && "line-through",
                       )}
                     >
                       {amountLabel(ing)}
                     </span>
-                    <span
-                      className={cn(
-                        "min-w-0 flex-1 text-sm",
-                        ready.has(i) && "text-muted-foreground line-through",
-                      )}
-                    >
-                      {ing.name}
-                      {ing.optional ? (
-                        <span className="text-muted-foreground"> (opcional)</span>
+                    <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                      <span
+                        className={cn(
+                          "text-sm",
+                          ready.has(i) && "text-muted-foreground line-through",
+                        )}
+                      >
+                        {ing.name}
+                        {ing.optional ? (
+                          <span className="text-muted-foreground"> (opcional)</span>
+                        ) : null}
+                      </span>
+                      {falta ? (
+                        <span className="shrink-0 rounded-md border border-warning/40 bg-warning/15 px-1.5 py-0.5 text-xs text-warning">
+                          no lo tienes
+                        </span>
                       ) : null}
                     </span>
-                    {falta ? (
-                      <span className="shrink-0 rounded-md border border-warning/40 bg-warning/15 px-1.5 py-0.5 text-xs text-warning">
-                        no lo tienes
-                      </span>
-                    ) : null}
                   </Label>
                 </li>
               );

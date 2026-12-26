@@ -335,14 +335,16 @@ seccion("Las otras salidas informativas");
   check("lo que la receta no cuantifica", d.reasonKind === "no_quantity", d);
 }
 {
-  const ds = calcular(
-    [
-      { name: "Lentejas", quantity: 100, unit: "g", productId: "p1" },
-      { name: "Lentejas", quantity: 60, unit: "g", productId: "p1" },
-    ],
-    [{ id: "p1", name: "Lentejas", unit: "g", stock: [["g", 400]] }],
+  // Dos dientes no son dos ajos.
+  const [d] = calcular(
+    [{ name: "Dientes de ajo", quantity: 2, unit: null, productId: "p1" }],
+    [{ id: "p1", name: "Ajos", unit: "ud", stock: [["ud", 3]] }],
   );
-  check("el mismo producto dos veces sale una", ds.length === 1, ds);
+  check(
+    "ni lo que cuenta sin decir de qué, y no dice que falte la cantidad",
+    d.reasonKind === "no_quantity" && d.reason === "En la receta no tiene unidad",
+    d,
+  );
 }
 {
   const [d] = calcular(
@@ -357,6 +359,38 @@ seccion("Las otras salidas informativas");
     ],
   );
   check("el nombre parecido sigue casando (fuzzy)", d.deductible, d);
+}
+
+seccion("El mismo producto en dos partes de la receta");
+{
+  // La harina de la masa y la de la crema. Saliendo solo la primera, la despensa se
+  // quedaba con una harina que ya no estaba.
+  const HARINA: Producto = { id: "p1", name: "Harina", unit: "kg", stock: [["kg", 1]] };
+  const harina = (quantity: number | null, unit: UnitType | null = "g") => ({
+    name: "Harina",
+    quantity,
+    unit,
+    productId: "p1",
+  });
+  const dos = calcular([harina(250), harina(50)], [HARINA]);
+  check("sale una vez, con lo de las dos", dos.length === 1 && dos[0].suggestedQty === 300, dos);
+  const mezcla = calcular([harina(0.25, "kg"), harina(50)], [HARINA]);
+  check(
+    "aunque cada una vaya en su medida",
+    mezcla.length === 1 && mezcla[0].unit === "kg" && mezcla[0].suggestedQty === 0.3,
+    mezcla,
+  );
+  const suelta = calcular([harina(null, null), harina(50)], [HARINA]);
+  check(
+    "y si la primera no dice cuánta, con lo que diga la otra",
+    suelta.length === 1 && suelta[0].suggestedQty === 50,
+    suelta,
+  );
+  const [bote] = calcular(
+    [harina(1, "ud"), harina(100)],
+    [{ ...HARINA, unit: "ud", stock: [["ud", 3]], content: BOTE_500G }],
+  );
+  check("los gramos cuentan como parte del envase", bote.suggestedQty === 1.2, bote);
 }
 
 seccion("La misma leche que dio el plato por posible");

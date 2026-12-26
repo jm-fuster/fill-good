@@ -39,6 +39,7 @@ import type { UnitType } from "@/lib/supabase/types";
 import {
   buildCatalogIndex,
   resolveAvailable,
+  together,
   type CatalogEntry,
   type MatchKind,
 } from "./missing";
@@ -182,9 +183,11 @@ export function computeCookedDeductions(
     [...input.stockByProductUnit.keys()].filter((id) => totalOf(id) > 0),
   );
 
-  const result: CookedDeduction[] = [];
-  const seen = new Set<string>();
-
+  // Una fila por producto emparejado o, si es texto libre, por nombre.
+  const lines = new Map<
+    string,
+    { ing: CookedIngredientLine; match: ReturnType<typeof resolveAvailable> }
+  >();
   for (const ing of input.ingredients) {
     const norm = normalizeName(ing.name);
     if (!norm) continue;
@@ -196,12 +199,14 @@ export function computeCookedDeductions(
       inStock,
       input.fuzzyThreshold,
     );
-
-    // Dedup: por producto emparejado o, si es texto libre, por nombre.
     const key = match ? `p:${match.productId}` : `n:${norm}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const same = lines.get(key);
+    const content = (match && input.contentByProduct.get(match.productId)) ?? null;
+    lines.set(key, { ing: same ? together(same.ing, ing, content) : ing, match });
+  }
 
+  const result: CookedDeduction[] = [];
+  for (const [key, { ing, match }] of lines) {
     const base = {
       key,
       ingredientName: ing.name,
@@ -240,7 +245,11 @@ export function computeCookedDeductions(
 
     // Sin unidad o sin cantidad en la receta → no se adivina.
     if (ing.unit == null || ing.quantity == null) {
-      result.push(informative("La receta no indica cantidad", "no_quantity"));
+      const reason =
+        ing.quantity == null
+          ? "La receta no indica cantidad"
+          : "En la receta no tiene unidad";
+      result.push(informative(reason, "no_quantity"));
       continue;
     }
 

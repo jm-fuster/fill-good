@@ -170,6 +170,7 @@ export function checkReadListText(check: Check, seccion: (titulo: string) => voi
     ["-Leche\n• Pan\n* Huevos\n1. Sal\n2) Arroz", "Leche", "Pan", "Huevos", "Sal", "Arroz"],
     ["Leche 2\nPan: 1\nHuevos - 12", "Leche · 2", "Pan · 1", "Huevos · 12"],
     ["Leche\n6 l\nPan", "Leche · 6 l", "Pan"],
+    ["Patatas\n1.500 g", "Patatas · 1500 g"],
     ["🥛 leche\n🍞 pan 🙏🏻", "leche", "pan"],
     // Varios mensajes de WhatsApp, en el ordenador, en iPhone y en Android.
     ["[10:32, 26/12/2026] Ana: Leche\n[10:33, 26/12/2026] Ana: ah, y huevos", "Leche", "huevos"],

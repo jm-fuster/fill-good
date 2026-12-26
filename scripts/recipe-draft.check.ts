@@ -368,6 +368,11 @@ seccion("Un rango al principio NO es una numeración");
     ["10. Sirve caliente", "Sirve caliente"],
     ["2) Sofríe", "Sofríe"],
     ["- Añade el arroz", "Añade el arroz"],
+    // Y así numeran las recetas que se copian de una web o de un cuaderno.
+    ["1.- Pica la cebolla", "Pica la cebolla"],
+    ["1º Pica la cebolla", "Pica la cebolla"],
+    ["Paso 1: Pica la cebolla", "Pica la cebolla"],
+    ["4º C toda la noche en la nevera", "4º C toda la noche en la nevera"],
   ] as const) {
     const [real] = sanitizeGeneratedSteps([entra]);
     check(`«${entra}» → «${real}»`, real === sale, { esperado: sale, real });

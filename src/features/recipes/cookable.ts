@@ -28,6 +28,7 @@ import { isAssumedBasic } from "@/features/menus/ingredient-match";
 import {
   classifyIngredients,
   resolveIngredient,
+  together,
   varietiesOf,
   type CatalogIndex,
   type ClassifiedIngredient,
@@ -202,7 +203,11 @@ function toDishIngredient(
   line: ClassifiedIngredient<CandidateIngredient>,
   urgent: ReadonlyMap<string, Due>,
 ): DishIngredient {
-  const { ingredient, status, match } = line;
+  const { ingredient, repeats, status, match } = line;
+  const { quantity, unit } = repeats.reduce(
+    (sum, more) => together(sum, more),
+    ingredient,
+  );
   const inHand = status === "stock" || status === "list";
   const otherName =
     match !== null &&
@@ -210,9 +215,9 @@ function toDishIngredient(
   return {
     key: line.key,
     name: ingredient.name,
-    quantity: ingredient.quantity,
-    unit: ingredient.unit,
-    optional: ingredient.optional,
+    quantity,
+    unit,
+    optional: ingredient.optional && repeats.every((i) => i.optional),
     basic: isAssumedBasic(normalizeName(ingredient.name)),
     status,
     madeWith: inHand && otherName ? match.productName : null,

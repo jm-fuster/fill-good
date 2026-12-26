@@ -124,7 +124,7 @@ export function LocalListView({ signUpOpen }: { signUpOpen: boolean }) {
           />
           <Button variant="outline" onClick={() => setAdding(true)}>
             <Plus aria-hidden />
-            Añadir varios
+            Elegir productos
           </Button>
         </div>
       </NivelListTop>
