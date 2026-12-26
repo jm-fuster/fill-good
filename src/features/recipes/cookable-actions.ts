@@ -2,11 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 
+import { getWeekStart, todayLocalISO } from "@/lib/dates";
 import { normalizeName } from "@/lib/normalize";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getCurrentHousehold } from "@/features/household/queries";
 import {
   addRecipeToMenuAction,
+  addRecipeToSlotAction,
   confirmMissingForRecipeAction,
 } from "@/features/menus/actions";
 import {
@@ -17,7 +19,7 @@ import { getActiveList } from "@/features/shopping-list/queries";
 import { importSeedRecipeAction } from "./actions";
 import type { DishRef } from "./cookable";
 import { getRecipeForCooking } from "./queries";
-import { dishMissingSchema, dishRefSchema } from "./schemas";
+import { dishMissingSchema, dishRefSchema, planRecipeSchema } from "./schemas";
 import { getSeedRecipeById } from "./seed";
 
 export type DishActionState = {
@@ -25,7 +27,7 @@ export type DishActionState = {
   ok?: boolean;
   /** Cuántas cosas se han apuntado en la lista. */
   added?: number;
-  /** El plato ya estaba en el menú de hoy. */
+  /** El plato ya estaba ahí: en el menú de hoy, o en el hueco elegido. */
   already?: boolean;
   /** En qué comida de hoy ha quedado. */
   slot?: string;
@@ -41,6 +43,7 @@ export type DishStepsState = {
 };
 
 const PAGE = "/inventario/platos";
+const BOOK = "/recetas";
 
 /**
  * Cómo se hace un plato. Se pide al desplegarlo en su ficha y no viaja con los
@@ -130,6 +133,47 @@ export async function planDishTodayAction(
   if (planned.error) return { error: planned.error };
   revalidatePath(PAGE);
   return { ok: true, already: planned.already, slot: planned.slot, saved };
+}
+
+/**
+ * Pone una receta del recetario en el día y la comida que se elijan en su ficha. En qué
+ * semana cae lo dice la fecha: aquí no hay ninguna a la vista, como en Menús.
+ *
+ * La pantalla puede llevar un rato abierta. Si es de ayer, su «hoy» ya no vale, y va de
+ * vuelta con los días de ahora; y si la receta ya está en ese hueco, no se pone otra vez.
+ */
+export async function planRecipeAction(
+  recipeId: string,
+  date: string,
+  slot: string,
+): Promise<DishActionState> {
+  const parsed = planRecipeSchema.safeParse({ recipeId, date, slot });
+  if (!parsed.success) return { error: "No se pudo añadir al menú." };
+  ({ recipeId, date, slot } = parsed.data);
+  const household = await getCurrentHousehold();
+  if (!household) return { error: "No perteneces a ningún hogar." };
+
+  // También si no sale: lo que se ha quedado viejo es la pantalla.
+  revalidatePath(BOOK);
+  if (date < todayLocalISO()) {
+    return { error: "Ese día ya ha pasado. Elige otro." };
+  }
+
+  const { data: there } = await createServerSupabaseClient()
+    .from("menu_entries")
+    .select("id")
+    .eq("household_id", household.id)
+    .eq("date", date)
+    .eq("meal_slot", slot)
+    .eq("recipe_id", recipeId)
+    .is("skipped_at", null)
+    .limit(1)
+    .maybeSingle();
+  if (there) return { ok: true, already: true };
+
+  const week = getWeekStart(new Date(`${date}T00:00:00`));
+  const planned = await addRecipeToSlotAction(week, date, slot, recipeId);
+  return planned.error ? { error: planned.error } : { ok: true };
 }
 
 /** La receta del hogar que se llama como ese plato del pack, si ya la tiene. */

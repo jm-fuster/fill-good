@@ -41,7 +41,7 @@ import type { DishNeeds } from "./starter-dishes";
 /**
  * De dónde sale un plato: del recetario del hogar (`saved`), del pack de la app
  * (`seed`) o de una receta que escribió la IA para el menú y nadie ha guardado
- * (`menu`): es del hogar, pero no tiene ficha.
+ * (`menu`): es del hogar, pero no está en «Mis recetas» ni se puede editar.
  */
 export type DishRef = { kind: "saved" | "menu" | "seed"; id: string };
 

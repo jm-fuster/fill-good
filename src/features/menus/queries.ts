@@ -9,7 +9,7 @@ import type { DishRecipe } from "@/features/recipes/cookable";
 import { shiftDays, todayLocalISO } from "@/lib/dates";
 import type { UnitType } from "@/lib/supabase/types";
 import type { MenuState } from "./actions";
-import type { MenuRuleKind } from "./rules";
+import { PLACEHOLDER_DISH_TEXT, type MenuRuleKind } from "./rules";
 
 export type MenuEntry = {
   id: string;
@@ -149,6 +149,53 @@ export async function getTodayRecipeIds(): Promise<string[]> {
     .not("recipe_id", "is", null);
   if (error) throw error;
   return (data ?? []).flatMap((e) => (e.recipe_id ? [e.recipe_id] : []));
+}
+
+/** Un plato puesto en el menú, de hoy en adelante. */
+export type UpcomingDish = Pick<
+  MenuEntry,
+  "id" | "date" | "slot" | "recipeId" | "cookedAt"
+> & { name: string };
+
+/**
+ * Lo que hay en el menú desde hoy y durante `days` días, para elegir dónde poner un
+ * plato viendo qué hay en cada sitio. Sin lo que se descartó ni los huecos que la IA
+ * dejó por elegir: ahí no hay plato.
+ */
+export async function getUpcomingDishes(days: number): Promise<UpcomingDish[]> {
+  const householdId = await getActiveHouseholdId();
+  if (!householdId) return [];
+  const today = todayLocalISO();
+  const { data, error } = await createServerSupabaseClient()
+    .from("menu_entries")
+    .select(
+      "id, date, meal_slot, recipe_id, free_text, cooked_at, recipe:recipes(name)",
+    )
+    .eq("household_id", householdId)
+    .gte("date", today)
+    .lt("date", shiftDays(today, days))
+    .is("skipped_at", null)
+    .order("date", { ascending: true })
+    .order("position", { ascending: true });
+  if (error) throw error;
+
+  const rows = (data ?? []) as unknown as (Omit<EntryRow, "recipe"> & {
+    recipe: { name: string } | null;
+  })[];
+  return rows.flatMap((r) => {
+    const name = r.recipe?.name ?? r.free_text;
+    if (!name || name === PLACEHOLDER_DISH_TEXT) return [];
+    return [
+      {
+        id: r.id,
+        date: r.date,
+        slot: r.meal_slot,
+        recipeId: r.recipe_id,
+        cookedAt: r.cooked_at,
+        name,
+      },
+    ];
+  });
 }
 
 /** Un plato de hoy y, si sale de una receta, lo que lleva. */

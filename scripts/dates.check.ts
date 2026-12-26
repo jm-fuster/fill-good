@@ -24,7 +24,9 @@
  *
  * Fija también el texto del resumen diario de caducidades
  * (`src/lib/push/expiry-digest.ts`), que es una ventana de este mismo calendario:
- * sin suelo, lo caducado hace meses volvía al aviso cada mañana.
+ * sin suelo, lo caducado hace meses volvía al aviso cada mañana. Y cómo se nombra un
+ * día del menú (`features/menus/slots.ts`): el servidor y el móvil escriben el mismo
+ * día, y tienen que llamarlo igual.
  *
  * Lo que NO se comprueba: los instantes (`toISOString`, `created_at`), que son
  * instantes y no cambian de zona; ni la aritmética de `getWeekDays`/`shiftWeek`,
@@ -46,6 +48,7 @@ import {
   todayLocalISO,
 } from "@/lib/dates";
 import { expiryDigestBody } from "@/lib/push/expiry-digest";
+import { dayTag, slotOfDay } from "@/features/menus/slots";
 
 let fallos = 0;
 function check(nombre: string, condicion: boolean, extra?: unknown) {
@@ -287,6 +290,63 @@ check(
     "y detrás de lo que sí tiene fecha",
     junto === "Yogur caduca mañana. Pollo: mejor entre hoy y mañana",
     { junto },
+  );
+}
+
+seccion("Cómo se nombra un día del menú");
+{
+  // Un sábado, con el cambio de año dentro de la semana que viene.
+  const hoy = "2026-12-26";
+  const cena = (date: string) => slotOfDay(date, "dinner", hoy);
+  const dias = ["2026-12-26", "2026-12-27", "2026-12-28", "2027-01-01"].map(cena);
+  check(
+    "hoy y mañana se dicen así, y los siguientes por su día de la semana",
+    dias.join() === "la cena de hoy,la cena de mañana,la cena del lunes,la cena del viernes",
+    { dias },
+  );
+  const lejos = cena("2027-01-02");
+  check(
+    "a una semana vista se dice también el número: es otro sábado, no hoy",
+    lejos === "la cena del sábado 2",
+    { lejos },
+  );
+  const otros = [
+    slotOfDay("2026-12-27", "breakfast", hoy),
+    slotOfDay("2026-12-28", "lunch", hoy),
+  ];
+  check(
+    "el desayuno es «el»",
+    otros.join() === "el desayuno de mañana,la comida del lunes",
+    { otros },
+  );
+  const sinHoy = ["2026-12-26", "2027-01-02"].map((d) => slotOfDay(d, "dinner"));
+  check(
+    "sin decir qué día es hoy, solo el día de la semana",
+    sinHoy.join() === "la cena del sábado,la cena del sábado",
+    { sinHoy },
+  );
+  const casillas = ["2026-12-26", "2026-12-27", "2026-12-28", "2027-01-01"].map((d) =>
+    dayTag(d, hoy),
+  );
+  check(
+    "en una casilla, el día y su número",
+    casillas.join() === "hoy 26,mañana 27,lun 28,vie 1",
+    { casillas },
+  );
+}
+/* Los días de 23 y de 25 horas: contando 24 h, «mañana» se salta uno o se repite. */
+for (const [hoy, manana] of [
+  ["2026-03-28", "2026-03-29"],
+  ["2026-03-29", "2026-03-30"],
+  ["2026-10-24", "2026-10-25"],
+  ["2026-10-25", "2026-10-26"],
+  ["2026-12-31", "2027-01-01"],
+] as const) {
+  check(
+    `mañana del ${hoy} es el ${manana}`,
+    slotOfDay(manana, "lunch", hoy) === "la comida de mañana" &&
+      slotOfDay(hoy, "lunch", hoy) === "la comida de hoy",
+    { sale: slotOfDay(manana, "lunch", hoy) },
   );
 }
 

@@ -4,6 +4,7 @@ const PLACES = {
   lista: { href: "/lista", label: "Lista" },
   menus: { href: "/menus", label: "Menús" },
   inventario: { href: "/inventario", label: "Inventario" },
+  platos: { href: "/inventario/platos", label: "Qué puedes cocinar" },
 };
 
 /** De dónde se ha venido, según el `?desde=` de la dirección. */

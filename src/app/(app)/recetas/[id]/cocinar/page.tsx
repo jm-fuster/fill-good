@@ -12,6 +12,7 @@ import {
   getRecipeForCooking,
   getRecipeRating,
 } from "@/features/recipes/queries";
+import { recipeSheetHref } from "@/features/recipes/sheet-href";
 import { getMenuEntryForCooking } from "@/features/menus/queries";
 import { computeMissingForRecipes } from "@/features/menus/missing-server";
 import { getActiveHouseholdId } from "@/features/household/queries";
@@ -24,7 +25,8 @@ export const metadata: Metadata = { title: "Cocinar" };
  * Modo cocinado a pantalla completa. Se entra desde el panel de un plato del
  * menú (llevando `entrada`, la entrada que se está cocinando), desde la tira de
  * «hoy», desde la pantalla Hoy (que añade `desde=hoy`, para volver a ella) o desde
- * la ficha de la receta, que cocina fuera de plan y no lleva nada.
+ * la ficha de la receta en «Mis recetas»: si no toca hoy se cocina fuera de plan y no
+ * lleva nada, y si toca, lleva la entrada y `desde=receta`.
  *
  * `entrada` viene de la URL, o sea que la escribe quien quiera:
  * `getMenuEntryForCooking` la valida contra el hogar activo y, además, se
@@ -67,19 +69,19 @@ export default async function CocinarPage({
       ? await computeMissingForRecipes(householdId, list.id, [id])
       : [];
 
-  // Se vuelve a donde se vino. Una receta efímera no tiene ficha (`/recetas/[id]`
-  // es solo para las guardadas), así que su salida es el menú.
+  // Se vuelve a donde se vino. Una receta efímera no está en «Mis recetas», así que
+  // su salida es el menú.
   const back =
     sp.desde === "hoy"
       ? { href: "/hoy", label: "Hoy" }
-      : entry || !recipe.isSaved
-        ? { href: "/menus", label: "Menús" }
-        : { href: `/recetas/${id}`, label: "La receta" };
+      : recipe.isSaved && (!entry || sp.desde === "receta")
+        ? { href: recipeSheetHref(id), label: "La receta" }
+        : { href: "/menus", label: "Menús" };
 
   /*
     Sin pasos no hay nada que guiar. No es un 404 —la receta existe— sino el
     sitio donde se dice qué falta: las que la IA inventó al planificar la semana
-    nacen sin pasos, y escribirlos se hace en la ficha.
+    nacen sin pasos, y escribirlos a mano se hace en el formulario.
 
     Las puertas de entrada ya no ofrecen el modo en ese caso, así que aquí se
     llega tecleando la URL o porque alguien acaba de borrar los pasos desde otro

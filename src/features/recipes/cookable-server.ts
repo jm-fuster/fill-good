@@ -20,10 +20,15 @@ import {
   urgentProducts,
   type Dish,
   type DishCandidate,
+  type DishRecipe,
   type Kitchen,
 } from "./cookable";
 import { packDishFits } from "./pack-fit";
-import { getRecipeSignals, getSavedRecipesForMenu } from "./queries";
+import {
+  getRecipeSignals,
+  getSavedRecipesForMenu,
+  type SavedRecipeForMenu,
+} from "./queries";
 import { SEED_RECIPES } from "./seed";
 import type { DishNeeds } from "./starter-dishes";
 
@@ -39,6 +44,19 @@ export type CookingContext = {
   /** El hogar evita ingredientes: la pantalla dice hasta dónde llega el filtro. */
   avoids: boolean;
 };
+
+/** Una receta del hogar, como el plato que es. */
+export function savedDish(recipe: SavedRecipeForMenu): DishRecipe {
+  return {
+    ref: { kind: "saved", id: recipe.id },
+    name: recipe.name,
+    description: recipe.description,
+    servings: recipe.servings,
+    prepMinutes: recipe.prepMinutes,
+    hasSteps: recipe.hasSteps,
+    ingredients: recipe.ingredients,
+  };
+}
 
 /** Cuántos platos avanza cada día el comienzo del pack. */
 const PACK_STEP = 7;
@@ -72,15 +90,9 @@ export async function getCookingContext(): Promise<CookingContext> {
 
   const signalsById = new Map(signals.map((s) => [s.recipeId, s]));
   const own: DishCandidate[] = saved.map((r) => ({
-    ref: { kind: "saved", id: r.id },
-    name: r.name,
-    description: null,
-    servings: r.servings,
-    prepMinutes: r.prepMinutes,
-    hasSteps: r.hasSteps,
+    ...savedDish(r),
     mealTypes: r.mealTypes,
     seasons: r.seasons,
-    ingredients: r.ingredients,
     avgRating: signalsById.get(r.id)?.avgRating ?? null,
     lastCookedAt: signalsById.get(r.id)?.lastCookedAt ?? null,
   }));

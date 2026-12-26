@@ -1913,7 +1913,7 @@ export async function addRecipeToSlotAction(
     .eq("id", recipeId)
     .eq("is_saved", true)
     .maybeSingle();
-  if (!recipe) return { error: "Elige una receta de tu recetario." };
+  if (!recipe) return { error: "Esa receta ya no está en tus recetas." };
 
   const menuId = await ensureMenu(supabase, household.id, weekStart);
   if (!menuId) return { error: "No se pudo crear el menú." };

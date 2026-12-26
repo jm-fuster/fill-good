@@ -7,15 +7,13 @@ export default function EditarRecetaLoading() {
   return (
     <PageContainer>
       <LoadingStatus />
-      {/* El título real es el nombre de la receta (dinámico); aquí usamos el de
-          metadatos, coherente con backHref/variant para no saltar el layout. */}
+      {/* Aquí no se sabe cuál es, así que la vuelta va a la lista. */}
       <PageHeader
         title="Editar receta"
         backHref="/recetas"
-        backLabel="Mis recetas"
+        backLabel="La receta"
       />
       <div className="flex flex-col gap-6" aria-hidden>
-        <Skeleton className="h-6 w-40 rounded-lg" />
         {[0, 1, 2].map((block) => (
           <div key={block} className="flex flex-col gap-2">
             <Skeleton className="h-4 w-28" />

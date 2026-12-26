@@ -1,6 +1,6 @@
 /**
- * Lo que hacen los botones de la ficha de un plato en «Qué puedes cocinar» y Hoy
- * (`recipes/cookable-actions.ts`). Lo ejecuta `npm run check:guardas`, que es quien
+ * Lo que hacen los botones de la ficha de un plato en Hoy, «Qué puedes cocinar» y «Mis
+ * recetas» (`recipes/cookable-actions.ts`). Lo ejecuta `npm run check:guardas`, que es quien
  * sustituye Supabase y Clerk; la base con memoria es la de `list-server.check.ts`.
  *
  * Lo que más se vigila es lo que pasa cuando la pantalla tiene un rato y la otra
@@ -12,9 +12,10 @@ import {
   addDishMissingToListAction,
   getDishStepsAction,
   planDishTodayAction,
+  planRecipeAction,
 } from "@/features/recipes/cookable-actions";
 import type { DishRef } from "@/features/recipes/cookable";
-import { todayLocalISO } from "@/lib/dates";
+import { getWeekStart, shiftDays, todayLocalISO } from "@/lib/dates";
 import { normalizeName } from "@/lib/normalize";
 import { enMemoria, uuid, type Fila } from "./list-server.check";
 
@@ -131,6 +132,76 @@ export async function checkCookableActions(check: Check): Promise<void> {
       !r.error && (slot === "breakfast") === plan_breakfast,
       { r, slot },
     );
+  }
+
+  console.log("\nPoner una receta en el día que se elija");
+  {
+    const t = casa({ recipes: [receta(MIA, "Lentejas"), receta(uuid(32), "Pisto")] });
+    const entradas = () => t.menu_entries ?? [];
+    const semana = (date: string) => getWeekStart(new Date(`${date}T00:00:00`));
+    /** ¿Cada plato está en el menú de la semana de su día? */
+    const enSuSemana = () =>
+      entradas().every(
+        (e) => t.weekly_menus!.find((m) => m.id === e.menu_id)?.week_start === semana(e.date as string),
+      );
+    const manana = shiftDays(todayLocalISO(), 1);
+    const lejos = shiftDays(manana, 7);
+
+    const r = await planRecipeAction(MIA, manana, "dinner");
+    const [entrada] = entradas();
+    check(
+      "queda en ese día y en esa comida",
+      !r.error && !r.already && entrada?.recipe_id === MIA && entrada.date === manana && entrada.meal_slot === "dinner",
+      { r, entrada },
+    );
+    await planRecipeAction(MIA, lejos, "lunch");
+    check(
+      "si cae en otra semana, en el menú de esa semana",
+      entradas().length === 2 && t.weekly_menus!.length === 2 && enSuSemana(),
+      { menus: t.weekly_menus, entradas: entradas() },
+    );
+
+    const otra = await planRecipeAction(MIA, manana, "dinner");
+    check("pedirlo otra vez no la pone dos veces, y lo dice", otra.already === true && entradas().length === 2, otra);
+    const comida = await planRecipeAction(MIA, manana, "lunch");
+    const junto = await planRecipeAction(uuid(32), manana, "dinner");
+    check(
+      "en otra comida del mismo día sí, y otra receta en esa misma cena también",
+      !comida.already && !junto.already && entradas().length === 4,
+      { comida, junto },
+    );
+
+    entrada!.skipped_at = manana;
+    const vuelta = await planRecipeAction(MIA, manana, "dinner");
+    check("si la de esa cena se descartó, se puede volver a poner", !vuelta.already && entradas().length === 5, vuelta);
+  }
+  {
+    const t = casa({
+      recipes: [
+        receta(MIA, "Lentejas"),
+        receta(uuid(32), "La del menú", { is_saved: false }),
+        receta(uuid(33), "Ajena", { household_id: "h2" }),
+      ],
+    });
+    const hoy = todayLocalISO();
+    const manana = shiftDays(hoy, 1);
+    const ayer = await planRecipeAction(MIA, shiftDays(hoy, -1), "dinner");
+    check("un día que ya pasó, no", Boolean(ayer.error) && !t.menu_entries?.length && !t.weekly_menus?.length, ayer);
+    const malas = [
+      await planRecipeAction(uuid(33), manana, "dinner"),
+      await planRecipeAction(uuid(32), manana, "dinner"),
+      await planRecipeAction(uuid(98), manana, "dinner"),
+      await planRecipeAction("lentejas", manana, "dinner"),
+      await planRecipeAction(MIA, "2027-02-30", "dinner"),
+      await planRecipeAction(MIA, manana, "merienda"),
+    ];
+    check(
+      "ni una receta de otro hogar o que no esté guardada, ni un día o una comida que no existen",
+      malas.every((r) => Boolean(r.error) && !r.ok) && !t.menu_entries?.length,
+      { malas, entradas: t.menu_entries },
+    );
+    const hoyMismo = await planRecipeAction(MIA, hoy, "dinner");
+    check("hoy sí", !hoyMismo.error && t.menu_entries?.length === 1, hoyMismo);
   }
 
   console.log("\nVer cómo se cocina un plato");

@@ -441,6 +441,7 @@ export function CookedCheckinModal({
           <div className="flex flex-col gap-3 px-4">
             <SlotPickerGrid
               days={weekDays}
+              today={today}
               slots={slots}
               busy={isBusy(moving.id, "move")}
               // Al pasado no: volvería a estar pendiente al instante.

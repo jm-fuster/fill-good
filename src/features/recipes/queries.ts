@@ -134,6 +134,7 @@ export async function getSeedRecipeCards(): Promise<SeedRecipeCard[]> {
 export type SavedRecipeForMenu = {
   id: string;
   name: string;
+  description: string | null;
   mealTypes: string[];
   seasons: string[];
   /** Raciones para las que están escritas las cantidades (y el coste, M7). */
@@ -149,6 +150,7 @@ export type SavedRecipeForMenu = {
 type SavedRecipeForMenuRow = {
   id: string;
   name: string;
+  description: string | null;
   meal_types: string[] | null;
   seasons: string[] | null;
   servings: number | null;
@@ -165,9 +167,10 @@ type SavedRecipeForMenuRow = {
 };
 
 /**
- * Recetas guardadas del hogar con sus ingredientes, para el generador de menús
- * 2.0 y para «Qué puedes cocinar» (`cookable-server.ts`). El `product_id`
- * permite saber qué ingredientes hay en stock.
+ * Recetas guardadas del hogar con sus ingredientes, la más nueva primero, para el
+ * generador de menús 2.0, para «Qué puedes cocinar» (`cookable-server.ts`) y para
+ * el recetario (`recipe-book.ts`). El `product_id` permite saber qué ingredientes
+ * hay en stock.
  *
  * `servings` viaja porque el coste (M7) está calculado para las raciones de la
  * receta: comparar dos recetas por su total sin dividir haría cara una para seis
@@ -181,16 +184,18 @@ export async function getSavedRecipesForMenu(): Promise<SavedRecipeForMenu[]> {
   const { data, error } = await supabase
     .from("recipes")
     .select(
-      "id, name, meal_types, seasons, servings, prep_minutes, steps, recipe_ingredients(name, quantity, unit, optional, product_id, position)",
+      "id, name, description, meal_types, seasons, servings, prep_minutes, steps, recipe_ingredients(name, quantity, unit, optional, product_id, position)",
     )
     .eq("household_id", householdId)
-    .eq("is_saved", true);
+    .eq("is_saved", true)
+    .order("created_at", { ascending: false });
   if (error) throw error;
 
   const rows = (data ?? []) as unknown as SavedRecipeForMenuRow[];
   return rows.map((r) => ({
     id: r.id,
     name: r.name,
+    description: r.description,
     mealTypes: r.meal_types ?? [],
     seasons: r.seasons ?? ["all"],
     servings: r.servings && r.servings > 0 ? r.servings : 1,
@@ -278,20 +283,6 @@ export async function getRecipeCostsForIds(
     );
   }
   return map;
-}
-
-/** Coste estimado de una sola receta (detalle). */
-export async function getRecipeCost(recipeId: string): Promise<RecipeCost> {
-  const map = await getRecipeCostsForIds([recipeId]);
-  return (
-    map.get(recipeId) ?? {
-      total: 0,
-      pricedCount: 0,
-      totalCount: 0,
-      complete: false,
-      servings: 1,
-    }
-  );
 }
 
 type RecipeRow = {
@@ -389,8 +380,8 @@ export type RecipeCooking = {
   stepsFromAi: boolean;
   /**
    * Está en el recetario del hogar. Las efímeras (las que inventó la IA al
-   * planificar la semana) no lo están, y eso decide si se puede enlazar a su
-   * ficha: `/recetas/[id]` solo existe para las guardadas.
+   * planificar la semana) no lo están, y eso decide si se puede volver a su
+   * ficha: la del recetario solo existe para las guardadas.
    */
   isSaved: boolean;
   ingredients: {
@@ -479,7 +470,7 @@ export async function getRecipeCookedCount(recipeId: string): Promise<number> {
   return (count ?? 0) + (archived?.times_cooked ?? 0);
 }
 
-/** Resumen de valoración de una receta para su página de detalle. */
+/** Resumen de valoración de una receta, para el final del modo cocinado. */
 export type RecipeRatingSummary = {
   /** Media del hogar (null si nadie ha votado aún). */
   avg: number | null;
@@ -523,6 +514,7 @@ export async function getRecipeRating(
  * Combina el GUSTO explícito (recipe_ratings) con la APETENCIA implícita
  * derivada del uso real (menu_entries):
  *   · avgRating / ratingCount → cuánto gusta la receta al hogar (media 1–5).
+ *   · userRating              → lo que ha votado quien la mira, o null.
  *   · timesPlanned            → cuántas veces se ha metido en un menú.
  *   · timesCooked             → cuántas de esas veces se marcó "Lo cocinamos".
  *   · lastCookedAt            → última fecha en que se cocinó (YYYY-MM-DD) o null.
@@ -545,6 +537,7 @@ export type RecipeSignals = {
   name: string;
   avgRating: number | null;
   ratingCount: number;
+  userRating: number | null;
   timesPlanned: number;
   timesCooked: number;
   lastCookedAt: string | null;
@@ -565,10 +558,16 @@ export async function getRecipeSignals(
   const ids = (recipes ?? []).map((r) => r.id);
   if (ids.length === 0) return [];
 
-  const [{ data: ratings }, { data: entries }, { data: archived }] = await Promise.all([
+  const [
+    { userId },
+    { data: ratings },
+    { data: entries },
+    { data: archived },
+  ] = await Promise.all([
+    auth(),
     supabase
       .from("recipe_ratings")
-      .select("recipe_id, rating")
+      .select("recipe_id, rating, user_id")
       .eq("household_id", householdId)
       .in("recipe_id", ids),
     // Todo el historial de platos, de mil en mil: un hogar constante pasa de mil
@@ -594,12 +593,16 @@ export async function getRecipeSignals(
   ]);
 
   // Media y nº de votos por receta.
-  const ratingAgg = new Map<string, { sum: number; count: number }>();
+  const ratingAgg = new Map<
+    string,
+    { sum: number; count: number; own: number | null }
+  >();
   for (const r of ratings ?? []) {
     if (!r.recipe_id) continue;
-    const acc = ratingAgg.get(r.recipe_id) ?? { sum: 0, count: 0 };
+    const acc = ratingAgg.get(r.recipe_id) ?? { sum: 0, count: 0, own: null };
     acc.sum += r.rating;
     acc.count += 1;
+    if (r.user_id === userId) acc.own = r.rating;
     ratingAgg.set(r.recipe_id, acc);
   }
 
@@ -641,6 +644,7 @@ export async function getRecipeSignals(
       name: r.name,
       avgRating: rt && rt.count > 0 ? rt.sum / rt.count : null,
       ratingCount: rt?.count ?? 0,
+      userRating: rt?.own ?? null,
       timesPlanned: use?.planned ?? 0,
       timesCooked: use?.cooked ?? 0,
       lastCookedAt: use?.last ?? null,

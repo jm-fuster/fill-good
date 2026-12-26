@@ -1,28 +1,29 @@
 "use client";
 
-import { format, parseISO } from "date-fns";
-import { es } from "date-fns/locale";
-
 import { cn } from "@/lib/utils";
-import type { SlotDef } from "../slots";
+import { dayTag, type SlotDef } from "../slots";
 
 /**
  * Rejilla de destinos día × hueco (N1). La comparten el drawer de un plato
- * («Mover a…» / «Duplicar en…») y el repaso de platos, donde es una VISTA del
- * mismo `ResponsiveModal` en vez de un modal nuevo: encadenar dos modales hace
- * que el cierre por historial cierre el segundo solo.
+ * («Mover a…» / «Duplicar en…»), el repaso de platos y la ficha de una receta,
+ * donde es una VISTA del mismo `ResponsiveModal` en vez de un modal nuevo:
+ * encadenar dos modales hace que el cierre por historial cierre el segundo solo.
  */
 export function SlotPickerGrid({
   days,
+  today,
   slots,
   onPick,
   busy,
   originKey,
   originBlocked,
   isBlocked,
+  noteAt,
 }: {
   /** Días candidatos (YYYY-MM-DD), normalmente los 7 de una semana. */
   days: string[];
+  /** Para rotular «Hoy» y «Mañana». */
+  today: string;
   slots: SlotDef[];
   onPick: (date: string, slot: string) => void;
   /** Hay una acción en curso: todo deshabilitado. */
@@ -33,6 +34,8 @@ export function SlotPickerGrid({
   originBlocked?: boolean;
   /** Reglas extra de bloqueo (p. ej. no mover a futuro un plato ya cocinado). */
   isBlocked?: (date: string, slot: string) => boolean;
+  /** Lo que conviene saber de un hueco: qué hay ya en él. */
+  noteAt?: (date: string, slot: string) => React.ReactNode;
 }) {
   return (
     <div
@@ -48,6 +51,7 @@ export function SlotPickerGrid({
             (isOrigin && originBlocked === true) ||
             isBlocked?.(date, slot.key) === true;
           const disabled = blocked || busy === true;
+          const note = noteAt?.(date, slot.key);
           return (
             <button
               key={`${date}|${slot.key}`}
@@ -62,11 +66,12 @@ export function SlotPickerGrid({
               )}
             >
               <span className="text-sm font-medium capitalize">
-                {format(parseISO(date), "EEE d", { locale: es })}
+                {dayTag(date, today)}
               </span>
               <span className="text-xs text-muted-foreground">
                 {isOrigin && originBlocked ? "Aquí" : slot.label}
               </span>
+              {note ? <span className="text-xs">{note}</span> : null}
             </button>
           );
         }),

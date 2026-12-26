@@ -10,8 +10,8 @@ import type { RecipeCooking } from "./queries";
 
 /**
  * Pedirle a la IA los pasos de una receta que no los tiene, y enterarse de que han
- * llegado. Lo usan la ficha de un plato (Hoy y «Qué puedes cocinar») y su panel en
- * Menús.
+ * llegado. Lo usan la ficha de un plato (en Hoy, «Qué puedes cocinar» y «Mis recetas») y
+ * su panel en Menús.
  */
 
 /** Algo más que el plazo del servidor (`RECIPE_DEADLINE_MS`), que se rinde antes. */

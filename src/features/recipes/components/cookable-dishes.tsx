@@ -56,6 +56,7 @@ export function CookableDishes({
       </div>
       <DishSheet
         dish={dish}
+        from="platos"
         plannedToday={dish !== null && todayRecipeIds.includes(dish.ref.id)}
         open={open}
         onOpenChange={setOpen}

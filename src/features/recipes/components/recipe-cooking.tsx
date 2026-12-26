@@ -54,8 +54,8 @@ export function RecipeIngredientList({
 }
 
 /**
- * Los pasos numerados. Los enseñan el panel de un plato del menú y la ficha de
- * «Qué puedes cocinar» y Hoy.
+ * Los pasos numerados. Los enseñan el panel de un plato del menú y su ficha
+ * (`DishDetails`).
  */
 export function RecipeStepList({
   steps,

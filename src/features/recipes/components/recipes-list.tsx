@@ -1,18 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import Link from "next/link";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { Search } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
 import { normalizeName } from "@/lib/normalize";
 import { relativeDaysLabel } from "@/lib/dates";
-import type { RecipeSignals, SavedRecipe } from "../queries";
-import type { RecipeCost } from "../cost";
+import type { BookRecipe, RecipeBook } from "../recipe-book";
+import { recipeAsked } from "../sheet-href";
 import { CostBadge } from "./cost-badge";
+import { RecipeSheet } from "./recipe-sheet";
 import {
   formatRating,
   MEAL_TYPE_LABELS,
@@ -29,26 +28,52 @@ const MEAL_FILTERS: { value: MealFilter; label: string }[] = [
   { value: "dinner", label: "Cena" },
 ];
 
-export function RecipesList({
-  recipes,
-  signals,
-  costs,
-}: {
-  recipes: SavedRecipe[];
-  signals?: Record<string, RecipeSignals>;
-  costs?: Record<string, RecipeCost>;
-}) {
+/**
+ * Las recetas de la casa y la ficha de cada una. La ficha se busca por su id en lo que
+ * llega del servidor, así que al ponerla en el menú o apuntar lo que falta se actualiza
+ * sin cerrarse.
+ */
+export function RecipesList({ recipes, plan, pantryEmpty }: RecipeBook) {
   const [query, setQuery] = useState("");
   const [meal, setMeal] = useState<MealFilter>("all");
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<BookRecipe | null>(null);
+  // Si la han borrado en el otro móvil, la ficha se queda con lo último que se supo.
+  const shown =
+    picked &&
+    (recipes.find((r) => r.dish.ref.id === picked.dish.ref.id) ?? picked);
 
   const filtered = useMemo(() => {
     const q = normalizeName(query);
     return recipes.filter((r) => {
       if (meal !== "all" && !r.mealTypes.includes(meal)) return false;
-      if (q && !normalizeName(r.name).includes(q)) return false;
+      if (q && !normalizeName(r.dish.name).includes(q)) return false;
       return true;
     });
   }, [recipes, query, meal]);
+
+  function openRecipe(recipe: BookRecipe) {
+    setPicked(recipe);
+    setOpen(true);
+  }
+
+  /*
+    La ficha que pide la dirección se abre al llegar: es a donde se vuelve después de
+    editarla o de cocinarla. Se quita de la dirección ANTES de abrir, porque en el móvil
+    el panel pone encima su propia entrada del historial, y con ella ahí se abriría otra
+    vez al recargar o al volver atrás.
+  */
+  const openAsked = useEffectEvent(() => {
+    const id = recipeAsked();
+    if (!id) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    const recipe = recipes.find((r) => r.dish.ref.id === id);
+    if (recipe) openRecipe(recipe);
+  });
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => openAsked());
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   return (
     <div className="flex flex-col gap-4 pb-fab md:pb-0">
@@ -99,31 +124,30 @@ export function RecipesList({
            a 1024 son 704 y a 1280, 960. Como la lista de /precios. */
         <ul className="flex flex-col gap-2 lg:grid lg:grid-cols-2 lg:gap-3 xl:grid-cols-3">
           {filtered.map((recipe) => {
+            const { dish, signals: sig } = recipe;
             const seasonChoice = seasonsToChoice(recipe.seasons);
             const SeasonIcon = SEASON_ICONS[seasonChoice];
-            const sig = signals?.[recipe.id];
             const hasRating = Boolean(sig && sig.ratingCount > 0 && sig.avgRating != null);
             const hasCooked = Boolean(sig && sig.timesCooked > 0);
             return (
-              <li key={recipe.id}>
-                <Link
-                  href={`/recetas/${recipe.id}`}
-                  className={cn(
-                    "flex h-full flex-col gap-2 rounded-xl border bg-card p-3 transition-colors hover:bg-muted",
-                  )}
+              <li key={dish.ref.id}>
+                <button
+                  type="button"
+                  onClick={() => openRecipe(recipe)}
+                  className="flex h-full w-full flex-col gap-2 rounded-xl border bg-card p-3 text-left transition-colors hover:bg-muted"
                 >
-                  <div className="flex items-start justify-between gap-2">
+                  <span className="flex items-start justify-between gap-2">
                     <span className="font-medium text-balance">
-                      {recipe.name}
+                      {dish.name}
                     </span>
                     <span className="shrink-0 text-xs text-muted-foreground">
-                      {recipe.ingredientCount}{" "}
-                      {recipe.ingredientCount === 1
+                      {dish.ingredients.length}{" "}
+                      {dish.ingredients.length === 1
                         ? "ingrediente"
                         : "ingredientes"}
                     </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  </span>
+                  <span className="flex flex-wrap items-center gap-1.5">
                     {recipe.mealTypes.map((m) => (
                       <Badge key={m} variant="secondary">
                         {MEAL_TYPE_LABELS[m] ?? m}
@@ -133,12 +157,10 @@ export function RecipesList({
                       <SeasonIcon aria-hidden />
                       {SEASON_LABELS[seasonChoice]}
                     </Badge>
-                    {costs?.[recipe.id] ? (
-                      <CostBadge cost={costs[recipe.id]} />
-                    ) : null}
-                  </div>
+                    <CostBadge cost={recipe.cost} />
+                  </span>
                   {sig && (hasRating || hasCooked) ? (
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                    <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                       {hasRating ? (
                         <span>
                           <span aria-hidden>★</span> {formatRating(sig.avgRating!)}{" "}
@@ -155,14 +177,22 @@ export function RecipesList({
                             : ""}
                         </span>
                       ) : null}
-                    </div>
+                    </span>
                   ) : null}
-                </Link>
+                </button>
               </li>
             );
           })}
         </ul>
       )}
+
+      <RecipeSheet
+        recipe={shown}
+        plan={plan}
+        pantryEmpty={pantryEmpty}
+        open={open}
+        onOpenChange={setOpen}
+      />
     </div>
   );
 }

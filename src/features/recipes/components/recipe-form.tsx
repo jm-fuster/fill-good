@@ -72,6 +72,7 @@ import {
 import { readRecipeParts, splitLongStep } from "../read-recipe-text";
 import { recipeLinkIn, splitLinks } from "../recipe-link";
 import type { RecipeIngredientInput, RecipeInput } from "../schemas";
+import { recipeSheetHref } from "../sheet-href";
 import { useRecipeLink, type RecipeLink } from "../use-recipe-link";
 import {
   MEAL_TYPE_OPTIONS,
@@ -159,10 +160,13 @@ export function RecipeForm({
   recipe,
   catalog = [],
   stock = {},
+  backHref = "/recetas",
 }: {
   recipe?: RecipeForEdit;
   catalog?: CatalogProduct[];
   stock?: Record<string, ProductStock>;
+  /** De donde se vino: ahí se vuelve al cancelar y al guardar los cambios. */
+  backHref?: string;
 }) {
   const router = useRouter();
   const isEdit = Boolean(recipe);
@@ -584,7 +588,8 @@ export function RecipeForm({
         return;
       }
       toast.success(isEdit ? "Receta actualizada" : "Receta guardada");
-      router.push("/recetas");
+      // De una nueva se abre la ficha: lo que sigue es ver qué falta y ponerle día.
+      router.push(isEdit || !result.id ? backHref : recipeSheetHref(result.id));
       router.refresh();
     } catch (err) {
       setError(actionErrorMessage("No se pudo guardar la receta.", err));
@@ -1114,7 +1119,7 @@ export function RecipeForm({
         <Button
           type="button"
           variant="ghost"
-          onClick={() => router.push("/recetas")}
+          onClick={() => router.push(backHref)}
           disabled={pending}
         >
           Cancelar

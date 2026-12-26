@@ -24,11 +24,13 @@ export function RecipeRating({
   initialUserRating,
   avg,
   count,
+  className,
 }: {
   recipeId: string;
   initialUserRating: number | null;
   avg: number | null;
   count: number;
+  className?: string;
 }) {
   const [value, setValue] = useState(initialUserRating ?? 0);
   const [hover, setHover] = useState(0);
@@ -97,7 +99,12 @@ export function RecipeRating({
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-xl border bg-card p-4">
+    <div
+      className={cn(
+        "flex flex-col gap-2 rounded-xl border bg-card p-4",
+        className,
+      )}
+    >
       <p className="text-sm font-medium">Tu valoración</p>
       {/* Composite widget: el foco vive en las estrellas (role="radio") con
           roving tabindex; el contenedor NO debe ser tabbable. onKeyDown recibe
@@ -106,7 +113,8 @@ export function RecipeRating({
       <div
         role="radiogroup"
         aria-label="Tu valoración de la receta"
-        className="flex items-center gap-0.5"
+        // La primera estrella, a ras del texto: su botón mide más que ella.
+        className="-ml-2.5 flex items-center gap-0.5"
         onKeyDown={onKeyDown}
         onMouseLeave={() => setHover(0)}
       >

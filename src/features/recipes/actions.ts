@@ -809,7 +809,7 @@ async function generateRecipeDetails(
 
 /**
  * Escribe con IA los pasos que le faltan a una receta que YA existe y los
- * guarda. Es la vía de Menús, de Hoy y de «Qué puedes cocinar»: un plato que la IA
+ * guarda. Se piden desde la ficha de un plato y desde Menús: uno que la IA
  * inventó al planificar la semana trae nombre e ingredientes pero nunca pasos, así
  * que «¿cómo se cocina esto?» no tiene respuesta hasta que alguien la pide.
  *

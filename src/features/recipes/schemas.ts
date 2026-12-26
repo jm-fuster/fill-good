@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { isCalendarDate } from "@/lib/dates";
 import {
   MAX_INGREDIENT_QUANTITY,
   MAX_RECIPE_DESCRIPTION,
@@ -159,6 +160,13 @@ export const dishMissingSchema = z.object({
   keys: z
     .array(z.string().max(MAX_RECIPE_INGREDIENT_NAME + 2))
     .max(MAX_RECIPE_INGREDIENTS),
+});
+
+/** El día y la comida a los que va una receta, elegidos en su ficha. */
+export const planRecipeSchema = z.object({
+  recipeId: z.string().uuid(),
+  date: z.string().refine(isCalendarDate),
+  slot: mealType,
 });
 
 /** Valoración de gusto de un miembro (1–5 estrellas). */

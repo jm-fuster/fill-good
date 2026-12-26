@@ -1729,6 +1729,7 @@ function EditEntryDrawer({
             ) : null}
             <SlotPickerGrid
               days={days}
+              today={todayLocalISO()}
               slots={slots}
               busy={picking}
               originKey={editing ? `${editing.date}|${editing.slot}` : null}

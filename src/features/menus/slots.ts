@@ -3,7 +3,7 @@
  * imagen y las Server Actions. Comida y cena son fijos; el desayuno depende de
  * la preferencia del hogar (N3). Merienda/snack quedan fuera de alcance.
  */
-import { hourInSpain } from "@/lib/dates";
+import { hourInSpain, shiftDays } from "@/lib/dates";
 
 export type MealSlotKey = "breakfast" | "lunch" | "dinner";
 
@@ -39,15 +39,35 @@ export function slotLabel(key: string): string {
   );
 }
 
+/*
+  Los días, sin date-fns: este módulo lo carga el layout de la app, y con ella pesaban
+  más todas las pantallas.
+*/
+const weekdayOf = (date: string, weekday: "long" | "short") =>
+  new Date(date).toLocaleDateString("es-ES", { weekday, timeZone: "UTC" });
+
+const dayNumber = (date: string) => Number(date.slice(8));
+
+/** Hoy y mañana se dicen por su nombre; los demás, no. */
+function nearDay(date: string, today: string): string | null {
+  if (date === today) return "hoy";
+  return date === shiftDays(today, 1) ? "mañana" : null;
+}
+
 /**
- * «la cena del jueves», para nombrar un hueco dentro de una frase. Sin date-fns: este
- * módulo lo carga el layout de la app, y con ella pesaban más todas las pantallas.
+ * «la cena del jueves», para nombrar un hueco dentro de una frase. Diciéndole qué día es
+ * hoy, también «la cena de hoy» y, de una semana en adelante, «la cena del jueves 8».
  */
-export function slotOfDay(date: string, slot: string): string {
+export function slotOfDay(date: string, slot: string, today?: string): string {
   const article = slot === BREAKFAST.key ? "el" : "la";
-  const weekday = new Date(date).toLocaleDateString("es-ES", {
-    weekday: "long",
-    timeZone: "UTC",
-  });
-  return `${article} ${slotLabel(slot).toLowerCase()} del ${weekday}`;
+  const meal = `${article} ${slotLabel(slot).toLowerCase()}`;
+  const near = today ? nearDay(date, today) : null;
+  if (near) return `${meal} de ${near}`;
+  const far = today !== undefined && date > shiftDays(today, 6);
+  return `${meal} del ${weekdayOf(date, "long")}${far ? ` ${dayNumber(date)}` : ""}`;
+}
+
+/** «hoy 26», «lun 28»: el día en una casilla. */
+export function dayTag(date: string, today: string): string {
+  return `${nearDay(date, today) ?? weekdayOf(date, "short")} ${dayNumber(date)}`;
 }

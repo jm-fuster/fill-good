@@ -111,6 +111,8 @@ export function TodayMenu({
 
       <DishSheet
         dish={shown}
+        from="hoy"
+        pantryEmpty={pantryEmpty}
         plannedToday={today.length > 0}
         cookHref={today.find((e) => e.cookedAt === null)?.cookHref}
         open={open}

@@ -55,9 +55,10 @@ lateral y las hojas que suben desde abajo, diálogos centrados.
   menos una vez por semana». La app calcula lo que cuesta la semana y apunta en
   la lista lo que falta.
 - Las recetas se escriben, se pegan enteras o se traen de otra web con solo pegar
-  su enlace, sin IA. Tienen modo cocinado: paso a paso, con temporizadores
-  sacados del propio texto, y al terminar propone qué descontar de la despensa.
-  La IA rellena las cantidades y los pasos que falten.
+  su enlace, sin IA. La ficha de cada una dice qué hay en casa y qué falta, y desde
+  ella se pone en un día del menú. Tienen modo cocinado: paso a paso, con
+  temporizadores sacados del propio texto, y al terminar propone qué descontar de
+  la despensa. La IA rellena las cantidades y los pasos que falten.
 - Un hogar se comparte con un código de invitación, y una misma persona puede
   estar en varios.
 - La skill de Alexa, de momento en modo desarrollo, lleva la despensa sin tocar

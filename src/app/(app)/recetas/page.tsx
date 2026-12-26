@@ -9,32 +9,17 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Fab, fabButtonClass } from "@/components/layout/fab";
 import { RecipesList } from "@/features/recipes/components/recipes-list";
 import { ExploreRecipes } from "@/features/recipes/components/explore-recipes";
-import {
-  getRecipeCostsForIds,
-  getRecipeSignals,
-  getSavedRecipes,
-  getSeedRecipeCards,
-  type RecipeSignals,
-} from "@/features/recipes/queries";
-import type { RecipeCost } from "@/features/recipes/cost";
-import { getCurrentHousehold } from "@/features/household/queries";
+import { getSeedRecipeCards } from "@/features/recipes/queries";
+import { getRecipeBook } from "@/features/recipes/recipe-book";
 
 export const metadata: Metadata = { title: "Mis recetas" };
 
 export default async function RecetasPage() {
-  // El hogar ya lo resolvió el layout (`cache()`): con él a mano, las señales
-  // salen en la primera tanda; solo el coste espera, porque necesita los ids.
-  const household = await getCurrentHousehold();
-  const [recipes, seedCards, signalsList] = await Promise.all([
-    getSavedRecipes(),
+  const [book, seedCards] = await Promise.all([
+    getRecipeBook(),
     getSeedRecipeCards(),
-    household ? getRecipeSignals(household.id) : Promise.resolve([]),
   ]);
-  const costMap = await getRecipeCostsForIds(recipes.map((r) => r.id));
-  const signals: Record<string, RecipeSignals> = Object.fromEntries(
-    signalsList.map((s) => [s.recipeId, s]),
-  );
-  const costs: Record<string, RecipeCost> = Object.fromEntries(costMap);
+  const empty = book.recipes.length === 0;
 
   return (
     <PageContainer>
@@ -59,7 +44,7 @@ export default async function RecetasPage() {
       />
 
       <div className="flex flex-col gap-6">
-        {recipes.length === 0 ? (
+        {empty ? (
           <EmptyState
             icon={BookOpen}
             title="Aún no tienes recetas"
@@ -73,10 +58,10 @@ export default async function RecetasPage() {
             }
           />
         ) : (
-          <RecipesList recipes={recipes} signals={signals} costs={costs} />
+          <RecipesList {...book} />
         )}
 
-        <ExploreRecipes cards={seedCards} defaultOpen={recipes.length === 0} />
+        <ExploreRecipes cards={seedCards} defaultOpen={empty} />
       </div>
 
       <Fab className="md:hidden">
