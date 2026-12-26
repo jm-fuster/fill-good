@@ -1,7 +1,7 @@
 import type { SyncedItem } from "@/features/shopping-list/list-sync";
 import { createRow, type Outbox } from "@/features/shopping-list/outbox";
 import type { CatalogProduct } from "@/features/shopping-list/queries";
-import { findInCatalog, type AddInput } from "@/features/shopping-list/quick-add";
+import { toAddInput, type AddInput } from "@/features/shopping-list/quick-add";
 
 /**
  * La lista sin cuenta, cuando su dueño ya tiene una casa. Lo fija
@@ -31,9 +31,4 @@ export const asAdditions = (
 ): AddInput[] =>
   rows
     .filter((row) => !row.isChecked)
-    .map(({ name, quantity, unit }) => ({
-      kind: "free",
-      name: findInCatalog(name, catalog)?.name ?? name,
-      quantity,
-      unit,
-    }));
+    .map((row) => toAddInput(row, catalog));

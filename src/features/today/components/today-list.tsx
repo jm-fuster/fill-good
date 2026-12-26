@@ -73,9 +73,10 @@ export function TodayList({
               : "No hay nada apuntado."}
         </p>
         <QuickAddForm
+          list={list}
           catalog={catalog}
+          stock={stock}
           onListProductIds={onList}
-          onAdd={(input) => addToList(list, catalog, input, stock)}
         />
       </div>
       {shown.length > 0 ? (

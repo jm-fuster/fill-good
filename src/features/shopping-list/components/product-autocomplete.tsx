@@ -13,6 +13,7 @@ import {
   LOCATION_LABELS,
   UNIT_LABELS,
 } from "@/lib/units";
+import { MAX_NAME } from "../outbox";
 import type { CatalogProduct } from "../queries";
 
 const MAX_SUGGESTIONS = 6;
@@ -20,6 +21,13 @@ const MAX_SUGGESTIONS = 6;
 const FULL_HEIGHT = MAX_SUGGESTIONS * 44 + 10;
 /** Separación con el campo y con el borde de la pantalla. */
 const GAP = 4;
+/**
+ * Lo que necesita una opción con su «En la lista» y su «pack de 10». El campo comparte
+ * la línea con un botón, y en el móvil a su ancho se cortaban nombres de seis letras.
+ */
+const MIN_WIDTH = 360;
+/** El margen de las páginas en el móvil. */
+const PAGE_MARGIN = 16;
 
 /**
  * Dónde cabe el desplegable: debajo del campo y, si ahí no entra, por el lado que
@@ -37,9 +45,11 @@ function placeList(field: DOMRect) {
   const above = field.top - viewTop - 2 * GAP;
   const below = viewBottom - field.bottom - 2 * GAP;
   const up = below < FULL_HEIGHT && above > below;
+  const room =
+    document.documentElement.clientWidth - field.left - PAGE_MARGIN;
   return {
     left: field.left,
-    width: field.width,
+    width: Math.max(field.width, Math.min(MIN_WIDTH, room)),
     top: up ? field.top - GAP : field.bottom + GAP,
     // Colgado de su borde de abajo, para que quede pegado al campo mida lo que mida.
     transform: up ? "translateY(-100%)" : undefined,
@@ -72,6 +82,7 @@ export function ProductAutocomplete({
   disabled,
   inputName = "name",
   required = true,
+  maxLength = MAX_NAME,
   placeholder = "Añadir a la lista…",
   ariaLabel = "Producto a añadir",
 }: {
@@ -97,6 +108,8 @@ export function ProductAutocomplete({
   disabled?: boolean;
   inputName?: string;
   required?: boolean;
+  /** Más que un nombre, si en el campo caben varios. */
+  maxLength?: number;
   placeholder?: string;
   ariaLabel?: string;
 }) {
@@ -203,7 +216,7 @@ export function ProductAutocomplete({
         onKeyDown={handleKeyDown}
         disabled={disabled}
         required={required}
-        maxLength={120}
+        maxLength={maxLength}
         autoComplete="off"
         placeholder={placeholder}
         aria-label={id ? undefined : ariaLabel}

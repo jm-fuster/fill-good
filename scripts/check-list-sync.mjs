@@ -1,10 +1,12 @@
 /**
  * Ejecuta las comprobaciones de la sincronización de la lista de la compra
- * (`scripts/list-sync.check.ts` y, desde él, `saved-pages.check.ts`).
+ * (`scripts/list-sync.check.ts` y, desde él, `saved-pages.check.ts` y
+ * `read-list-text.check.ts`).
  *
  * Mismo envoltorio que `check-alexa.mjs`: las comprobaciones son TypeScript y
  * tiran del alias `@/`, así que Node no puede ejecutarlas tal cual y se
  * empaquetan al vuelo con esbuild (ya es dependencia de desarrollo del repo).
+ * Los avisos (`sonner`) son de mentira: se guardan en vez de enseñarse.
  *
  * No hace falta ningún renderer: las reglas viven en módulos sin React, y los
  * hooks que las atan a la pantalla (`use-synced-list.ts`) no se prueban aquí.
@@ -31,7 +33,10 @@ await build({
   platform: "node",
   format: "esm",
   target: "node20",
-  alias: { "@": join(raiz, "src") },
+  alias: {
+    "@": join(raiz, "src"),
+    sonner: join(raiz, "scripts", "sonner.stub.ts"),
+  },
   logLevel: "warning",
 });
 

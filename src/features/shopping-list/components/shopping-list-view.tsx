@@ -296,9 +296,10 @@ export function ShoppingListView({
     <div className="flex items-end gap-2 print:hidden">
       <QuickAddForm
         className="flex-1"
+        list={list}
         catalog={catalog}
+        stock={stock}
         onListProductIds={onListProductIds}
-        onAdd={(input) => addToList(list, catalog, input, stock)}
       />
       <Button
         variant="outline"
@@ -353,7 +354,9 @@ export function ShoppingListView({
 
       <LocalListOffer
         catalog={catalog}
-        onAdd={(inputs) => addAllToList(list, catalog, inputs)}
+        onAdd={(inputs, onUndo) =>
+          addAllToList(list, catalog, inputs, { onUndo })
+        }
         onAnswered={() => listRef.current?.focus({ preventScroll: true })}
       />
 
@@ -366,7 +369,7 @@ export function ShoppingListView({
           <EmptyState
             icon={ShoppingCart}
             title="La lista está vacía"
-            description="Escribe arriba lo que necesites o elige varios productos de una vez. Al terminar la compra, lo que marques pasará a tu inventario."
+            description="Escribe arriba lo que necesites o pega una lista que te hayan mandado. Al terminar la compra, lo que marques pasará a tu inventario."
             action={
               <Button
                 size="lg"

@@ -24,7 +24,7 @@ export function LocalListOffer({
   onAnswered,
 }: {
   catalog: CatalogProduct[];
-  onAdd: (inputs: AddInput[]) => void;
+  onAdd: (inputs: AddInput[], onUndo: () => void) => void;
   /** La tarjeta se va: toca llevar el foco a otro sitio. */
   onAnswered: () => void;
 }) {
@@ -36,17 +36,19 @@ export function LocalListOffer({
   const count = additions.length;
   if (rows === null || count === 0) return null;
 
+  const saved = rows;
+  const bringBack = () => localRows.write(saved);
+
   function answer() {
     localRows.write([]);
     onAnswered();
   }
 
   function discard() {
-    const discarded = rows ?? [];
     answer();
     toast("Lista borrada de este dispositivo", {
       duration: 5000,
-      action: { label: "Deshacer", onClick: () => localRows.write(discarded) },
+      action: { label: "Deshacer", onClick: bringBack },
     });
   }
 
@@ -67,7 +69,7 @@ export function LocalListOffer({
         <Button
           variant="outline"
           onClick={() => {
-            onAdd(additions);
+            onAdd(additions, bringBack);
             answer();
           }}
         >

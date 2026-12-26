@@ -170,6 +170,9 @@ es("Solomillo de cerdo", "carne");
 es("Lomo Duroc taco Artysan 400g", "carne");
 es("Tacos de ternera", "carne");
 es("Tacos", "taco");
+// Es como lo llama el envase, y como te lo escriben al pedírtelo.
+es("Vacuno", "carne");
+es("Estofado de vacuno", "carne");
 
 seccion("Iconos de L16g: lo que antes salía con un icono prestado");
 es("Salmón", "salmon");

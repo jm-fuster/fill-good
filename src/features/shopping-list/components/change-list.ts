@@ -2,6 +2,7 @@
 
 import { toast } from "sonner";
 
+import { nameList } from "@/lib/name-list";
 import { formatPurchaseQuantity } from "@/lib/units";
 import type { EditableList } from "../list-store";
 import type { SyncedItem } from "../list-sync";
@@ -78,13 +79,34 @@ export function addToList<T extends SyncedItem>(
   return false;
 }
 
-/** Apunta todo lo marcado en el selector y lo cuenta en un solo aviso. */
+/**
+ * Apunta varias cosas y lo cuenta en un solo aviso, con «Deshacer».
+ *
+ * @param stock Como en `addToList`.
+ * @param onUndo Lo que haya que devolver, además, a su sitio.
+ */
 export function addAllToList<T extends SyncedItem>(
   list: EditableList<T>,
   catalog: CatalogProduct[],
   inputs: AddInput[],
+  { stock, onUndo }: { stock?: Record<string, string>; onUndo?: () => void } = {},
 ): void {
-  const merged = inputs.filter((i) => add(list, catalog, i).merged).length;
+  const before = new Map(list.items().map((item) => [item.id, item]));
+  const results = inputs.map((input) => add(list, catalog, input));
+  const after = list.items();
+
+  function undo() {
+    for (const { id, quantity, unit } of after) {
+      const was = before.get(id);
+      if (!was) list.remove(id);
+      else if (was.quantity !== quantity || was.unit !== unit) {
+        list.change(id, { quantity: was.quantity, unit: was.unit });
+      }
+    }
+    onUndo?.();
+  }
+
+  const merged = results.filter((result) => result.merged).length;
   const added = inputs.length - merged;
   const parts: string[] = [];
   if (added > 0) {
@@ -103,7 +125,23 @@ export function addAllToList<T extends SyncedItem>(
           : `${merged} ya estaban en la lista: cantidades sumadas`,
     );
   }
-  toast.success(parts.join(" · "));
+  const atHome = new Set(
+    results.flatMap(({ product }) => {
+      const amount = product && stock?.[product.id];
+      return amount ? [`${product.name} (${amount})`] : [];
+    }),
+  );
+  const options = {
+    duration: 5000,
+    action: { label: "Deshacer", onClick: undo },
+  };
+  if (atHome.size === 0) toast.success(parts.join(" · "), options);
+  else {
+    toast.warning(parts.join(" · "), {
+      ...options,
+      description: `En casa ya tienes ${nameList([...atHome])}.`,
+    });
+  }
 }
 
 /**

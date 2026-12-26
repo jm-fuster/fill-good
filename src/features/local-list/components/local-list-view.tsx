@@ -13,7 +13,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AddItemsModal } from "@/features/shopping-list/components/add-items-picker";
 import {
   addAllToList,
-  addToList,
   removeFromList,
 } from "@/features/shopping-list/components/change-list";
 import {
@@ -119,9 +118,9 @@ export function LocalListView({ signUpOpen }: { signUpOpen: boolean }) {
         <div className="flex flex-col gap-2 md:flex-row md:items-end print:hidden">
           <QuickAddForm
             className="md:flex-1"
+            list={localList}
             catalog={LOCAL_CATALOG}
             onListProductIds={onListProductIds}
-            onAdd={(input) => addToList(localList, LOCAL_CATALOG, input)}
           />
           <Button variant="outline" onClick={() => setAdding(true)}>
             <Plus aria-hidden />
@@ -166,7 +165,7 @@ export function LocalListView({ signUpOpen }: { signUpOpen: boolean }) {
           <EmptyState
             icon={ShoppingCart}
             title="La lista está vacía"
-            description="Escribe arriba lo que necesites o elige varios productos de una vez. Se colocan solos por pasillos."
+            description="Escribe arriba lo que necesites o pega una lista que te hayan mandado. Se ordena sola por pasillos."
           />
         ) : (
           <ListRows

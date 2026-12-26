@@ -1,3 +1,4 @@
+import { guessAisle } from "@/features/categories/guess-aisle";
 import { normalizeName, numberVariants } from "@/lib/normalize";
 import { parseQuantityFromText, type ParsedItem } from "@/lib/parse-quantity";
 import {
@@ -10,6 +11,7 @@ import type { UnitType } from "@/lib/supabase/types";
 import { NO_CATEGORY_SORT } from "./grouping";
 import type { ListItemRealtimeRow } from "./list-sync";
 import { planMerge, type MergePlan, type MergeRow } from "./merge";
+import { MAX_NAME } from "./outbox";
 import type { CatalogProduct } from "./queries";
 
 /**
@@ -39,6 +41,59 @@ export type AddInput =
       unit: UnitType | null;
     };
 
+/** Lo que se cuenta va en plural, «tomates»; lo que se pesa no, «arroz». */
+const isPlural = (name: string) => normalizeName(name).split(" ")[0].endsWith("s");
+
+/** Envases con una sola cosa dentro: «3 briks de leche» son tres. */
+const SINGLE =
+  /^(?:barra|bote|botella|bri(?:c|k|ck)|cart[oó]n|lata|paquete|tableta|tarro|tubo)(?:e?s)? de /i;
+
+/**
+ * Lo que también se vende suelto, envasado es otra cosa: «2 botes de tomate» no son dos
+ * tomates, ni «un bote de lentejas» es un kilo de las secas. En paquete o en cartón solo
+ * lo es la fruta y la verdura: «un paquete de patatas» son fritas.
+ */
+function isOtherThing(container: string, { name, categoryName }: CatalogProduct) {
+  const aisle = categoryName ?? guessAisle(name);
+  return (
+    aisle === "Fruta" ||
+    aisle === "Verdura" ||
+    (isPlural(name) && !/^(?:cart|paquete)/i.test(container))
+  );
+}
+
+/** De esto en gramos o mililitros no se compra: «2 mantequillas» son dos. */
+const MIN_MEASURE = 10;
+
+/** Desde aquí nadie cuenta en packs: «6 huevos» son seis, y «2 yogures», dos packs. */
+const MIN_PIECES = 5;
+
+/**
+ * Lo que vale el número escrito, según cómo se compra ese producto. Se lee como lo
+ * diría cualquiera: «3 tomates» no son tres kilos aunque los tomates vayan al peso, y
+ * «10 huevos» o «una docena» son un pack y no diez, si vienen en pack.
+ */
+function countOf(
+  { name, quantity, unit }: ParsedItem,
+  product: CatalogProduct,
+): Pick<ParsedItem, "quantity" | "unit"> {
+  if (quantity === null) return { quantity, unit };
+  const { defaultUnit } = product;
+  const pack = effectivePackSize(defaultUnit, product.packSize);
+  if (
+    pack &&
+    (unit === "ud" || (unit === null && quantity >= Math.min(pack, MIN_PIECES)))
+  ) {
+    return { quantity: Math.max(1, Math.round(quantity / pack)), unit };
+  }
+  const isPieces =
+    Number.isInteger(quantity) &&
+    (defaultUnit === "kg"
+      ? isPlural(name) || isPlural(product.name)
+      : quantity < MIN_MEASURE && (defaultUnit === "g" || defaultUnit === "ml"));
+  return { quantity, unit: unit ?? (isPieces ? "ud" : null) };
+}
+
 /**
  * Lo escrito, separado en nombre y cantidad con el catálogo delante, que es lo
  * que distingue una cifra del nombre de una cantidad: «Fresón 500g» y «Pilas 4
@@ -55,18 +110,24 @@ export function readListEntry(
   chosen?: CatalogProduct,
 ): ParsedItem {
   const typed = normalizeName(text);
-  if (chosen) {
-    const isName = chosen.normalizedName.includes(typed);
-    const parsed = isName ? null : parseQuantityFromText(text);
-    return {
-      name: chosen.name,
-      quantity: parsed?.quantity ?? null,
-      unit: parsed?.unit ?? null,
-    };
+  const isName = chosen
+    ? chosen.normalizedName.includes(typed)
+    : catalog.some((p) => p.normalizedName === typed);
+  if (isName) {
+    return { name: chosen?.name ?? text.trim(), quantity: null, unit: null };
   }
-  return catalog.some((p) => p.normalizedName === typed)
-    ? { name: text.trim(), quantity: null, unit: null }
-    : parseQuantityFromText(text);
+
+  const parsed = parseQuantityFromText(text);
+  const product = chosen ?? findInCatalog(parsed.name, catalog);
+  if (product) {
+    return { name: chosen?.name ?? parsed.name, ...countOf(parsed, product) };
+  }
+  // «Una barra de pan» es el pan de siempre, si en casa ya lo hay.
+  const inside = findInCatalog(parsed.name.replace(SINGLE, ""), catalog);
+  if (!inside || isOtherThing(parsed.name, inside)) return parsed;
+  const { quantity, unit } = parsed;
+  const containers = { ...parsed, quantity: quantity ?? 1, unit: unit ?? "ud" };
+  return { name: inside.name, ...countOf(containers, inside) };
 }
 
 /**
@@ -84,6 +145,25 @@ export function findInCatalog(
     if (product) return product;
   }
   return undefined;
+}
+
+/**
+ * Lo leído, listo para apuntarlo: con el nombre del producto si ya es uno y, si no, con
+ * mayúscula, como los demás. Escribiendo varias cosas seguidas el teclado del móvil solo
+ * se la pone a la primera.
+ */
+export function toAddInput(
+  { name, quantity, unit }: ParsedItem,
+  catalog: CatalogProduct[],
+): AddInput {
+  return {
+    kind: "free",
+    name:
+      findInCatalog(name, catalog)?.name ??
+      name.charAt(0).toUpperCase() + name.slice(1, MAX_NAME),
+    quantity,
+    unit,
+  };
 }
 
 /**
@@ -184,9 +264,9 @@ export function planAdd<R extends MergeRow & { isChecked: boolean }>(
 /**
  * Cómo se nombra lo que se acaba de apuntar: «Yogures» y «2 ud». La cantidad
  * solo se dice si se escribió (un «1 ud» en cada alta es ruido) o si el producto
- * viene en pack, que es la sorpresa que hay que ver a tiempo: teclear «10
- * huevos» en un pack de 10 son 100 en casa. Va aparte del nombre para que, si no
- * caben los dos, se corte el nombre y no el número.
+ * viene en pack, que es la sorpresa que hay que ver a tiempo: «2 huevos», en
+ * packs de 10, son 20 en casa. Va aparte del nombre para que, si no caben los
+ * dos, se corte el nombre y no el número.
  */
 export function addedLabel(
   input: AddInput,

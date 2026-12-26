@@ -19,7 +19,8 @@
  *  · cómo se lee lo que se escribe para apuntar (`lib/parse-quantity.ts` y
  *    `quick-add.ts`), en el campo de `/lista` y en el buscador del selector. Ahí
  *    un fallo no da error: crea un producto que se llama «de tomates», sin
- *    pasillo, al lado del que ya tenías.
+ *    pasillo, al lado del que ya tenías. Varias cosas seguidas o pegadas, en
+ *    `read-list-text.check.ts`.
  *  · qué pone el mensaje cuando se manda la lista (`list-text.ts`). Lo lee quien
  *    está en la tienda y no puede mirar la app: si dice «Huevos, 2» en vez de «2
  *    packs = 20 ud», compra dos huevos.
@@ -71,6 +72,7 @@ import {
 } from "@/features/shopping-list/quick-add";
 import { normalizeName } from "@/lib/normalize";
 import { parseQuantityFromText } from "@/lib/parse-quantity";
+import { checkReadListText } from "./read-list-text.check";
 import { checkSavedPages } from "./saved-pages.check";
 
 let fallos = 0;
@@ -410,6 +412,29 @@ seccion("Cantidad dentro del texto");
     // Sin nombre no hay nada que apuntar: a medio teclear no sale un «kg».
     ["2 kg", "2 kg", null, null],
     ["2 kg de", "2 kg de", null, null],
+    // Con letra, como se dicta y como te lo escribe otra persona.
+    ["dos leches", "leches", 2, null],
+    ["medio kilo de carne", "carne", 0.5, "kg"],
+    ["1/4 kg de gambas", "gambas", 0.25, "kg"],
+    ["un kilo y medio de patatas", "patatas", 1.5, "kg"],
+    ["litro de leche", "leche", 1, "l"],
+    ["una docena de huevos", "huevos", 12, "ud"],
+    ["un par de pimientos", "pimientos", 2, null],
+    ["200 de jamón york", "jamón york", 200, "g"],
+    // Media sandía no es una sandía y media, y un cuarto de pollo no son 250 g.
+    ["media sandía", "media sandía", null, null],
+    ["un cuarto de pollo", "un cuarto de pollo", null, null],
+    // La cantidad aparte, detrás.
+    ["Leche, 6 l", "Leche", 6, "l"],
+    ["Leche (2)", "Leche", 2, null],
+    ["Leche: 2", "Leche", 2, null],
+    ["Leche - 2", "Leche", 2, null],
+    ["huevos, una docena", "huevos", 12, "ud"],
+    ["12 huevos camperos, 2 ud", "12 huevos camperos", 2, "ud"],
+    ["2 botes de tomate, 400 g", "botes de tomate, 400 g", 2, null],
+    ["Atún: 3 latas", "latas de atún", 3, null],
+    ["La Casera 2 botellas", "botellas de La Casera", 2, null],
+    ["atún en lata", "atún en lata", null, null],
   ];
   for (const [escrito, name, quantity, unit] of casos) {
     const r = parseQuantityFromText(escrito);
@@ -598,6 +623,9 @@ Otros
     check(`una línea: «${linea}»`, texto.endsWith(`\n\n${linea}`), texto);
   }
 }
+
+// ── Varias cosas de una vez ────────────────────────────────────────────────
+checkReadListText(check, seccion);
 
 // ── Agrupar las curas ──────────────────────────────────────────────────────
 seccion("Agrupador de curas");

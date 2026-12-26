@@ -5,22 +5,22 @@ import { Check } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { usePastedLines } from "@/hooks/use-pasted-lines";
 import { cn } from "@/lib/utils";
-import type { ParsedItem } from "@/lib/parse-quantity";
+import type { EditableList } from "../list-store";
+import type { SyncedItem } from "../list-sync";
 import type { CatalogProduct } from "../queries";
-import {
-  addedLabel,
-  findInCatalog,
-  readListEntry,
-  type AddInput,
-} from "../quick-add";
+import { addedLabel, readListEntry, toAddInput } from "../quick-add";
+import { MAX_TYPED, readPastedList, splitEntries } from "../read-list-text";
+import { addAllToList, addToList } from "./change-list";
+import { PastedListModal } from "./pasted-list-modal";
 import { ProductAutocomplete } from "./product-autocomplete";
 
 /** Cuánto se queda a la vista el «Añadido: …». */
 const ADDED_VISIBLE_MS = 5_000;
 
 /**
- * Apuntar UNA cosa: se escribe, Enter, y el campo queda listo para la siguiente.
+ * Apuntar lo que falta: se escribe, Enter, y el campo queda listo para lo siguiente.
  *
  * Aquí hubo un formulario parecido y se quitó en julio de 2026 (a1176da) porque
  * era la ÚNICA forma de añadir: montar la compra de la semana costaba teclear
@@ -32,18 +32,24 @@ const ADDED_VISIBLE_MS = 5_000;
  * Reglas del campo (L2, L8): un único campo, sin casillas para la cantidad —se
  * escribe con el nombre, «2 yogures»—; se vacía al instante y no suelta el foco,
  * para encadenar sin que se cierre el teclado.
+ *
+ * Quien lleva la lista en la cabeza escribe «leche, pan y huevos», y a quien se la
+ * mandan por WhatsApp la pega entera (dic-2026): lo primero se apunta de una vez, que
+ * se acaba de escribir, y lo segundo se repasa antes (`PastedListModal`).
  */
-export function QuickAddForm({
+export function QuickAddForm<T extends SyncedItem>({
+  list,
   catalog,
+  stock,
   onListProductIds,
-  onAdd,
   className,
 }: {
+  list: EditableList<T>;
   catalog: CatalogProduct[];
+  /** Lo que hay en casa de cada producto, para avisar al apuntarlo. */
+  stock?: Record<string, string>;
   /** Productos que ya están en la lista, para decirlo en el desplegable. */
   onListProductIds: Set<string>;
-  /** Apunta el alta. `false` = se ha sumado a lo que ya había. */
-  onAdd: (input: AddInput) => boolean;
   className?: string;
 }) {
   const inputId = useId();
@@ -56,8 +62,21 @@ export function QuickAddForm({
     (ReturnType<typeof addedLabel> & { key: number }) | null
   >(null);
   const addCount = useRef(0);
+  const [pasted, setPasted] = useState<ReturnType<
+    typeof readPastedList
+  > | null>(null);
 
-  const entry = useMemo(() => readListEntry(text, catalog), [text, catalog]);
+  const pieces = useMemo(() => splitEntries(text, catalog), [text, catalog]);
+  const last = pieces.at(-1) ?? "";
+  // Tras una coma no se busca nada: lo siguiente aún no se ha empezado a escribir.
+  const search = /[,;]\s*$/.test(text) ? "" : readListEntry(last, catalog).name;
+
+  usePastedLines(inputRef, (value) => {
+    const read = readPastedList(value, catalog);
+    if (read.entries.length === 0) return false;
+    setPasted(read);
+    return true;
+  });
 
   useEffect(() => {
     if (!added) return;
@@ -65,18 +84,22 @@ export function QuickAddForm({
     return () => clearTimeout(timer);
   }, [added]);
 
-  function add({ name, quantity, unit }: ParsedItem) {
+  /** @param chosen Producto elegido en el desplegable: es lo último que se escribía. */
+  function add(chosen?: CatalogProduct) {
     inputRef.current?.focus();
-    if (name.length === 0) return;
-
-    const input: AddInput = {
-      kind: "free",
-      name: findInCatalog(name, catalog)?.name ?? name,
-      quantity,
-      unit,
-    };
-    const isNew = onAdd(input);
+    if (pieces.length === 0) return;
+    const inputs = pieces.map((piece, i) => {
+      const product = i === pieces.length - 1 ? chosen : undefined;
+      return toAddInput(readListEntry(piece, catalog, product), catalog);
+    });
     setText("");
+    if (inputs.length > 1) {
+      setAdded(null);
+      addAllToList(list, catalog, inputs, { stock });
+      return;
+    }
+    const [input] = inputs;
+    const isNew = addToList(list, catalog, input, stock);
     // Si se ha sumado a lo que había ya lo cuenta un aviso, y decir aquí
     // «Añadido» sería contradecirlo.
     const key = (addCount.current += 1);
@@ -87,7 +110,7 @@ export function QuickAddForm({
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        add(entry);
+        add();
       }}
       className={cn("flex min-w-0 flex-col gap-1.5", className)}
     >
@@ -119,17 +142,41 @@ export function QuickAddForm({
           id={inputId}
           products={catalog}
           value={text}
-          filterValue={entry.name}
+          filterValue={search}
           onValueChange={setText}
           // Elegir del desplegable es terminar de escribir el nombre: va por el
           // mismo camino que Enter, y así también avisa de lo que ya hay en casa.
-          onSelect={(product) => add(readListEntry(text, catalog, product))}
+          onSelect={add}
           onListProductIds={onListProductIds}
           required={false}
-          placeholder="p. ej. 2 yogures"
+          maxLength={MAX_TYPED}
+          placeholder="p. ej. 2 yogures, pan"
         />
-        <Button type="submit">Añadir</Button>
+        <Button type="submit">
+          {pieces.length > 1 ? (
+            <span>
+              Añadir {pieces.length}
+              <span className="sr-only"> productos</span>
+            </span>
+          ) : (
+            "Añadir"
+          )}
+        </Button>
       </div>
+      {pasted ? (
+        <PastedListModal
+          pasted={pasted}
+          items={list.items()}
+          catalog={catalog}
+          stock={stock}
+          onAdd={(inputs) => {
+            addAllToList(list, catalog, inputs);
+            setPasted(null);
+            setText("");
+          }}
+          onClose={() => setPasted(null)}
+        />
+      ) : null}
     </form>
   );
 }

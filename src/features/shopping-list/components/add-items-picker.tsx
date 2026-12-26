@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { Check, Plus, Search, ShoppingCart, Sparkles, X } from "lucide-react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +16,9 @@ import {
   ResponsiveModalTitle,
 } from "@/components/ui/responsive-modal";
 import { ProductIcon } from "@/components/product-icon";
+import { usePastedLines } from "@/hooks/use-pasted-lines";
 import { cn } from "@/lib/utils";
+import { nameList } from "@/lib/name-list";
 import { normalizeName } from "@/lib/normalize";
 import type { ParsedItem } from "@/lib/parse-quantity";
 import {
@@ -25,7 +28,18 @@ import {
 import type { StoreCategory } from "@/features/categories/queries";
 import { withAisle } from "../grouping";
 import type { CatalogProduct, Suggestion } from "../queries";
-import { findInCatalog, readListEntry, type AddInput } from "../quick-add";
+import {
+  findInCatalog,
+  readListEntry,
+  toAddInput,
+  type AddInput,
+} from "../quick-add";
+import {
+  MAX_PASTED,
+  MAX_TYPED,
+  readPastedList,
+  splitEntries,
+} from "../read-list-text";
 import { suggestionReasonShort } from "../suggestion-reason";
 
 /** Un bloque de fichas: un pasillo del catálogo, o las sugerencias arriba. */
@@ -50,7 +64,8 @@ const RESULTS_GROUP = "__resultados__";
  * Es el alta de la compra grande: montar la semana sin teclear quince veces. Para
  * apuntar una cosa suelta está el campo de `/lista` (`QuickAddForm`). También se
  * puede teclear aquí, en el buscador: al pulsar Enter, si el nombre existe en el
- * catálogo lo marca, y si no, lo deja preparado para crearse.
+ * catálogo lo marca, y si no, lo deja preparado para crearse. Como en aquel campo,
+ * se pueden escribir o pegar varias cosas de golpe.
  *
  * Nada se apunta hasta «Añadir»: hasta entonces todo es selección.
  */
@@ -115,7 +130,7 @@ function AddItemsPicker({
   // marca Yogures, y perder el 2 por el camino no lo delata nada en pantalla.
   const [selected, setSelected] = useState<Map<string, ParsedItem>>(new Map());
   // Productos nuevos escritos en el buscador, que se crean al confirmar.
-  const [newItems, setNewItems] = useState<ParsedItem[]>([]);
+  const [newItems, setNewItems] = useState<AddInput[]>([]);
 
   const onList = useMemo(() => new Set(onListProductIds), [onListProductIds]);
 
@@ -128,8 +143,11 @@ function AddItemsPicker({
     return map;
   }, [suggestions]);
 
+  // De «leche, 2 yogures» se busca lo último, que es lo que se está escribiendo.
+  const pieces = useMemo(() => splitEntries(query, catalog), [query, catalog]);
+  const last = pieces.at(-1) ?? "";
   // L8: «2 leche» filtra por «leche», y se marca o se crea con cantidad 2.
-  const parsed = useMemo(() => readListEntry(query, catalog), [query, catalog]);
+  const parsed = useMemo(() => readListEntry(last, catalog), [last, catalog]);
   const filter = normalizeName(parsed.name);
   const searching = filter.length > 0;
   // Lo escrito, si ya es un producto. También en el otro número: con «Limón» en
@@ -208,7 +226,8 @@ function AddItemsPicker({
   const alreadyQueued = newItems.some(
     (item) => normalizeName(item.name) === filter,
   );
-  const canCreate = searching && !existing && !alreadyQueued;
+  const canCreate =
+    searching && !existing && !alreadyQueued && pieces.length === 1;
 
   // Qué cantidad se ha entendido del texto. Se dice porque el número escrito
   // desaparece del nombre al crearlo («2 yogures» → «yogures» × 2), y sin verlo
@@ -218,8 +237,61 @@ function AddItemsPicker({
       ? formatPurchaseQuantity(parsed.quantity, parsed.unit, null)
       : null;
 
+  /** Deja el foco en el buscador para poder encadenar sin cerrar el teclado. */
+  function refocus() {
+    inputRef.current?.focus();
+  }
+
+  /**
+   * Marca lo que ya existe y deja lo demás preparado para crearse. Nunca desmarca ni
+   * borra la cantidad —repetir algo no puede deshacer lo que acabas de pedir— y nunca
+   * guarda: eso lo hace «Añadir».
+   */
+  function take(entries: ParsedItem[]) {
+    const marked = new Map(selected);
+    const queued = new Map(
+      newItems.map((item) => [normalizeName(item.name), item]),
+    );
+    for (const entry of entries) {
+      const product = findInCatalog(entry.name, catalog);
+      const kept = product ? marked : queued;
+      const key = product?.id ?? normalizeName(entry.name);
+      if (entry.quantity !== null || !kept.has(key)) {
+        kept.set(key, toAddInput(entry, catalog));
+      }
+    }
+    setSelected(marked);
+    setNewItems([...queued.values()]);
+    setQuery("");
+    refocus();
+  }
+
+  /** @param chosen Producto tocado en la rejilla: es lo último que se escribía. */
+  function takeTyped(chosen?: CatalogProduct) {
+    take([
+      ...pieces.slice(0, -1).map((piece) => readListEntry(piece, catalog)),
+      readListEntry(last, catalog, chosen),
+    ]);
+  }
+
+  usePastedLines(inputRef, (text) => {
+    const { entries, isCut } = readPastedList(text, catalog);
+    if (entries.length === 0) return false;
+    take(entries.filter((entry) => !entry.doubtful));
+    const left = entries.filter((entry) => entry.doubtful);
+    if (left.length > 0) {
+      toast.info(`Sin marcar: ${nameList(left.map((entry) => entry.name))}`);
+    }
+    if (isCut) toast.info(`Solo caben ${MAX_PASTED} cosas: el resto no ha entrado`);
+    return true;
+  });
+
   function toggleProduct(product: CatalogProduct) {
-    const typed = readListEntry(query, catalog, product);
+    if (pieces.length > 1) {
+      takeTyped(product);
+      return;
+    }
+    const typed = readListEntry(last, catalog, product);
     setSelected((prev) => {
       const next = new Map(prev);
       if (!next.delete(product.id)) next.set(product.id, typed);
@@ -227,44 +299,16 @@ function AddItemsPicker({
     });
   }
 
-  /** Deja el foco en el buscador para poder encadenar sin cerrar el teclado. */
-  function refocus() {
-    inputRef.current?.focus();
-  }
-
-  function createFromQuery() {
-    setNewItems((prev) => [...prev, parsed]);
-    setQuery("");
-    refocus();
-  }
-
-  /**
-   * Enter en el buscador: si lo que has escrito ya existe, lo marca; si no, lo
-   * prepara para crearse. Nunca desmarca ni borra la cantidad —repetir Enter
-   * sobre lo mismo no puede deshacer lo que acabas de pedir— y nunca guarda: eso
-   * lo hace «Añadir».
-   */
   function handleSearchSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!searching) return;
-    if (existing) {
-      setSelected((prev) => {
-        const before = prev.get(existing.id);
-        const keep = before && parsed.quantity === null;
-        return new Map(prev).set(existing.id, keep ? before : parsed);
-      });
-      setQuery("");
-      refocus();
-      return;
-    }
-    if (canCreate) createFromQuery();
+    if (searching) takeTyped();
   }
 
   const total = selected.size + newItems.length;
 
   function submit() {
     onAdd([
-      ...newItems.map((item) => ({ kind: "free" as const, ...item })),
+      ...newItems,
       ...[...selected].map(([productId, typed]) => ({
         kind: "product" as const,
         productId,
@@ -297,7 +341,7 @@ function AddItemsPicker({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Leche, 2 yogures, tomates 1 kg…"
             autoComplete="off"
-            maxLength={120}
+            maxLength={MAX_TYPED}
             className="pr-11 pl-9"
           />
           {query ? (
@@ -356,13 +400,23 @@ function AddItemsPicker({
           </section>
         ) : null}
 
-        {canCreate ? (
+        {pieces.length > 1 ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="justify-start"
+            onClick={() => takeTyped()}
+          >
+            <Check aria-hidden />
+            Marcar los {pieces.length} productos
+          </Button>
+        ) : canCreate ? (
           <div className="flex flex-col gap-1.5">
             <Button
               type="button"
               variant="outline"
               className="justify-start"
-              onClick={createFromQuery}
+              onClick={() => takeTyped()}
             >
               <Plus aria-hidden />
               Crear «{parsed.name}»

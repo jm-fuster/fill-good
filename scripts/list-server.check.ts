@@ -17,11 +17,10 @@ import { createListStore } from "@/features/shopping-list/list-store";
 import type { SyncRequest, WireChange } from "@/features/shopping-list/outbox";
 import type { CatalogProduct } from "@/features/shopping-list/queries";
 import {
-  findInCatalog,
   itemFromRow,
   planAdd,
   readListEntry,
-  type AddInput,
+  toAddInput,
 } from "@/features/shopping-list/quick-add";
 import {
   createListSync,
@@ -540,8 +539,7 @@ export async function checkListServer(check: Check): Promise<void> {
     ["1 kg pan", "suma"], // uno de los dos no tiene unidad
   ];
   for (const [escrito, esperado] of casos) {
-    const { name, quantity, unit } = readListEntry(escrito, catalogo);
-    const input: AddInput = { kind: "free", name: findInCatalog(name, catalogo)?.name ?? name, quantity, unit };
+    const input = toAddInput(readListEntry(escrito, catalogo), catalogo);
 
     const campo = hogar(yaApuntado());
     const movil = abre(campo, catalogo);

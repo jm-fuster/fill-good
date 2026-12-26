@@ -94,7 +94,7 @@ const KEYWORD_TO_SLUG: Record<string, string> = {
   piparra: "guindilla",
   jengibre: "jengibre",
   // Carne. Ojo: "filete", "lomo" y "solomillo" son DÉBILES (ver WEAK_KEYWORDS).
-  carne: "carne", ternera: "carne", cerdo: "carne",
+  carne: "carne", ternera: "carne", vacuno: "carne", cerdo: "carne",
   "carne picada": "carne-picada", "ternera picada": "carne-picada",
   "cerdo picado": "carne-picada", "picada mixta": "carne-picada",
   filete: "carne", solomillo: "carne", lomo: "carne", conejo: "carne",

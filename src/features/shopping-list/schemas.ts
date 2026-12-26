@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { MAX_CHANGES, MAX_QUANTITY } from "./outbox";
+import { MAX_CHANGES, MAX_NAME, MAX_QUANTITY } from "./outbox";
 
 const unit = z.enum(["ud", "g", "kg", "ml", "l"]);
 
@@ -104,7 +104,7 @@ export const wireChangeSchema = z
     rev: z.number(),
     create: z
       .object({
-        name: z.string().trim().min(1).max(120),
+        name: z.string().trim().min(1).max(MAX_NAME),
         productId: z.string().uuid().nullable(),
       })
       .optional(),

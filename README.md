@@ -42,8 +42,9 @@ lateral y las hojas que suben desde abajo, diálogos centrados.
   cosa, sin IA. En una casa recién creada, la cuenta sube mientras marcas lo que
   tienes en la cocina.
 - La lista de la compra se comparte con toda la casa y los cambios llegan al
-  momento a todos los móviles. Tiene modo compra, sugiere lo que se está acabando
-  y, si va al súper alguien sin la app, se le manda escrita por WhatsApp.
+  momento a todos los móviles. Tiene modo compra y sugiere lo que se está
+  acabando. Se puede escribir «leche, pan y huevos» seguido o pegar la que te han
+  mandado y, si va al súper alguien sin la app, se le manda por WhatsApp.
 - Para la lista no hace falta cuenta. Se guarda en el navegador, se ordena por
   pasillos, se abre sin cobertura y, al crear el hogar, pasa a la suya.
 - Cada compra queda en el historial del producto, súper a súper, y la app señala
@@ -173,7 +174,7 @@ defiende una regla que ni el compilador ni el lint pueden ver:
 | Comprobación | Qué defiende |
 | --- | --- |
 | `check:fechas` | El calendario español, ejecutado en tres zonas horarias |
-| `check:lista` | La lista compartida frente a respuestas tardías, cambios cruzados y cobertura que va y viene, y el texto con el que se manda por WhatsApp |
+| `check:lista` | La lista compartida frente a respuestas tardías, cambios cruzados y cobertura que va y viene, cómo se lee lo que se escribe o se pega en ella y el texto con el que se manda por WhatsApp |
 | `check:sin-cuenta` | La lista de quien no tiene cuenta: que no se pierda nada al guardarla ni al pasarla a un hogar, y que se abra sin cobertura |
 | `check:sesion` | Lo que se le pregunta a Clerk: cuándo vale el dato que ya va en el token, que ese token se renueve si la IA tarda más de lo que dura, y que solo se ofrezca crear una cuenta, o dejar el correo en la lista de espera, si se puede |
 | `check:guardas` | Server Actions reales: no pisan lo ya cocinado ni dan por hecha una escritura que no tocó nada; guardar dos veces lo mismo en la lista no lo duplica, lo comprado hoy no hereda la fecha de lo que se acabó y cada cosa vuelve a entrar donde se guarda; lo que hace la IA no pisa lo que alguien haya cambiado mientras tanto, y si se corta la conexión ni se da por perdido ni se hace dos veces |

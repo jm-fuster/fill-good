@@ -75,6 +75,9 @@ export const QUANTITY_DELAY_MS = 600;
  */
 export const MAX_CHANGES = 50;
 
+/** Lo más largo que puede ser un nombre. */
+export const MAX_NAME = 120;
+
 /** Tope de una cantidad. Lo comprueban el editor y `POST /api/lista`. */
 export const MAX_QUANTITY = 1_000_000;
 
