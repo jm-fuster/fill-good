@@ -4,8 +4,11 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { aiProvenanceAttrs } from "@/lib/ai/provenance";
-import { AiConsentModal } from "@/features/ai-consent/components/ai-consent-modal";
-import { AI_CONSENT_REQUIRED_ERROR } from "@/features/ai-consent/version";
+import {
+  AiConsentModal,
+  AiConsentView,
+} from "@/features/ai-consent/components/ai-consent-modal";
+import { useAskConsent } from "@/features/ai-consent/use-ask-consent";
 import {
   BookmarkPlus,
   CalendarOff,
@@ -354,8 +357,7 @@ export function MenuView({
     hay algo nuevo que mirar.
   */
   const [revealKey, setRevealKey] = useState(0);
-  // Acción de IA a reintentar tras aceptar el consentimiento (null ⇒ modal cerrado).
-  const [aiConsentRetry, setAiConsentRetry] = useState<null | (() => void)>(null);
+  const consent = useAskConsent();
 
   const askMenu = useAskMenu(weekStart);
   const isBeingMade = useMenuBeingMade(weekStart, (part, answer) => {
@@ -403,30 +405,11 @@ export function MenuView({
     });
   }
 
-  async function generate(mode: "fill" | "replace") {
+  function generate(mode: "fill" | "replace") {
     setConfirmReplace(false);
-    const { needsAiConsent } = await askMenu({ kind: "week", mode });
-    // Sin consentimiento de IA: pedimos aceptar y reintentamos al aceptar.
-    // El botón de generar no vive dentro de otro modal, así que abrir este
-    // no anida ResponsiveModal.
-    if (needsAiConsent) setAiConsentRetry(() => () => void generate(mode));
-  }
-
-  /**
-   * Pide a la IA el plato del panel abierto: uno para el hueco, u otra idea para el
-   * que hay. Sin consentimiento de IA nos quedamos en el aviso por toast: abrir aquí
-   * el modal de consentimiento encadenaría dos ResponsiveModal y el segundo se
-   * cerraría solo.
-   */
-  async function generateDish() {
-    if (!editing) return;
-    const { entryId, current: name, date, slot } = editing;
-    const { needsAiConsent } = await askMenu(
-      entryId
-        ? { kind: "dish", entryId, name, date, slot }
-        : { kind: "slot", date, slot },
-    );
-    if (needsAiConsent) toast.error(AI_CONSENT_REQUIRED_ERROR);
+    // El botón de generar no vive dentro de otro modal, así que el permiso se
+    // puede pedir en el suyo sin anidar ResponsiveModal.
+    return consent.run(() => askMenu({ kind: "week", mode }));
   }
 
   /**
@@ -1075,7 +1058,6 @@ export function MenuView({
         slots={slots}
         recipes={recipes}
         generating={editing !== null && isBeingMade(partBeingEdited(editing))}
-        onGenerate={() => void generateDish()}
         onClose={() => setEditing(null)}
         onSaved={() => {
           setEditing(null);
@@ -1138,15 +1120,9 @@ export function MenuView({
       />
 
       <AiConsentModal
-        open={aiConsentRetry !== null}
-        onOpenChange={(o) => {
-          if (!o) setAiConsentRetry(null);
-        }}
-        onAccepted={() => {
-          const retry = aiConsentRetry;
-          setAiConsentRetry(null);
-          retry?.();
-        }}
+        open={consent.asking}
+        onOpenChange={(o) => !o && consent.dismiss()}
+        onAccepted={consent.accept}
       />
     </div>
   );
@@ -1158,7 +1134,6 @@ function EditEntryDrawer({
   slots,
   recipes,
   generating,
-  onGenerate,
   onClose,
   onSaved,
   onCookedChange,
@@ -1171,7 +1146,6 @@ function EditEntryDrawer({
   recipes: SavedRecipe[];
   /** La IA está con este plato: el del hueco, o la otra idea para el que hay. */
   generating: boolean;
-  onGenerate: () => void;
   onClose: () => void;
   onSaved: () => void;
   onCookedChange: (cookedAt: string | null) => void;
@@ -1194,6 +1168,14 @@ function EditEntryDrawer({
   const [mode, setMode] = useState<
     "edit" | "move" | "duplicate" | "remove" | "recipe" | "deduct"
   >("edit");
+  /*
+    El permiso para la IA también es una vista de este panel, pero no un `mode`: se
+    pone delante de la que lo ha pedido —el plato o «Cómo se cocina»— y al cerrarla
+    se vuelve a esa.
+  */
+  const consent = useAskConsent(
+    `${editing ? partBeingEdited(editing) : "cerrado"} ${mode}`,
+  );
   const [deductData, setDeductData] = useState<DeductionData | null>(null);
   // Terminado el descuento (o el «¿lo apuntamos?»), el panel se cierra con
   // refresco: el inventario ha cambiado.
@@ -1221,11 +1203,15 @@ function EditEntryDrawer({
   const duplicateTileRef = useRef<HTMLButtonElement>(null);
   const removeTileRef = useRef<HTMLButtonElement>(null);
   const recipeTileRef = useRef<HTMLButtonElement>(null);
+  /** «Otra idea» o «Generar este hueco con IA», que nunca están a la vez. */
+  const aiRef = useRef<HTMLButtonElement>(null);
   const volverA = useRef<
-    "move" | "duplicate" | "remove" | "recipe" | null
+    "move" | "duplicate" | "remove" | "recipe" | "ai" | null
   >(null);
 
   useEffect(() => {
+    // El aviso del permiso coge el foco él solo.
+    if (consent.asking) return;
     if (mode !== "edit") {
       enterModalView(viewRef.current);
       return;
@@ -1242,9 +1228,10 @@ function EditEntryDrawer({
       duplicate: duplicateTileRef,
       remove: removeTileRef,
       recipe: recipeTileRef,
+      ai: aiRef,
     }[destino];
     celda.current?.focus();
-  }, [mode]);
+  }, [mode, consent.asking]);
 
   /** «Volver» de cualquier vista: apunta a dónde devolver el foco y sale. */
   function volverAlPlato() {
@@ -1274,6 +1261,7 @@ function EditEntryDrawer({
    * lanzada para el plato de ayer sigue viva mientras abres el de hoy.
    */
   const detailRequest = useRef(0);
+  const askMenu = useAskMenu(weekStart);
   const writeSteps = useWriteSteps();
   const writingSteps = useStepsBeingWritten(
     editing?.recipeId ?? null,
@@ -1605,22 +1593,28 @@ function EditEntryDrawer({
     });
   }
 
+  /** Pide a la IA el plato: uno para el hueco, u otra idea para el que hay. */
+  async function generateDish() {
+    if (!editing) return {};
+    const { entryId, current: name, date, slot } = editing;
+    return askMenu(
+      entryId
+        ? { kind: "dish", entryId, name, date, slot }
+        : { kind: "slot", date, slot },
+    );
+  }
+
   /**
    * Escribe los pasos que le faltan al plato con IA, y los guarda. Aquí no hay
    * borrador que revisar antes de guardar, y por eso `fillRecipeDetailsAction`
    * solo rellena huecos: no rehace unos pasos que ya existan.
-   *
-   * Sin consentimiento de IA nos quedamos en el aviso por toast, igual que «Otra
-   * idea»: abrir aquí el modal de consentimiento encadenaría dos ResponsiveModal
-   * y el segundo se cerraría solo.
    */
   async function fillSteps() {
-    if (!editing?.recipeId) return;
-    const { needsAiConsent } = await writeSteps({
+    if (!editing?.recipeId) return {};
+    return writeSteps({
       id: editing.recipeId,
       name: detail?.name ?? editing.current,
     });
-    if (needsAiConsent) toast.error(AI_CONSENT_REQUIRED_ERROR);
   }
 
   // `picker` es el selector de día y hueco: lo comparten mover y duplicar. El
@@ -1638,6 +1632,18 @@ function EditEntryDrawer({
       }
     >
       <ResponsiveModalContent>
+        {consent.asking ? (
+          <AiConsentView
+            onAccepted={consent.accept}
+            onBack={() => {
+              // En «Cómo se cocina» el foco va a la vista, como al entrar en ella.
+              if (mode === "edit") volverA.current = "ai";
+              consent.dismiss();
+            }}
+          />
+        ) : (
+        // Sin sangrar a propósito: un nivel más taparía la historia de 500 líneas.
+        <>
         <ResponsiveModalHeader>
           {/*
             `capitalize` es para el rótulo del hueco («cena · martes»), así que
@@ -1859,7 +1865,7 @@ function EditEntryDrawer({
             {detail && detail.steps.length === 0 ? (
               <WriteStepsButton
                 writing={writingSteps}
-                onWrite={() => void fillSteps()}
+                onWrite={() => void consent.run(fillSteps)}
                 hintClassName="text-center"
               />
             ) : null}
@@ -1885,9 +1891,10 @@ function EditEntryDrawer({
           {isNew && !isPastDay ? (
             <div className="flex flex-col gap-2">
               <AiGenerateButton
+                ref={aiRef}
                 type="button"
                 size="lg"
-                onClick={onGenerate}
+                onClick={() => void consent.run(generateDish)}
                 loading={generating}
                 disabled={addBusy && !generating}
                 steps={SLOT_GENERATION_STEPS}
@@ -2023,9 +2030,10 @@ function EditEntryDrawer({
               ) : null}
               {canReroll ? (
                 <EntryActionTile
+                  ref={aiRef}
                   icon={RefreshCw}
                   label={generating ? "Pensando…" : "Otra idea"}
-                  onClick={onGenerate}
+                  onClick={() => void consent.run(generateDish)}
                   loading={generating}
                 />
               ) : null}
@@ -2127,6 +2135,8 @@ function EditEntryDrawer({
             </ResponsiveModalClose>
           </ResponsiveModalFooter>
         </form>
+        )}
+        </>
         )}
       </ResponsiveModalContent>
     </ResponsiveModal>

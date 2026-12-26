@@ -8,7 +8,6 @@ import {
   Check,
   ChefHat,
   ChevronDown,
-  ChevronLeft,
   ShoppingCart,
   X,
 } from "lucide-react";
@@ -29,6 +28,7 @@ import { safeAction } from "@/lib/action-error";
 import { vibrateTick } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import { AiConsentView } from "@/features/ai-consent/components/ai-consent-modal";
+import { useAskConsent } from "@/features/ai-consent/use-ask-consent";
 import type { Dish, DishIngredient } from "../cookable";
 import {
   addDishMissingToListAction,
@@ -98,7 +98,7 @@ function DishDetails({
   const [adding, startAdding] = useTransition();
   const [planning, startPlanning] = useTransition();
   const writeSteps = useWriteSteps();
-  const [askingConsent, setAskingConsent] = useState(false);
+  const consent = useAskConsent();
   const toBuy = dish.ingredients.filter(
     (i) => i.status === "missing" && !i.optional,
   );
@@ -156,24 +156,14 @@ function DishDetails({
     });
   }
 
-  async function write() {
+  function write() {
     vibrateTick();
-    const { needsAiConsent } = await writeSteps({
-      id: dish.ref.id,
-      name: dish.name,
-    });
-    setAskingConsent(needsAiConsent);
+    void consent.run(() => writeSteps({ id: dish.ref.id, name: dish.name }));
   }
 
-  if (askingConsent) {
+  if (consent.asking) {
     return (
-      <ConsentView
-        onAccepted={() => {
-          setAskingConsent(false);
-          void write();
-        }}
-        onBack={() => setAskingConsent(false)}
-      />
+      <AiConsentView onAccepted={consent.accept} onBack={consent.dismiss} />
     );
   }
 
@@ -197,7 +187,7 @@ function DishDetails({
       {dish.hasSteps || dish.ref.kind !== "seed" ? (
         <DishSteps
           dish={dish}
-          onWrite={() => void write()}
+          onWrite={write}
           cook={
             cookHref ? (
               <Button
@@ -257,40 +247,6 @@ function DishDetails({
         </ResponsiveModalClose>
       </ResponsiveModalFooter>
     </>
-  );
-}
-
-/**
- * El permiso para usar la IA, en la misma ficha y a un toque de seguir: quien no la
- * ha usado nunca es muchas veces la otra persona de la casa, y mandarla a Ajustes
- * era dejarla sin saber cómo se hace la cena.
- */
-function ConsentView({
-  onAccepted,
-  onBack,
-}: {
-  onAccepted: () => void;
-  onBack: () => void;
-}) {
-  // El botón que la abrió ya no está, y con él se iba el foco.
-  const view = useRef<HTMLDivElement>(null);
-  useEffect(() => view.current?.focus(), []);
-  return (
-    <div
-      ref={view}
-      tabIndex={-1}
-      role="group"
-      aria-label="Antes de usar la IA"
-      className="flex flex-col outline-none"
-    >
-      <AiConsentView onAccepted={onAccepted} />
-      <ResponsiveModalFooter className="pt-0">
-        <Button type="button" variant="ghost" onClick={onBack}>
-          <ChevronLeft aria-hidden />
-          Volver
-        </Button>
-      </ResponsiveModalFooter>
-    </div>
   );
 }
 

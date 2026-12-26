@@ -1,19 +1,25 @@
 "use client";
 
+import { useEffect, useRef } from "react";
+import { ChevronLeft } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
 import {
   ResponsiveModal,
   ResponsiveModalContent,
   ResponsiveModalDescription,
+  ResponsiveModalFooter,
   ResponsiveModalHeader,
   ResponsiveModalTitle,
+  enterModalView,
 } from "@/components/ui/responsive-modal";
 import { AiConsentCard } from "./ai-consent-card";
 
 /**
  * Consentimiento de IA en un overlay, para dispararlo bajo demanda cuando una
  * acción de IA devuelve `needsAiConsent` (p. ej. generar menú sin haber
- * consentido). No anidar bajo otro ResponsiveModal (ver regla del proyecto):
- * úsalo solo desde superficies que no tengan ya un modal abierto.
+ * consentido; ver `useAskConsent`). No anidar bajo otro ResponsiveModal (ver
+ * regla del proyecto): con un panel ya abierto va `AiConsentView`.
  */
 export function AiConsentModal({
   open,
@@ -27,18 +33,47 @@ export function AiConsentModal({
   return (
     <ResponsiveModal open={open} onOpenChange={onOpenChange}>
       <ResponsiveModalContent>
-        <AiConsentView onAccepted={onAccepted} />
+        <ConsentNotice onAccepted={onAccepted} />
       </ResponsiveModalContent>
     </ResponsiveModal>
   );
 }
 
 /**
- * Lo de dentro del aviso. Suelto, para quien lo necesita con un panel ya abierto:
- * ahí va como otra vista del mismo panel, porque dos modales encadenados se cierran
- * solos (la ficha de un plato, `dish-sheet.tsx`).
+ * El mismo aviso como otra vista de un panel ya abierto, porque dos modales
+ * encadenados se cierran solos. A un toque de seguir: quien no ha usado nunca la IA
+ * es muchas veces la otra persona de la casa, y mandarla a Ajustes era dejarla sin
+ * saber cómo se hace la cena.
  */
-export function AiConsentView({ onAccepted }: { onAccepted: () => void }) {
+export function AiConsentView({
+  onAccepted,
+  onBack,
+}: {
+  onAccepted: () => void;
+  onBack: () => void;
+}) {
+  const view = useRef<HTMLDivElement>(null);
+  useEffect(() => enterModalView(view.current), []);
+  return (
+    <div
+      ref={view}
+      tabIndex={-1}
+      role="group"
+      aria-label="Antes de usar la IA"
+      className="flex flex-col outline-none"
+    >
+      <ConsentNotice onAccepted={onAccepted} />
+      <ResponsiveModalFooter className="pt-0">
+        <Button type="button" variant="ghost" onClick={onBack}>
+          <ChevronLeft aria-hidden />
+          Volver
+        </Button>
+      </ResponsiveModalFooter>
+    </div>
+  );
+}
+
+function ConsentNotice({ onAccepted }: { onAccepted: () => void }) {
   return (
     <>
       <ResponsiveModalHeader className="sr-only">

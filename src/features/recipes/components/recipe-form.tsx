@@ -41,6 +41,7 @@ import { normalizeName } from "@/lib/normalize";
 import { cn } from "@/lib/utils";
 import type { UnitType } from "@/lib/supabase/types";
 import { AiConsentModal } from "@/features/ai-consent/components/ai-consent-modal";
+import { useAskConsent } from "@/features/ai-consent/use-ask-consent";
 import type { ProductStock } from "@/features/inventory/queries";
 // El botón de IA vive en `menus` porque nació allí, y se reutiliza tal cual: es
 // la firma de IA de la app (el relleno `--ai-fill` que late), y recrear ese
@@ -226,9 +227,7 @@ export function RecipeForm({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [generating, setGenerating] = useState(false);
-  const [aiConsentRetry, setAiConsentRetry] = useState<null | (() => void)>(
-    null,
-  );
+  const consent = useAskConsent();
 
   /*
     El botón de la IA vive dentro del `<fieldset disabled>` que se bloquea al
@@ -434,11 +433,12 @@ export function RecipeForm({
     }
   }
 
-  async function generateWithAi() {
+  /** Lo que no resuelve es la falta de permiso: se llama con `consent.run`. */
+  async function generateWithAi(): Promise<{ needsAiConsent?: boolean }> {
     setError(null);
     if (!name.trim()) {
       setError("Escribe primero el nombre del plato.");
-      return;
+      return {};
     }
 
     setGenerating(true);
@@ -450,19 +450,10 @@ export function RecipeForm({
         mealTypes,
         ingredients: ingredientInputs(),
       });
-      /*
-        Esta página no es un modal, así que aquí SÍ se puede abrir el de
-        consentimiento y reintentar al aceptar. Dentro de /menus, «Otra idea» solo
-        puede avisar por toast: vive en un ResponsiveModal y encadenar dos hace
-        que el segundo se cierre solo (cierre por historial de E11).
-      */
-      if (result.needsAiConsent) {
-        setAiConsentRetry(() => () => void generateWithAi());
-        return;
-      }
+      if (result.needsAiConsent) return { needsAiConsent: true };
       if (result.error || !result.details) {
         setError(result.error ?? "No se pudo escribir la receta.");
-        return;
+        return {};
       }
       applyDetails(result.details);
       toast.success("Receta escrita. Revísala antes de guardar.");
@@ -471,6 +462,7 @@ export function RecipeForm({
     } finally {
       setGenerating(false);
     }
+    return {};
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -904,7 +896,7 @@ export function RecipeForm({
           <AiGenerateButton
             ref={aiButtonRef}
             type="button"
-            onClick={generateWithAi}
+            onClick={() => void consent.run(generateWithAi)}
             loading={generating}
             disabled={pending}
             steps={RECIPE_GENERATION_STEPS}
@@ -1001,15 +993,9 @@ export function RecipeForm({
         había pedido. Nunca coincide abierta con la de eliminar.
       */}
       <AiConsentModal
-        open={aiConsentRetry !== null}
-        onOpenChange={(open) => {
-          if (!open) setAiConsentRetry(null);
-        }}
-        onAccepted={() => {
-          const retry = aiConsentRetry;
-          setAiConsentRetry(null);
-          retry?.();
-        }}
+        open={consent.asking}
+        onOpenChange={(open) => !open && consent.dismiss()}
+        onAccepted={consent.accept}
       />
     </form>
   );
