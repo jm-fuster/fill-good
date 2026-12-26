@@ -165,7 +165,7 @@ function ListRow({
           // de flex (min-width: auto) ensancharía la fila entera hasta sacar el
           // stepper y la papelera de la pantalla. Mismo patrón que la tarjeta
           // de inventario.
-          className="flex min-h-12 min-w-0 flex-1 items-center text-left text-sm"
+          className="-ml-1 flex min-h-12 min-w-0 flex-1 items-center rounded-lg pl-1 text-left text-sm -outline-offset-2"
         >
           <span
             className={cn(

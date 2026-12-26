@@ -286,7 +286,7 @@ export function AlexaSetup({
             <StepNumber>3</StepNumber>
             <div className="flex min-w-0 flex-col gap-2">
               <p className="text-sm font-medium">Dícelo al altavoz</p>
-              <p className="rounded-lg border-l-4 border-primary bg-muted/50 px-3 py-2 text-sm italic">
+              <p className="rounded-lg border-l-4 border-primary bg-muted/50 px-3 py-2 text-sm italic nivel:not-italic">
                 «Alexa, dile a mi despensa que vincule con código{" "}
                 {live && !expired ? groupCode(live.code) : "…"}»
               </p>

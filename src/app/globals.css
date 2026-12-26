@@ -404,6 +404,24 @@
   fieldset {
     min-inline-size: 0;
   }
+  /* La cruz de borrar de un buscador (`type="search"`) la dibuja el navegador, y Chrome
+     la pinta en azul. Aquí es la misma cruz que en el resto de la app, en el color del
+     texto secundario, y con sitio para el dedo. */
+  ::-webkit-search-cancel-button {
+    appearance: none;
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-inline-end: -0.75rem;
+    background-color: var(--muted-foreground);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E")
+      center / 1rem no-repeat;
+    cursor: pointer;
+    /* El alto contraste de Windows cambia los fondos por el de la página, y la cruz es
+       un fondo: sin esto desaparecía. */
+    @media (forced-colors: active) {
+      background-color: ButtonText;
+    }
+  }
   /* Focus visible global para elementos sin ring propio de componente */
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-ring;

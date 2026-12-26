@@ -154,9 +154,13 @@ html[data-look="nivel"] {
   scrollbar-color: var(--input) transparent;
 }
 
-/* Fuera de la impresora, que siempre va en claro (ver el final de `globals.css`). */
+/* Fuera de la impresora, que siempre va en claro (ver el final de `globals.css`). El
+   segundo selector es para lo que se pone en oscuro solo en su recuadro, como el escáner
+   de tickets: sin él cogía los colores de `.dark`, que son los del aspecto anterior, y
+   salía en verde. */
 @media not print {
-  html.dark[data-look="nivel"] {
+  html.dark[data-look="nivel"],
+  html[data-look="nivel"] .dark {
     --background: #1a0b23;
     --foreground: #f8effc;
     --card: #2d173a;

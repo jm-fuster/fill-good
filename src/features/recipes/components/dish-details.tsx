@@ -82,7 +82,7 @@ export function DishDetails({
             </>
           ) : null}
           Para {servings}
-          {dish.prepMinutes !== null ? ` · ${dish.prepMinutes} min` : ""}.
+          {dish.prepMinutes !== null ? ` · ${dish.prepMinutes}\u00a0min` : ""}.
         </ResponsiveModalDescription>
         {facts}
       </ResponsiveModalHeader>

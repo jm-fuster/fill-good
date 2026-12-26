@@ -188,7 +188,7 @@ export function PushCard() {
         ) : (
           <>
             <div className="flex items-center justify-between gap-3">
-              <Label htmlFor="push-enabled" className="flex flex-col gap-0.5">
+              <Label htmlFor="push-enabled" className="flex flex-col items-start gap-0.5">
                 <span>Activar en este dispositivo</span>
                 <span className="text-sm font-normal text-muted-foreground">
                   {enabled ? "Recibiendo avisos aquí" : "Desactivadas"}
@@ -211,7 +211,7 @@ export function PushCard() {
                   >
                     <Label
                       htmlFor={`pref-${p.key}`}
-                      className="flex flex-col gap-0.5 font-normal"
+                      className="flex flex-col items-start gap-0.5 font-normal"
                     >
                       <span>{p.label}</span>
                       <span className="text-sm text-muted-foreground">

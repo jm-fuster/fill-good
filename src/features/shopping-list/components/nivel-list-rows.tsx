@@ -135,7 +135,7 @@ function NivelListRow({
           // La etiqueta tapa el texto de dentro, así que el total va también aquí.
           aria-label={total ? `Editar ${item.name} ${total}` : `Editar ${item.name}`}
           onClick={() => onEdit(item)}
-          className="flex min-w-0 flex-1 items-center self-stretch text-left leading-tight font-medium"
+          className="-ml-1.5 flex min-w-0 flex-1 items-center self-stretch rounded-control pl-1.5 text-left leading-tight font-medium -outline-offset-2"
         >
           <span
             className={cn(

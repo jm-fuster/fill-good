@@ -867,10 +867,13 @@ export function MenuView({
                               />
                             ) : null}
                             {/* Resuelto se atenúa, no se tacha: un plato tachado
-                                se lee como "eliminado". */}
+                                se lee como "eliminado". Y una palabra que no
+                                cabe se parte con su guion: en escritorio la
+                                columna mide 72 px y a «Espaguetis» se le
+                                cortaba la «s». */}
                             <span
                               className={cn(
-                                "line-clamp-2 print:line-clamp-none",
+                                "line-clamp-2 hyphens-auto break-words print:line-clamp-none",
                                 (cooked || skipped) &&
                                   "text-muted-foreground print:text-inherit",
                               )}
