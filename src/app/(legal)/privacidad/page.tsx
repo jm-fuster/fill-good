@@ -392,8 +392,8 @@ export default function PrivacidadPage() {
           </li>
           <li>
             Una cookie propia, <strong>«look»</strong> (dura un año), que
-            recuerda que has elegido el aspecto nuevo en Ajustes. Solo se crea si
-            lo eliges, y se borra al volver al de siempre.
+            recuerda que has vuelto al aspecto anterior en Ajustes. Solo se crea
+            si lo eliges, y se borra al volver al nuevo.
           </li>
           <li>
             Cuatro cookies propias que recuerdan que has aplazado uno de los

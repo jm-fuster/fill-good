@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Sin conexión" };
 export default function OfflinePage() {
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 py-10 text-center">
-      <div className="flex size-14 items-center justify-center rounded-full bg-muted text-muted-foreground">
+      <div className="flex size-14 items-center justify-center rounded-control bg-muted text-muted-foreground">
         <WifiOff className="size-7" aria-hidden />
       </div>
       <div>

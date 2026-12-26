@@ -8,7 +8,6 @@ import { toast } from "sonner";
 
 import { ActionBar } from "@/components/layout/action-bar";
 import { EmptyState } from "@/components/layout/empty-state";
-import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AddItemsModal } from "@/features/shopping-list/components/add-items-picker";
@@ -22,6 +21,7 @@ import {
   type RenamedLine,
 } from "@/features/shopping-list/components/edit-list-item-drawer";
 import { ListRows } from "@/features/shopping-list/components/list-rows";
+import { NivelListTop } from "@/features/shopping-list/components/nivel-list-top";
 import { QuickAddForm } from "@/features/shopping-list/components/quick-add-form";
 import { SendListButton } from "@/features/shopping-list/components/send-list-button";
 import { withAisle } from "@/features/shopping-list/grouping";
@@ -108,17 +108,12 @@ export function LocalListView({ signUpOpen }: { signUpOpen: boolean }) {
   }
 
   return (
-    <>
-      <PageHeader
-        title="Lista de la compra"
-        description={
-          canSave
-            ? "Se guarda en este dispositivo."
-            : "Este navegador no deja guardarla: se perderá al cerrar la página."
-        }
-        action={<SendListButton pending={pending} className="-my-1.5" />}
-      />
-      <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4">
+      <NivelListTop
+        action={<SendListButton pending={pending} />}
+        pending={pending.length}
+        total={rows === null ? null : items.length}
+      >
         {/* Aquí no hay FAB: quien llega por primera vez no sabe que un «+» suelto
             abre el catálogo, y sin barra de navegación hay sitio para decirlo. */}
         <div className="flex flex-col gap-2 md:flex-row md:items-end print:hidden">
@@ -133,88 +128,94 @@ export function LocalListView({ signUpOpen }: { signUpOpen: boolean }) {
             Añadir varios
           </Button>
         </div>
+      </NivelListTop>
 
-        <div
-          ref={listRef}
-          tabIndex={-1}
-          className="flex flex-col gap-4 outline-none"
-        >
-          {rows === null ? (
-            <div className="flex flex-col gap-2" aria-hidden>
-              {[0, 1, 2, 3].map((row) => (
-                <Skeleton key={row} className="h-12 w-full rounded-lg" />
-              ))}
-            </div>
-          ) : items.length === 0 ? (
-            <EmptyState
-              icon={ShoppingCart}
-              title="La lista está vacía"
-              description="Escribe arriba lo que necesites o elige varios productos de una vez. Se colocan solos por pasillos."
-            />
-          ) : (
-            <>
-              <div className="flex items-center justify-between gap-1">
-                <p className="text-xs font-medium text-muted-foreground">
-                  {items.length} producto{items.length === 1 ? "" : "s"}
-                </p>
-                <Button
-                  variant="ghost"
-                  onClick={() => setGrouped(!grouped)}
-                  aria-pressed={grouped}
-                >
-                  {grouped ? <List aria-hidden /> : <Layers aria-hidden />}
-                  {grouped ? "Sin agrupar" : "Agrupar"}
-                </Button>
-              </div>
-              <ListRows
-                pending={pending}
-                done={done}
-                grouped={grouped}
-                onToggle={toggle}
-                onEdit={setEditItem}
-                onRemove={(id) => removeFromList(localList, id)}
-                onStep={localList.step}
-              />
-            </>
-          )}
-        </div>
-
-        {done.length > 0 ? (
-          <ActionBar flush>
-            <Button size="lg" onClick={finish}>
-              <ShoppingCart aria-hidden />
-              Finalizar compra ({done.length})
-            </Button>
-          </ActionBar>
+      <div className="flex min-h-11 items-center justify-between gap-3 print:hidden">
+        <p className="text-sm text-pretty text-muted-foreground">
+          {canSave
+            ? "La lista se guarda en este dispositivo."
+            : "Este navegador no deja guardar la lista: se perderá al cerrar la página."}
+        </p>
+        {items.length > 0 ? (
+          <Button
+            variant="ghost"
+            onClick={() => setGrouped(!grouped)}
+            aria-pressed={grouped}
+            className="shrink-0 max-md:w-11 max-md:px-0"
+          >
+            {grouped ? <List aria-hidden /> : <Layers aria-hidden />}
+            <span className="max-md:sr-only">
+              {grouped ? "Sin agrupar" : "Agrupar"}
+            </span>
+          </Button>
         ) : null}
-
-        {items.length > 0 || finished ? (
-          <AccountOffer signUpOpen={signUpOpen} hasItems={items.length > 0} />
-        ) : null}
-
-        {editItem ? (
-          <EditListItemDrawer
-            list={localList}
-            item={editItem}
-            open
-            onOpenChange={(open) => {
-              if (!open) setEditItem(null);
-            }}
-            onRename={rename}
-            onRemove={(id) => removeFromList(localList, id)}
-          />
-        ) : null}
-
-        <AddItemsModal
-          open={adding}
-          onOpenChange={setAdding}
-          catalog={LOCAL_CATALOG}
-          aisles={LOCAL_AISLES}
-          suggestions={[]}
-          onListProductIds={[...onListProductIds]}
-          onAdd={(inputs) => addAllToList(localList, LOCAL_CATALOG, inputs)}
-        />
       </div>
-    </>
+
+      <div
+        ref={listRef}
+        tabIndex={-1}
+        className="flex flex-col gap-4 outline-none"
+      >
+        {rows === null ? (
+          <div className="flex flex-col gap-2" aria-hidden>
+            {[0, 1, 2, 3].map((row) => (
+              <Skeleton key={row} className="h-12 w-full rounded-lg" />
+            ))}
+          </div>
+        ) : items.length === 0 ? (
+          <EmptyState
+            icon={ShoppingCart}
+            title="La lista está vacía"
+            description="Escribe arriba lo que necesites o elige varios productos de una vez. Se colocan solos por pasillos."
+          />
+        ) : (
+          <ListRows
+            pending={pending}
+            done={done}
+            grouped={grouped}
+            onToggle={toggle}
+            onEdit={setEditItem}
+            onRemove={(id) => removeFromList(localList, id)}
+            onStep={localList.step}
+          />
+        )}
+      </div>
+
+      {done.length > 0 ? (
+        <ActionBar flush>
+          <Button size="lg" onClick={finish}>
+            <ShoppingCart aria-hidden />
+            Finalizar compra ({done.length})
+          </Button>
+        </ActionBar>
+      ) : null}
+
+      {items.length > 0 || finished ? (
+        <AccountOffer signUpOpen={signUpOpen} hasItems={items.length > 0} />
+      ) : null}
+
+      {editItem ? (
+        <EditListItemDrawer
+          list={localList}
+          item={editItem}
+          open
+          onOpenChange={(open) => {
+            if (!open) setEditItem(null);
+          }}
+          onRename={rename}
+          onRemove={(id) => removeFromList(localList, id)}
+        />
+      ) : null}
+
+      <AddItemsModal
+        open={adding}
+        onOpenChange={setAdding}
+        catalog={LOCAL_CATALOG}
+        aisles={LOCAL_AISLES}
+        suggestions={[]}
+        onListProductIds={[...onListProductIds]}
+        onAdd={(inputs) => addAllToList(localList, LOCAL_CATALOG, inputs)}
+      />
+    </div>
   );
 }

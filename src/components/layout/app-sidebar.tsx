@@ -18,7 +18,7 @@ import {
 import { isNavItemActive, SIDEBAR_ITEMS } from "@/components/layout/nav-items";
 import { NavLinkIcon } from "@/components/layout/nav-link-icon";
 import { useNavListCount } from "@/components/layout/nav-list-count";
-import { NivelLogo, NivelMark } from "@/components/layout/nivel-logo";
+import { NivelLogo } from "@/components/layout/nivel-logo";
 import { useOptimisticNav } from "@/components/layout/use-optimistic-nav";
 import { useLook } from "@/components/look-provider";
 
@@ -63,27 +63,23 @@ export function AppSidebar() {
             href="/hoy"
             className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 py-1 transition-colors hover:bg-sidebar-accent group-data-[collapsible=icon]:px-0"
           >
+            {/* Desplegado, el nombre; plegado, el icono, que es su F. Nunca los dos,
+                o saldría dos veces. */}
             {nivel ? (
-              <>
-                <NivelLogo className="h-9 text-ink group-data-[collapsible=icon]:hidden" />
-                <NivelMark className="hidden size-7 shrink-0 group-data-[collapsible=icon]:block" />
-              </>
+              <NivelLogo className="h-9 text-ink group-data-[collapsible=icon]:hidden" />
             ) : (
-              <>
-                {/* eslint-disable-next-line @next/next/no-img-element -- marca estática SVG local */}
-                <img
-                  src="/brand/fillgood-logo.svg"
-                  alt=""
-                  width={28}
-                  height={28}
-                  className="size-7 shrink-0 rounded-md"
-                  aria-hidden
-                />
-                <span className="font-heading text-lg font-semibold tracking-tight text-sidebar-foreground group-data-[collapsible=icon]:hidden">
-                  Fill Good
-                </span>
-              </>
+              <span className="px-1 font-heading text-lg font-semibold tracking-tight text-sidebar-foreground group-data-[collapsible=icon]:hidden">
+                Fill Good
+              </span>
             )}
+            {/* eslint-disable-next-line @next/next/no-img-element -- marca estática SVG local */}
+            <img
+              src="/brand/fillgood-logo.svg"
+              alt="Fill Good"
+              width={28}
+              height={28}
+              className="hidden size-7 shrink-0 group-data-[collapsible=icon]:block"
+            />
           </Link>
           <SidebarTrigger
             aria-label="Mostrar u ocultar el menú lateral"

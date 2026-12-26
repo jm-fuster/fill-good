@@ -466,10 +466,6 @@ export default function StyleguidePage() {
                 <code>prose</code> — <code>md:max-w-2xl</code>, solo para texto
                 largo fuera de la app (páginas legales).
               </li>
-              <li>
-                <code>narrow</code> — <code>max-w-lg</code>, solo para bloques
-                estrechos de la landing (FAQ).
-              </li>
             </ul>
             <div className="mt-3 flex flex-col gap-2" aria-hidden>
               <div className="h-8 w-full rounded-lg bg-muted text-center text-xs leading-8">
@@ -477,9 +473,6 @@ export default function StyleguidePage() {
               </div>
               <div className="mx-auto h-8 w-full max-w-[16rem] rounded-lg bg-muted text-center text-xs leading-8">
                 prose
-              </div>
-              <div className="mx-auto h-8 w-full max-w-[8rem] rounded-lg bg-muted text-center text-xs leading-8">
-                narrow
               </div>
             </div>
           </div>

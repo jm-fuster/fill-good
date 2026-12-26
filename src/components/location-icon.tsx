@@ -21,7 +21,7 @@ export function LocationIcon({
 }: {
   location: LocationType;
   size?: number;
-  /** En Nivel, lo lleno que está. Con el aspecto de siempre no se ve. */
+  /** En Nivel, lo lleno que está. Con el aspecto anterior no se ve. */
   level?: number;
 }) {
   const nivel = useLook() === "nivel";

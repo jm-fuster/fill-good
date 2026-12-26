@@ -10,7 +10,7 @@ import { useEffect } from "react";
  * Excepción deliberada a la regla de "solo tokens semánticos": aquí Tailwind y
  * los tokens de globals.css NO están garantizados (el layout que los inyecta es
  * justo el que ha fallado), por eso se usan estilos en línea autocontenidos.
- * Los valores coinciden con el tema de la marca (ver manifest.ts / globals.css).
+ * Los valores son los de Nivel (ver nivel.css).
  */
 export default function GlobalError({
   error,
@@ -39,11 +39,11 @@ export default function GlobalError({
           textAlign: "center",
           fontFamily:
             "system-ui, -apple-system, Segoe UI, Roboto, sans-serif",
-          background: "#f7faf8",
-          color: "#151e19",
+          background: "#f7f0fa",
+          color: "#2b1236",
         }}
       >
-        <style>{`@media (prefers-color-scheme: dark){body{background:#151e19 !important;color:#f7faf8 !important}}`}</style>
+        <style>{`@media (prefers-color-scheme: dark){body{background:#1a0b23 !important;color:#f8effc !important}button{background:#e6cbf3 !important;color:#2b1236 !important}}`}</style>
         <h1 style={{ fontSize: "1.25rem", fontWeight: 600, margin: 0 }}>
           No se pudo cargar
         </h1>
@@ -65,9 +65,9 @@ export default function GlobalError({
           style={{
             height: "2.75rem",
             padding: "0 1.25rem",
-            borderRadius: "0.5rem",
+            borderRadius: "6px 6px 22px 22px",
             border: "none",
-            background: "#127a4e",
+            background: "#4a1d63",
             color: "#ffffff",
             fontSize: "0.875rem",
             fontWeight: 500,

@@ -1,119 +1,102 @@
+import type { CSSProperties } from "react";
+
 import { PageContainer } from "@/components/layout/page-container";
 import { cn } from "@/lib/utils";
-import { Reveal } from "./reveal";
+import { FillOnView } from "./fill-on-view";
+import { SectionTitle } from "./section-title";
 
 // datos de ejemplo: precio de un producto a lo largo de varios meses (sube).
 const SERIES = [8.1, 8.45, 8.3, 8.95, 9.25, 9.1, 9.7, 9.95];
 
-// datos de ejemplo: mismo producto hoy en tres súpers; el más barato en verde.
+/**
+ * Lo que marca un vaso lleno, en euros. El fondo es el cero: con la escala cortada, que
+ * es lo que hacía la línea que había antes, un 20 % de subida parecía el doble.
+ */
+const FULL = 11;
+
+// datos de ejemplo: mismo producto hoy en tres súpers.
 // Tiendas ficticias a propósito: con cadenas reales, unos precios inventados
 // se leerían como un dato sobre ellas.
 const PRICE_ROWS = [
-  { chain: "Súper A", price: "9,85 €", cheapest: false },
-  { chain: "Súper B", price: "10,20 €", cheapest: false },
-  { chain: "Súper C", price: "9,49 €", cheapest: true },
+  { chain: "Súper C", price: 9.49, cheapest: true },
+  { chain: "Súper A", price: 9.85, cheapest: false },
+  { chain: "Súper B", price: 10.2, cheapest: false },
 ];
 
-const VIEW_W = 320;
-const VIEW_H = 120;
-const PAD = 12;
-
-/** Construye la polilínea del sparkline a partir de la serie (en servidor). */
-function buildSparkline(values: number[]) {
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = max - min || 1;
-  const innerW = VIEW_W - PAD * 2;
-  const innerH = VIEW_H - PAD * 2;
-  const points = values.map((value, i) => {
-    const x = PAD + (i / (values.length - 1)) * innerW;
-    const y = PAD + (1 - (value - min) / span) * innerH;
-    return [x, y] as const;
-  });
-  const line = points
-    .map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`)
-    .join(" ");
-  const area = `${line} L${(PAD + innerW).toFixed(1)} ${VIEW_H - PAD} L${PAD} ${VIEW_H - PAD} Z`;
-  const last = points[points.length - 1];
-  return { line, area, last };
-}
+const euros = (value: number) => `${value.toFixed(2).replace(".", ",")} €`;
 
 export function PriceSpotlight() {
-  const { line, area, last } = buildSparkline(SERIES);
+  const first = SERIES[0];
+  const last = SERIES[SERIES.length - 1];
 
   return (
-    <section className="w-full border-t border-border bg-muted py-16 md:py-24">
+    <section className="w-full bg-muted py-16 md:py-24">
       <PageContainer className="px-4 sm:px-6">
-        <div className="grid items-center gap-8 lg:grid-cols-2 lg:gap-12">
-          <Reveal className="lg:order-2">
-            <h2 className="font-heading text-3xl font-semibold tracking-tight text-balance md:text-4xl">
+        <div className="grid items-center gap-9 lg:grid-cols-[6fr_5fr] lg:gap-14">
+          <div className="lg:order-2">
+            <SectionTitle>
               Tus tickets se convierten en tu historial de precios
-            </h2>
+            </SectionTitle>
             <p className="mt-4 max-w-[48ch] text-lg text-pretty text-muted-foreground">
               Cada ticket guarda lo que pagaste y dónde. Fill Good compara tus
               súpers y te avisa cuando algo sube.
             </p>
-          </Reveal>
+          </div>
 
-          <Reveal delayMs={80} className="lg:order-1">
-            <figure className="rounded-xl border border-border bg-card p-5">
-              <figcaption className="flex items-baseline justify-between gap-2">
-                <span className="font-medium">Aceite de oliva 1 L</span>
-                <span className="text-xs text-muted-foreground">
+          <FillOnView className="lg:order-1">
+            <figure className="rounded-xl bg-card p-5 sm:p-8">
+              <figcaption>
+                <span className="block text-lg font-semibold">Aceite de oliva 1 L</span>
+                <span className="block text-sm text-muted-foreground">
                   Precio, últimos meses
                 </span>
               </figcaption>
 
-              <svg
-                aria-hidden
-                viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
-                className="mt-3 w-full"
-                preserveAspectRatio="none"
+              <div
+                role="img"
+                aria-label={`De ${euros(first)} a ${euros(last)} en ${SERIES.length} meses.`}
+                className="mt-6"
               >
-                <path d={area} className="fill-chart-3/10" />
-                <path
-                  d={line}
-                  fill="none"
-                  strokeWidth={2.5}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="stroke-chart-3"
-                />
-                <circle
-                  cx={last[0]}
-                  cy={last[1]}
-                  r={3.5}
-                  className="fill-chart-3"
-                />
-              </svg>
+                <div className="flex justify-between font-bold tabular-nums">
+                  <span>{euros(first)}</span>
+                  <span>{euros(last)}</span>
+                </div>
+                <div className="mt-2 flex gap-1.5 sm:gap-3">
+                  {SERIES.map((price, i) => (
+                    <span
+                      key={i}
+                      className="h-36 flex-1 rounded-b-[12px] border-3 border-t-0 border-ink bg-[linear-gradient(to_top,var(--n-liquid)_calc(var(--n-level)*100%),var(--n-glass)_0)] transition-[--n-level] duration-800 ease-[cubic-bezier(0.3,1.1,0.5,1)] sm:h-44 sm:rounded-b-[18px]"
+                      style={{ "--n-level": price / FULL } as CSSProperties}
+                    />
+                  ))}
+                </div>
+              </div>
 
-              <ul className="mt-4 space-y-2">
-                {PRICE_ROWS.map((row) => (
+              <ul className="mt-6 divide-y divide-border">
+                {PRICE_ROWS.map(({ chain, price, cheapest }) => (
                   <li
-                    key={row.chain}
-                    className="flex items-center justify-between gap-2 text-sm"
+                    key={chain}
+                    className="flex min-h-11 items-center gap-2.5 py-2 last:pb-0"
                   >
-                    <span className="text-muted-foreground">{row.chain}</span>
-                    <span className="flex items-baseline gap-2">
-                      {row.cheapest ? (
-                        <span className="text-xs text-success">más barato</span>
-                      ) : null}
-                      <span
-                        className={cn(
-                          "font-mono",
-                          row.cheapest
-                            ? "font-medium text-success"
-                            : "text-foreground",
-                        )}
-                      >
-                        {row.price}
+                    <span className={cn(cheapest && "font-semibold")}>{chain}</span>
+                    {cheapest ? (
+                      <span className="rounded-tag bg-liquid px-2.5 pt-0.5 pb-1 text-xs font-semibold text-on-liquid">
+                        más barato
                       </span>
+                    ) : null}
+                    <span
+                      className={cn(
+                        "ml-auto tabular-nums",
+                        cheapest ? "font-bold" : "text-muted-foreground",
+                      )}
+                    >
+                      {euros(price)}
                     </span>
                   </li>
                 ))}
               </ul>
             </figure>
-          </Reveal>
+          </FillOnView>
         </div>
       </PageContainer>
     </section>

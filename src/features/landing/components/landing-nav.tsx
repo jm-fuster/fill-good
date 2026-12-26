@@ -1,16 +1,24 @@
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
+import { NivelLogo } from "@/components/layout/nivel-logo";
 import { PageContainer } from "@/components/layout/page-container";
 import { StartListButton } from "@/features/local-list/components/start-list-button";
 import { accountUrl } from "@/lib/account-url";
 import { isSignUpOpen } from "@/lib/sign-up";
+
+/** El botón lleno, que sobre la jarra es el del líquido. */
+const FULL = "hidden bg-liquid text-on-liquid hover:bg-liquid/85 sm:inline-flex";
 
 /**
  * Cabecera fija de la landing. Una sola línea siempre; sin menú hamburguesa
  * (no hay más navegación que entrar / registrarse). En móvil solo se muestra
  * "Iniciar sesión"; el CTA primario vive en el hero, a un pulgar de distancia. Con el
  * registro cerrado, el CTA es la lista.
+ *
+ * Es del color de la jarra y no lleva borde: en la portada, que empieza por ella, son
+ * una sola pieza. Las páginas que la montan ponen el mismo en la barra del navegador
+ * (`themeColor`).
  *
  * @param back En una página que ya hace algo (la lista sin cuenta): adónde se va
  *   después de entrar. Ahí la acción principal es la suya, y la cuenta va en segundo
@@ -19,7 +27,7 @@ import { isSignUpOpen } from "@/lib/sign-up";
 export async function LandingNav({ back }: { back?: string }) {
   const signUpOpen = await isSignUpOpen();
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-border bg-background/85 backdrop-blur">
+    <header className="sticky top-0 z-40 w-full bg-jar text-on-jar print:static">
       <PageContainer className="flex h-16 items-center justify-between px-4 sm:px-6">
         {/*
           La marca es la vuelta al inicio. Esta cabecera la comparten las
@@ -29,24 +37,17 @@ export async function LandingNav({ back }: { back?: string }) {
         */}
         <Link
           href="/"
-          className="-ml-1 flex min-h-11 items-center gap-2 rounded-lg px-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="-ml-1.5 flex min-h-11 items-center rounded-lg px-1.5 outline-none focus-visible:ring-3 focus-visible:ring-liquid"
         >
-          {/* eslint-disable-next-line @next/next/no-img-element -- marca estática SVG local */}
-          <img
-            src="/brand/fillgood-logo.svg"
-            alt=""
-            width={32}
-            height={32}
-            className="size-8 shrink-0 rounded-md"
-            aria-hidden
-          />
-          <span className="font-heading text-lg font-semibold tracking-tight">
-            Fill Good
-          </span>
+          <NivelLogo className="h-8 w-auto" />
         </Link>
 
         <nav aria-label="Accesos" className="flex items-center gap-2">
-          <Button asChild variant="ghost">
+          <Button
+            asChild
+            variant="ghost"
+            className="hover:bg-on-jar/12 hover:text-on-jar focus-visible:ring-liquid"
+          >
             {back ? (
               <a href={accountUrl("/sign-in", back)}>Iniciar sesión</a>
             ) : (
@@ -57,7 +58,11 @@ export async function LandingNav({ back }: { back?: string }) {
             <Button
               asChild
               variant={back ? "outline" : "default"}
-              className="hidden sm:inline-flex"
+              className={
+                back
+                  ? "hidden border-on-jar/45 bg-transparent text-on-jar hover:bg-on-jar/12 hover:text-on-jar sm:inline-flex"
+                  : FULL
+              }
             >
               {back ? (
                 <a href={accountUrl("/sign-up", back)}>Crear cuenta gratis</a>
@@ -67,7 +72,7 @@ export async function LandingNav({ back }: { back?: string }) {
             </Button>
           ) : null}
           {!signUpOpen && !back ? (
-            <StartListButton size="default" className="hidden sm:inline-flex" />
+            <StartListButton size="default" className={FULL} />
           ) : null}
         </nav>
       </PageContainer>

@@ -1,6 +1,11 @@
+import type { Viewport } from "next";
+
 import { PageContainer } from "@/components/layout/page-container";
 import { LandingFooter } from "@/features/landing/components/landing-footer";
 import { LandingNav } from "@/features/landing/components/landing-nav";
+import { JAR } from "@/lib/look";
+
+export const viewport: Viewport = { themeColor: JAR };
 
 /**
  * Shell de las páginas legales públicas (/privacidad, /terminos): misma

@@ -1,15 +1,15 @@
 /*
- * Nivel, la identidad nueva. Se enciende en Ajustes y solo la ve quien la enciende
- * (`lib/look.ts`).
+ * Nivel, la identidad de la casa. Está en todas las páginas, salvo para quien haya
+ * vuelto en Ajustes al aspecto anterior, y solo dentro de la app (`lib/look.ts`).
  *
  * La casa es una jarra medidora: el contorno va en berenjena, lo que hay dentro en
  * amarillo, la altura dice cuánto queda y el líquido solo cambia de color si corre
  * prisa.
  *
- * Todo cuelga de la marca que pone `LookProvider` en `<html>`; sin ella este archivo no
+ * Todo cuelga de la marca que lleva `<html>` (`LookProvider`); sin ella este archivo no
  * cambia nada. Tiene que ir ahí: estuvo dentro de la página, buscada con `html:has()`,
  * y el navegador repasaba todos los estilos con cada nodo que entraba o salía. Marcar
- * algo en la lista tardaba más del doble, también con Nivel apagado.
+ * algo en la lista tardaba más del doble, también sin Nivel.
  *
  * Contraste WCAG 2.2 AA comprobado en los dos temas, como en `globals.css`: el texto
  * no baja de 4,6 sobre ninguna superficie.
@@ -45,6 +45,14 @@
   --color-on-liquid: var(--n-on-liquid);
   --color-jar: var(--n-jar);
   --color-on-jar: var(--n-on-jar);
+
+  /* La jarra de la portada, que se llena al llegar. */
+  --animate-pour: pour 1.1s cubic-bezier(0.3, 1.1, 0.5, 1) 0.2s backwards;
+  @keyframes pour {
+    from {
+      --n-level: 0;
+    }
+  }
 }
 
 /* Un botón encima de la jarra, que es oscura en los dos temas. */
@@ -72,6 +80,13 @@
 }
 @utility rounded-fab {
   border-radius: 8px 8px 28px 28px;
+}
+
+/* Los dibujos encima de la jarra, que es oscura en los dos temas. */
+@utility drawings-on-jar {
+  --n-ink: var(--n-on-jar);
+  --n-glass: color-mix(in srgb, var(--n-on-jar) 14%, transparent);
+  --n-sunk: var(--n-jar);
 }
 
 html[data-look="nivel"] {
@@ -241,7 +256,7 @@ html[data-look="nivel"] {
         border-radius: 4px 4px 16px 16px;
       }
     }
-    /* La letra es más ancha que la de siempre, y a 320 px «Finalizar compra (5) →
+    /* La letra es más ancha que la anterior, y a 320 px «Finalizar compra (5) →
        inventario» se salía de su botón. */
     @media (width < 22rem) {
       [data-slot="button"][data-size="lg"] {

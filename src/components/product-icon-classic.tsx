@@ -31,12 +31,13 @@ export type ProductIconProps = {
 };
 
 /**
- * Icono de producto (L16). Renderiza el SVG a color del registro (Fluent Emoji Flat,
- * MIT), o el emoji de la categoría como reserva si el hogar usa uno personalizado.
- * Sin interactividad ni estado: sirve tanto en Server como en Client Components.
+ * El icono de producto del aspecto anterior (L16). Renderiza el SVG a color del
+ * registro (Fluent Emoji Flat, MIT), o el emoji de la categoría como reserva si el
+ * hogar usa uno personalizado. Sin interactividad ni estado: sirve tanto en Server
+ * como en Client Components.
  *
- * Dentro de la app se usa `ProductIcon` (`product-icon.tsx`), que elige entre este
- * y el de Nivel. Directo, solo en la portada y en el styleguide.
+ * No se usa directo: lo elige `ProductIcon` (`product-icon.tsx`) para quien haya
+ * vuelto a ese aspecto.
  *
  * El color es INTRÍNSECO: cada SVG trae sus rellenos, así que pasar `text-*` en
  * `className` no tiñe nada (solo afectaría al emoji de reserva). Para atenuar un

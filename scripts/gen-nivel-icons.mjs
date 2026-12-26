@@ -20,8 +20,8 @@
 // o detrás de una pieza cerrada se quedan como están, y es donde tiene que ir lo
 // que asoma por fuera (el tallo de una hoja) o lo que va sobre un tapón.
 //
-// Hay un dibujo por cada icono del catálogo (`../slugs.ts`), y tres por los sitios
-// de casa. En la lista de la compra el dibujo es la casilla: el recipiente tiene
+// Hay un dibujo por cada icono del catálogo (`../slugs.ts`), tres por los sitios de
+// casa y el ticket de la portada. En la lista de la compra el dibujo es la casilla: el recipiente tiene
 // que ser grande, o no se nota si algo está cogido.
 //
 // Falla si falta uno o si sobra, y por dos cosas que no se ven al dibujar: lo que
@@ -53,6 +53,8 @@ const SMALL_SIZES = 0.5;
 const VESSEL_PREFIX = "envase-";
 /** Los sitios de casa (`location-icon.tsx`), que no están en el catálogo. */
 const PLACES = ["nevera", "congelador", "despensa"];
+/** Los que solo salen en la portada, que tampoco están. */
+const LANDING = ["ticket"];
 
 const check = process.argv.includes("--check");
 const lf = (text) => text.replace(/\r\n/g, "\n");
@@ -423,6 +425,7 @@ const wanted = new Set([
     ([, slug]) => slug,
   ),
   ...PLACES,
+  ...LANDING,
 ]);
 const missing = [...wanted].filter((slug) => !drawn.has(slug));
 const unknown = [...drawn].filter((slug) => !wanted.has(slug));

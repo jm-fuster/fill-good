@@ -21,7 +21,7 @@ lateral y las hojas que suben desde abajo, diálogos centrados.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/capturas/escritorio-oscuro.png">
-  <img src="docs/capturas/escritorio-claro.png" alt="Portada de Fill Good en escritorio: el titular «Compra lo justo, ahorra más» junto a una despensa de ejemplo con el semáforo de caducidad">
+  <img src="docs/capturas/escritorio-claro.png" alt="Portada de Fill Good en escritorio: una jarra medidora con el titular «Compra lo justo, ahorra más» y seis productos que se tocan; con dos ya en el carro, el líquido llega a la marca del 2">
 </picture>
 
 ## Qué hace
@@ -67,7 +67,7 @@ lateral y las hojas que suben desde abajo, diálogos centrados.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/capturas/movil-oscuro.png">
-  <img src="docs/capturas/movil-claro.png" alt="Tres pantallas de la portada en el móvil: el titular con una despensa de ejemplo, las caducidades y los precios por súper, y el historial de precios del aceite de oliva">
+  <img src="docs/capturas/movil-claro.png" alt="Tres pantallas de la portada en el móvil: el titular con los productos de la lista, el dibujo de una botella de aceite que se va vaciando junto a lo que está a punto de caducar, y el historial de precios del aceite de oliva">
 </picture>
 
 <sub>Capturas de la portada pública, con datos de ejemplo. Menos la lista de la compra, el resto de la app necesita cuenta.</sub>
@@ -245,8 +245,9 @@ uso: todos los derechos reservados ([LICENSE](LICENSE)). Sí puedes clonarlo y
 arrancarlo en tu equipo para evaluarlo o proponer cambios, sin desplegarlo para
 otros ni redistribuirlo.
 
-Los iconos de producto son de
-[Fluent Emoji](https://github.com/microsoft/fluentui-emoji), de Microsoft, con
-licencia MIT, salvo 55 dibujados para la app en `assets/product-icons/`. Sus
-avisos de licencia, y los de los componentes de shadcn/ui, están en
+Los dibujos de los productos están hechos para la app y viven en
+`assets/nivel/`. Los del aspecto anterior, que se puede volver a poner en Ajustes,
+son de [Fluent Emoji](https://github.com/microsoft/fluentui-emoji), de Microsoft,
+con licencia MIT, salvo 55 propios en `assets/product-icons/`. Sus avisos de
+licencia, y los de los componentes de shadcn/ui, están en
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

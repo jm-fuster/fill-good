@@ -15,9 +15,17 @@ export function NivelListTop({
   action?: React.ReactNode;
   /** Cuánto falta por coger. */
   pending: number;
-  total: number;
+  /** Null mientras no se sabe qué hay: la jarra sale vacía y sin contar nada. */
+  total: number | null;
   children: React.ReactNode;
 }) {
+  if (total === null) {
+    return (
+      <JarHeader title="Lista" level={0}>
+        {children}
+      </JarHeader>
+    );
+  }
   const [lead, rest] =
     total === 0
       ? ["Nada", "por coger"]

@@ -13,9 +13,20 @@ import { Toaster } from "@/components/ui/sonner";
 import { LEGAL_OWNER } from "./(legal)/legal-config";
 import "./globals.css";
 
+// La letra de Nivel, que es la de todas las páginas. La de reserva va en `nivel.css`,
+// que Next no tiene las medidas de esta.
+const parkinsans = Parkinsans({
+  variable: "--font-parkinsans",
+  subsets: ["latin"],
+  adjustFontFallback: false,
+});
+
+// La del aspecto anterior (`lib/look.ts`). Sin precarga: casi nadie la usa, y
+// entonces ni se descarga.
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
+  preload: false,
 });
 
 // Sin precarga: la monoespaciada solo sale en un puñado de sitios (código de
@@ -27,16 +38,6 @@ const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
   preload: false,
-});
-
-// La letra de Nivel. Sin precarga por lo mismo: con el aspecto de siempre no la usa
-// nadie, y entonces ni se descarga. La de reserva va en `nivel.css`, que Next no
-// tiene las medidas de esta.
-const parkinsans = Parkinsans({
-  variable: "--font-parkinsans",
-  subsets: ["latin"],
-  preload: false,
-  adjustFontFallback: false,
 });
 
 export const metadata: Metadata = {
@@ -68,8 +69,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f7faf8" },
-    { media: "(prefers-color-scheme: dark)", color: "#151e19" },
+    { media: "(prefers-color-scheme: light)", color: "#f7f0fa" },
+    { media: "(prefers-color-scheme: dark)", color: "#1a0b23" },
   ],
 };
 
@@ -81,6 +82,8 @@ export default function RootLayout({
   return (
     <html
       lang="es"
+      // La marca de Nivel (ver `LookProvider`).
+      data-look="nivel"
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} ${parkinsans.variable} h-full antialiased`}
     >

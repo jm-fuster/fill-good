@@ -1,4 +1,19 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { MetadataRoute } from "next";
+
+import { JAR } from "@/lib/look";
+
+/**
+ * La dirección de un icono, con una huella del dibujo. Sin ella, quien ya tiene la app
+ * instalada se queda con el anterior: desde la versión 144, Chrome no vuelve a bajar
+ * los iconos mientras el manifiesto diga lo mismo. Se calcula al compilar.
+ */
+function icon(file: string) {
+  const drawing = readFileSync(join(process.cwd(), "public/icons", file));
+  return `/icons/${file}?${createHash("sha256").update(drawing).digest("hex").slice(0, 8)}`;
+}
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
@@ -12,27 +27,29 @@ export default function manifest(): MetadataRoute.Manifest {
     lang: "es",
     start_url: "/",
     display: "standalone",
-    background_color: "#f7faf8",
-    theme_color: "#127a4e",
+    // Lo que se ve mientras arranca, con el icono en medio. Del amarillo del icono
+    // quedaría más limpio, pero de noche sería un fogonazo.
+    background_color: JAR,
+    theme_color: JAR,
     icons: [
       {
-        src: "/icons/icon-192.png",
+        src: icon("icon-192.png"),
         sizes: "192x192",
         type: "image/png",
       },
       {
-        src: "/icons/icon-512.png",
+        src: icon("icon-512.png"),
         sizes: "512x512",
         type: "image/png",
       },
       {
-        src: "/icons/icon-maskable-192.png",
+        src: icon("icon-maskable-192.png"),
         sizes: "192x192",
         type: "image/png",
         purpose: "maskable",
       },
       {
-        src: "/icons/icon-maskable-512.png",
+        src: icon("icon-maskable-512.png"),
         sizes: "512x512",
         type: "image/png",
         purpose: "maskable",
@@ -44,14 +61,14 @@ export default function manifest(): MetadataRoute.Manifest {
         short_name: "Lista",
         description: "Abre tu lista de la compra",
         url: "/lista",
-        icons: [{ src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
+        icons: [{ src: icon("icon-192.png"), sizes: "192x192", type: "image/png" }],
       },
       {
         name: "Escanear ticket",
         short_name: "Escanear",
         description: "Escanea un ticket de la compra",
         url: "/escanear",
-        icons: [{ src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
+        icons: [{ src: icon("icon-192.png"), sizes: "192x192", type: "image/png" }],
       },
     ],
     // Compartir una foto/PDF de un ticket desde la galería directa al escaneo

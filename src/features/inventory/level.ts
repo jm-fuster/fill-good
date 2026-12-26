@@ -9,7 +9,7 @@
  * De lo que se tiene uno (el bote, la botella) se puede decir además, en su ficha, que
  * va por la mitad o que queda poco. Eso se guarda como media unidad o un cuarto, que es
  * lo que ya hace el descuento al cocinar. El «−» de la tarjeta no baja por trozos: un
- * toque gasta una unidad, igual que en el aspecto de siempre.
+ * toque gasta una unidad, igual que en el aspecto anterior.
  *
  * Lo fija `npm run check:nivel`.
  */

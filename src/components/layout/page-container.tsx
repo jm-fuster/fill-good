@@ -10,19 +10,16 @@ import { cn } from "@/lib/utils";
  * inventario, lista, menús, precios o ajustes. En páginas de la app NO se pasa
  * `variant`.
  *
- * Las otras variantes existen solo para superficies de texto largo fuera de la
- * app, donde una medida más corta sí ayuda a leer:
- *  - `prose`  — páginas legales.
- *  - `narrow` — bloques estrechos de la landing (FAQ).
+ * La otra variante, `prose`, es para las páginas legales: texto largo fuera de la
+ * app, donde una medida más corta sí ayuda a leer.
  *
  * El ancho SIEMPRE se gestiona aquí, no en las páginas ni en el shell.
  */
-export type PageContainerVariant = "app" | "prose" | "narrow";
+export type PageContainerVariant = "app" | "prose";
 
 const VARIANT_CLASSES: Record<PageContainerVariant, string> = {
   app: "max-w-lg md:max-w-3xl lg:max-w-5xl xl:max-w-6xl",
   prose: "max-w-lg md:max-w-2xl",
-  narrow: "max-w-lg",
 };
 
 export function PageContainer({

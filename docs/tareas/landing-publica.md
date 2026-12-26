@@ -1,5 +1,9 @@
 # Landing pública de Fill Good (`/` sin sesión)
 
+> **Es la de la primera versión, de julio de 2026.** En diciembre la portada se rehízo
+> entera con la identidad de la casa, así que de aquí ya no valen ni las secciones ni
+> los archivos ni el aspecto. La de ahora se explica en `AGENTS.md` (Nivel, punto 5).
+
 > Especificación para el agente que la implemente. Léela entera antes de escribir código.
 > Regla previa del repo: **lee la guía relevante en `node_modules/next/dist/docs/` antes de tocar nada** (Next 16 tiene breaking changes; p. ej. el middleware vive en `src/proxy.ts`).
 

@@ -7,12 +7,14 @@ resumen está en /terminos#creditos.
 
 Además de las dos de abajo, el bundle incluye los iconos de interfaz de
 [Lucide](https://lucide.dev) (licencia ISC, © Lucide Contributors; derivados
-de Feather, MIT) y las tipografías [Geist](https://github.com/vercel/geist-font)
-(© Vercel) y, en el aspecto Nivel,
+de Feather, MIT) y las tipografías
 [Parkinsans](https://github.com/redstonedesign/parkinsans) (© 2024 The
-Parkinsans Project Authors), con licencia SIL Open Font License 1.1, que viaja
-con su aviso dentro de los propios ficheros de fuente. Las demás dependencias
-viven en `node_modules` con sus licencias.
+Parkinsans Project Authors), de la que salen también las letras del logo, y, en
+el aspecto anterior, [Geist](https://github.com/vercel/geist-font) (© Vercel),
+con licencia SIL Open Font License 1.1, que viaja con su aviso dentro de los
+propios ficheros de fuente. En `assets/fonts/` hay dos de Parkinsans, con el
+texto de su licencia al lado. Las demás dependencias viven en `node_modules` con
+sus licencias.
 
 **Historial.** Entre el 23 y el 26 de julio de 2026 (commits 5a88258 a
 7eadea5) el registro de iconos incluía 8 iconos de

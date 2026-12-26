@@ -1,70 +1,35 @@
-/** Hasta dónde están llenas las cuatro letras redondas: el nombre se va llenando. */
-const ROUND_LETTERS = [
-  { cx: 292, level: 0.3 },
-  { cx: 404, level: 0.53 },
-  { cx: 516, level: 0.77 },
-  { cx: 628, level: 1 },
-];
-/** Lo que queda dentro del trazo: radio 40 menos la mitad de los 20 de grosor. */
-const INNER = 31;
+// La F, que es la misma del icono (`public/brand/fillgood-logo.svg`), y «good» con sus
+// cuatro huecos en forma de vaso. El palo de la `d` va con los demás palos: aquí, al
+// montarse con su panza, abriría otro hueco.
+const LETTERS =
+  "M0-71.6A2.4 2.4 0 0 1 2.4-74H47.1A2.4 2.4 0 0 1 49.5-71.6A16.4 16.4 0 0 1 33.1-55.2H21V-44.6H41.1A2.4 2.4 0 0 1 43.5-42.2A16.2 16.2 0 0 1 27.3-26H21V-9.5A10.5 10.5 0 0 1 10.5 1A10.5 10.5 0 0 1 0-9.5ZM192.4 27.4Q188.6 27.4 185.1 26.8Q181.6 26.2 178.4 25.1Q175.3 23.9 172.7 22.1Q170.1 20.2 168 17.7Q166 15.3 164.6 12.1Q163.7 10.1 163 7.8Q162.4 5 165.3 5H179.1Q181.2 5 182.2 6.6Q182.6 7.4 183.2 8.1Q183.8 8.7 184.4 9.3Q185.1 9.8 185.9 10.2Q186.7 10.6 187.6 10.9Q188.5 11.1 189.5 11.3Q190.4 11.4 191.5 11.4Q195.6 11.4 198.2 9.7Q200.8 7.9 202.1 4.8Q203.3 1.7 203.3-2.3V-12.5Q201.5-6.2 197-2.8Q192.4 0.7 186.1 0.7Q178.6 0.7 173.3-3.2Q167.9-7.1 165.1-13.7Q162.2-20.2 162.2-28Q162.2-35.8 165.1-42.4Q167.9-48.9 173.3-52.9Q178.6-56.8 186.1-56.8Q192.4-56.8 197-54.1Q201.5-51.4 203.3-47V-53.7Q203.3-56.1 205.7-56.1H220.8Q223.2-56.1 223.2-53.7V-2.3Q223.2 3.3 221.5 8.6Q219.8 13.9 216.2 18.1Q212.6 22.4 206.7 24.9Q200.9 27.4 192.4 27.4ZM184.9-39.1H200.7A2.6 2.6 0 0 1 203.3-36.5V-25.6A10.5 10.5 0 0 1 192.8-15.2A10.5 10.5 0 0 1 182.3-25.6V-36.5A2.6 2.6 0 0 1 184.9-39.1ZM260 0.7Q251.4 0.7 244.7-2.8Q238-6.2 234.1-12.7Q230.2-19.2 230.2-28.1Q230.2-37 234.1-43.5Q238-49.9 244.8-53.4Q251.6-56.8 260.1-56.8Q268.7-56.8 275.4-53.4Q282.2-49.9 286.1-43.5Q290-37 290-28.1Q290-19.2 286.1-12.7Q282.1-6.2 275.3-2.8Q268.6 0.7 260 0.7ZM252.2-39.1H268A2.6 2.6 0 0 1 270.6-36.5V-25.6A10.5 10.5 0 0 1 260.1-15.2A10.5 10.5 0 0 1 249.6-25.6V-36.5A2.6 2.6 0 0 1 252.2-39.1ZM326.1 0.7Q317.5 0.7 310.8-2.8Q304.1-6.2 300.2-12.7Q296.2-19.2 296.2-28.1Q296.2-37 300.2-43.5Q304.1-49.9 310.9-53.4Q317.6-56.8 326.2-56.8Q334.7-56.8 341.5-53.4Q348.3-49.9 352.2-43.5Q356.1-37 356.1-28.1Q356.1-19.2 352.1-12.7Q348.2-6.2 341.4-2.8Q334.6 0.7 326.1 0.7ZM318.3-39.1H334.1A2.6 2.6 0 0 1 336.7-36.5V-25.6A10.5 10.5 0 0 1 326.2-15.2A10.5 10.5 0 0 1 315.7-25.6V-36.5A2.6 2.6 0 0 1 318.3-39.1ZM385.9 0.7Q378.4 0.7 373.1-3.2Q367.8-7.1 365-13.7Q362.3-20.2 362.3-28Q362.3-35.8 365-42.4Q367.8-48.9 373.1-52.9Q378.4-56.8 385.9-56.8Q392.2-56.8 396.9-54.1Q401.5-51.4 403.3-47H412.8V-12.5H403.3Q401.5-6.2 396.9-2.8Q392.2 0.7 385.9 0.7ZM384.9-39.1H400.7A2.6 2.6 0 0 1 403.3-36.5V-25.6A10.5 10.5 0 0 1 392.8-15.2A10.5 10.5 0 0 1 382.3-25.6V-36.5A2.6 2.6 0 0 1 384.9-39.1Z";
+/** La `i`, las dos eles y el palo de la `d`. */
+const STEMS =
+  "M59.9-50.6H75.1A2.4 2.4 0 0 1 77.5-48.2V-9A10 10 0 0 1 67.5 1A10 10 0 0 1 57.5-9V-48.2A2.4 2.4 0 0 1 59.9-50.6ZM57.3-65.8A10.2 10.2 0 1 1 77.7-65.8A10.2 10.2 0 1 1 57.3-65.8ZM90.5-74H105.7A2.4 2.4 0 0 1 108.1-71.6V-9A10 10 0 0 1 98.1 1A10 10 0 0 1 88.1-9V-71.6A2.4 2.4 0 0 1 90.5-74ZM121.1-74H136.3A2.4 2.4 0 0 1 138.7-71.6V-9A10 10 0 0 1 128.7 1A10 10 0 0 1 118.7-9V-71.6A2.4 2.4 0 0 1 121.1-74ZM405.7-74H420.9A2.4 2.4 0 0 1 423.3-71.6V-9A10 10 0 0 1 413.3 1A10 10 0 0 1 403.3-9V-71.6A2.4 2.4 0 0 1 405.7-74Z";
+/** El líquido. Cada vaso es un poco más grande que su hueco para que no asome el fondo. */
+const LIQUID =
+  "M184.9-39.9H200.7A3.3 3.3 0 0 1 204-36.6V-25.7A11.2 11.2 0 0 1 181.6-25.7V-36.6A3.3 3.3 0 0 1 184.9-39.9ZM252.2-39.9H268A3.3 3.3 0 0 1 271.3-36.6V-25.7A11.2 11.2 0 0 1 248.9-25.7V-36.6A3.3 3.3 0 0 1 252.2-39.9ZM318.3-39.9H334.1A3.3 3.3 0 0 1 337.4-36.6V-25.7A11.2 11.2 0 0 1 315-25.7V-36.6A3.3 3.3 0 0 1 318.3-39.9ZM384.9-39.9H400.7A3.3 3.3 0 0 1 404-36.6V-25.7A11.2 11.2 0 0 1 381.6-25.7V-36.6A3.3 3.3 0 0 1 384.9-39.9Z";
 
-/** «Fill Good» escrito con vasos. Toma el color del texto, y el líquido es el suyo. */
+/**
+ * «Fill Good» con la letra de los titulares, retocada para que cada trazo acabe como un
+ * vaso: recto por arriba y redondo por abajo. Toma el color del texto. El líquido es el
+ * suyo, y va siempre rodeado de letra porque sobre blanco no se vería.
+ */
 export function NivelLogo({ className }: { className?: string }) {
   return (
     <svg
-      viewBox="-2 44 684 216"
+      viewBox="0 -76 423.3 103.4"
       role="img"
       aria-label="Fill Good"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={20}
-      strokeLinecap="round"
-      strokeLinejoin="round"
+      fill="currentColor"
+      // Las letras llegan al borde del lienzo, para que el nombre quede en línea con el
+      // texto de debajo. Sin esto, al cuadrarlo con los píxeles el navegador corta la `d`.
+      overflow="visible"
       className={className}
     >
-      <path d="M34 190V96a32 32 0 0 1 32-32h5M10 112H64M106 190V113M148 190V60M190 190V60" />
-      <path
-        d="M106 49c6 8.5 13 15 13 23a13 13 0 0 1-26 0c0-8 7-14.5 13-23z"
-        className="fill-liquid stroke-none"
-      />
-      {ROUND_LETTERS.map(({ cx, level }) => (
-        <g key={cx}>
-          <path d={segment(cx, 150, INNER, level)} className="fill-liquid stroke-none" />
-          <circle cx={cx} cy={150} r={40} />
-        </g>
-      ))}
-      <path d="M332 112V206a40 40 0 0 1-40 40h-26M668 60V190" />
+      <path d={LIQUID} className="fill-liquid" />
+      <path d={LETTERS} fillRule="evenodd" />
+      <path d={STEMS} />
     </svg>
   );
-}
-
-/** La «g» sola, para cuando no cabe el nombre: el icono de la app. */
-export function NivelMark({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 100 100"
-      role="img"
-      aria-label="Fill Good"
-      fill="none"
-      strokeWidth={10.5}
-      strokeLinecap="round"
-      className={className}
-    >
-      <rect width={100} height={100} rx={23} className="fill-jar" />
-      <path d={segment(50, 44, 19.5, 0.58)} className="fill-liquid" />
-      <g className="stroke-on-jar">
-        <circle cx={50} cy={44} r={24.5} />
-        <path d="M74.5 20.5V66a19 19 0 0 1-19 19H37" />
-      </g>
-    </svg>
-  );
-}
-
-/** El trozo de círculo que ocupa un líquido que llega a `level` (de 0 a 1). */
-function segment(cx: number, cy: number, r: number, level: number) {
-  if (level >= 1) return `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
-  const y = r - 2 * r * level;
-  const half = Math.sqrt(r * r - y * y);
-  const at = (n: number) => +n.toFixed(2);
-  return `M${at(cx - half)} ${at(cy + y)}A${r} ${r} 0 ${level > 0.5 ? 1 : 0} 0 ${at(cx + half)} ${at(cy + y)}Z`;
 }

@@ -13,7 +13,7 @@ import { LOOK_COOKIE, type Look } from "@/lib/look";
  */
 export async function setLookAction(look: Look): Promise<{ error?: string }> {
   const store = await cookies();
-  if (look === "nivel") {
+  if (look === "classic") {
     store.set(LOOK_COOKIE, look, {
       httpOnly: true,
       sameSite: "lax",
@@ -22,7 +22,7 @@ export async function setLookAction(look: Look): Promise<{ error?: string }> {
       maxAge: 60 * 60 * 24 * 365,
     });
   } else {
-    // Se borra en vez de guardar «clásico»: es lo que hay sin ella.
+    // Se borra en vez de guardar «nivel»: es lo que hay sin ella.
     store.delete(LOOK_COOKIE);
   }
   return {};

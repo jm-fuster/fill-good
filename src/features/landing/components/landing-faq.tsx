@@ -2,7 +2,7 @@ import { ChevronDown } from "lucide-react";
 
 import { PageContainer } from "@/components/layout/page-container";
 import { isSignUpOpen } from "@/lib/sign-up";
-import { Reveal } from "./reveal";
+import { SectionTitle } from "./section-title";
 
 const faqs = (signUpOpen: boolean) => [
   {
@@ -38,35 +38,26 @@ const faqs = (signUpOpen: boolean) => [
 export async function LandingFaq() {
   const signUpOpen = await isSignUpOpen();
   return (
-    <section className="w-full border-t border-border py-16 md:py-24">
-      <PageContainer variant="narrow" className="px-4 sm:px-6">
-        <Reveal>
-          <h2 className="font-heading text-3xl font-semibold tracking-tight md:text-4xl">
-            Preguntas frecuentes
-          </h2>
-        </Reveal>
+    <section className="w-full py-16 md:py-24">
+      <PageContainer className="grid gap-8 px-4 sm:px-6 lg:grid-cols-[5fr_7fr] lg:gap-14">
+        <SectionTitle>Preguntas frecuentes</SectionTitle>
 
-        <Reveal delayMs={80}>
-          <div className="mt-8 space-y-3">
-            {faqs(signUpOpen).map((faq) => (
-              <details
-                key={faq.q}
-                className="group rounded-lg border border-border bg-card"
-              >
-                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-medium [&::-webkit-details-marker]:hidden">
-                  <span>{faq.q}</span>
-                  <ChevronDown
-                    aria-hidden
-                    className="size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
-                  />
-                </summary>
-                <p className="px-4 pb-4 text-pretty text-muted-foreground">
-                  {faq.a}
-                </p>
-              </details>
-            ))}
-          </div>
-        </Reveal>
+        <div className="divide-y divide-border border-y border-border">
+          {faqs(signUpOpen).map((faq) => (
+            <details key={faq.q} className="group">
+              <summary className="flex min-h-15 cursor-pointer list-none items-center justify-between gap-3 rounded-lg py-3 text-lg font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+                <span>{faq.q}</span>
+                <ChevronDown
+                  aria-hidden
+                  className="size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+                />
+              </summary>
+              <p className="max-w-[62ch] pb-5 text-pretty text-muted-foreground">
+                {faq.a}
+              </p>
+            </details>
+          ))}
+        </div>
       </PageContainer>
     </section>
   );

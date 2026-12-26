@@ -80,9 +80,9 @@ despensa, inventario, lista de la compra, compra, supermercado, cocina, nevera, 
 **Category:** `Productivity` (Productividad). Alternativa razonable:
 `Food & Drink`, pero esto organiza la casa más que la cocina.
 
-**Iconos** (ya generados, fondo opaco con el verde de marca `#127A4E`; las
-esquinas transparentes del icono de la PWA se aplanaron porque la tienda de
-Alexa no las quiere):
+**Iconos** (los saca del logo `node scripts/gen-brand.mjs`, con el fondo entero
+porque la tienda de Alexa no quiere las esquinas transparentes del icono de la
+PWA; si cambia el logo hay que volver a subirlos aquí a mano):
 
 | Campo | Archivo |
 | --- | --- |

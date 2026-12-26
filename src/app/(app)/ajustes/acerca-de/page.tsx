@@ -44,11 +44,13 @@ export default function AcercaDePage() {
         <Card>
           <CardHeader>
             <CardTitle>Créditos</CardTitle>
-            <CardDescription>De dónde salen los iconos de producto.</CardDescription>
+            <CardDescription>De quién es cada pieza.</CardDescription>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
             <ul className="flex flex-col gap-1">
+              <li>Los dibujos de los productos están hechos para Fill Good.</li>
               <li>
+                Los del aspecto anterior son de{" "}
                 <a
                   href="https://github.com/microsoft/fluentui-emoji"
                   target="_blank"
@@ -56,17 +58,14 @@ export default function AcercaDePage() {
                   className="underline underline-offset-4 hover:text-foreground"
                 >
                   Fluent Emoji
-                </a>{" "}
-                de Microsoft, variante Flat (licencia MIT).
-              </li>
-              <li>
-                Cincuenta y cinco iconos están dibujados para Fill Good, porque no
-                existen a color en ninguna librería abierta o no se reconocían bien.
+                </a>
+                , de Microsoft, variante Flat (licencia MIT), menos cincuenta y
+                cinco que también son propios.
               </li>
               <li>
                 Iconos de la interfaz: Lucide (licencia ISC). Componentes:
-                shadcn/ui (licencia MIT). Tipografías: Geist y, en el aspecto
-                Nivel, Parkinsans (SIL Open Font License 1.1). Los avisos completos
+                shadcn/ui (licencia MIT). Tipografías: Parkinsans y, en el aspecto
+                anterior, Geist (SIL Open Font License 1.1). Los avisos completos
                 están en los{" "}
                 <a
                   href="/terminos#creditos"
