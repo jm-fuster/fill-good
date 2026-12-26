@@ -263,7 +263,8 @@ html[data-look="nivel"] {
         font-size: 14px;
       }
     }
-    [data-slot="badge"] {
+    [data-slot="badge"],
+    .cl-badge {
       border-radius: 3px 3px 10px 10px;
     }
     [data-slot="drawer-title"],
@@ -311,15 +312,57 @@ html[data-look="nivel"] {
     }
 
     /* La casilla es un vasito: vacía o llena. */
-    [data-slot="checkbox"] {
+    [data-slot="checkbox"],
+    .cl-checkbox {
       border: 2px solid var(--n-ink);
       border-radius: 3px 3px 8px 8px;
       background: linear-gradient(var(--n-liquid) 0 0) bottom / 100% 0 no-repeat;
       color: var(--n-on-liquid);
       transition: background-size 0.3s cubic-bezier(0.3, 1.25, 0.5, 1);
-      &[data-state="checked"] {
+      &:is([data-state="checked"], :checked) {
         background-size: 100% 100%;
       }
+      /* La marca de Clerk, que no es un icono suelto. */
+      &::before {
+        background: var(--n-on-liquid);
+      }
+    }
+
+    /* Las pantallas de Clerk: entrar, crear la cuenta, la lista de espera y el panel de
+       la cuenta. Su tema solo admite un radio igual en las cuatro esquinas, así que la
+       forma se pone aquí, en las clases `cl-` que documenta para esto. Los colores y
+       los 44 px siguen en `clerk-config.ts`, que vale para los dos aspectos. */
+    .cl-cardBox,
+    .cl-card,
+    .cl-scrollBox,
+    .cl-actionCard,
+    .cl-popoverBox,
+    .cl-userButtonPopoverMain {
+      border-radius: var(--n-round-card);
+    }
+    .cl-input,
+    .cl-alert,
+    .cl-menuList,
+    .cl-navbarButton,
+    .cl-button:is(
+        [data-variant="solid"],
+        [data-variant="outline"],
+        [data-variant="ghost"]
+      ):not(.cl-menuItem, .cl-userButtonPopoverActionButton) {
+      border-radius: var(--n-round-control);
+    }
+    /* Cada caja lleva dentro una hoja blanca, y la curva de la hoja deja ver lo que hay
+       detrás: tiene que ser su pie, y sin esto en un ordenador era la página. */
+    .cl-cardBox,
+    .cl-popoverBox {
+      background: var(--muted);
+    }
+    .cl-userButtonPopoverFooter {
+      background: none;
+    }
+    /* El menú del panel en el móvil, que sale por la izquierda. */
+    .cl-navbar {
+      border-end-end-radius: 26px;
     }
   }
 }

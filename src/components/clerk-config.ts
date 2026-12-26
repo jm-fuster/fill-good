@@ -51,6 +51,8 @@ const FIELD_FILL = {
   },
 };
 
+// La forma de vaso de Nivel no va aquí: está al final de `nivel.css`, para que no la
+// coja el aspecto anterior.
 export const clerkAppearance = {
   theme: shadcn,
   // El tema no lo trae, y el naranja de Clerk se queda en 2,8:1 como texto.
