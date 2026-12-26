@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronUp, ExternalLink, Plus, Trash } from "lucide-react";
 import { toast } from "sonner";
 
@@ -39,6 +38,7 @@ import { actionErrorMessage, safeAction } from "@/lib/action-error";
 import { aiProvenanceAttrs } from "@/lib/ai/provenance";
 import { normalizeName } from "@/lib/normalize";
 import { cn } from "@/lib/utils";
+import { useLeave } from "@/hooks/use-leave";
 import { usePastedLines, type Paste } from "@/hooks/use-pasted-lines";
 import { AiConsentModal } from "@/features/ai-consent/components/ai-consent-modal";
 import { useAskConsent } from "@/features/ai-consent/use-ask-consent";
@@ -168,7 +168,7 @@ export function RecipeForm({
   /** De donde se vino: ahí se vuelve al cancelar y al guardar los cambios. */
   backHref?: string;
 }) {
-  const router = useRouter();
+  const { leave } = useLeave();
   const isEdit = Boolean(recipe);
 
   const [name, setName] = useState(recipe?.name ?? "");
@@ -585,15 +585,16 @@ export function RecipeForm({
           : await createRecipeAction(input);
       if (result.error) {
         setError(result.error);
+        setPending(false);
         return;
       }
       toast.success(isEdit ? "Receta actualizada" : "Receta guardada");
       // De una nueva se abre la ficha: lo que sigue es ver qué falta y ponerle día.
-      router.push(isEdit || !result.id ? backHref : recipeSheetHref(result.id));
-      router.refresh();
+      leave(isEdit || !result.id ? backHref : recipeSheetHref(result.id), {
+        saved: true,
+      });
     } catch (err) {
       setError(actionErrorMessage("No se pudo guardar la receta.", err));
-    } finally {
       setPending(false);
     }
   }
@@ -605,14 +606,13 @@ export function RecipeForm({
       deleteRecipeAction(recipe.id),
       "No se pudo eliminar la receta.",
     );
-    setDeleting(false);
     if (result.error) {
+      setDeleting(false);
       toast.error(result.error);
       return;
     }
     toast.success("Receta eliminada");
-    router.push("/recetas");
-    router.refresh();
+    leave("/recetas", { saved: true });
   }
 
   return (
@@ -1119,7 +1119,7 @@ export function RecipeForm({
         <Button
           type="button"
           variant="ghost"
-          onClick={() => router.push(backHref)}
+          onClick={() => leave(backHref)}
           disabled={pending}
         >
           Cancelar

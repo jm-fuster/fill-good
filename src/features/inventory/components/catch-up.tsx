@@ -1,7 +1,6 @@
 "use client";
 
 import { memo, useCallback, useEffect, useRef, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { LocationIcon } from "@/components/location-icon";
@@ -9,6 +8,7 @@ import { ProductIcon } from "@/components/product-icon";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { dishesNews, type DishNeeds } from "@/features/recipes/starter-dishes";
+import { useLeave } from "@/hooks/use-leave";
 import { usePersistedChoice } from "@/hooks/use-persisted-flag";
 import { useWakeLock } from "@/hooks/use-wake-lock";
 import { safeAction } from "@/lib/action-error";
@@ -49,9 +49,10 @@ export function CatchUp({
 }) {
   // Se va de la nevera a la despensa con el móvil en la mano.
   useWakeLock();
-  const router = useRouter();
   const [draft, setDraft] = usePersistedChoice(CATCH_UP_DRAFT_KEY);
   const [saving, startSaving] = useTransition();
+  const { leave, leaving } = useLeave();
+  const busy = saving || leaving;
 
   const marks = readMarks(draft, loadedAt);
   const here = new Set(
@@ -83,7 +84,7 @@ export function CatchUp({
   );
 
   function save() {
-    if (saving) return;
+    if (busy) return;
     startSaving(async () => {
       const result = await safeAction(
         savePantryCatchUpAction(
@@ -108,7 +109,7 @@ export function CatchUp({
           .filter(Boolean)
           .join(" "),
       });
-      router.replace(backHref);
+      leave(backHref, { saved: true });
     });
   }
 
@@ -146,9 +147,9 @@ export function CatchUp({
       })}
 
       <PantrySaveBar
-        label={saving ? "Guardando…" : "Guardar"}
+        label={busy ? "Guardando…" : "Guardar"}
         news={dishesNews(dishes, atHome)}
-        saving={saving}
+        saving={busy}
         onSave={save}
       >
         {/* El sitio del «+» de añadir a mano, que aquí va dentro de la barra

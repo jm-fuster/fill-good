@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import Link from "next/link";
 import {
   BellRing,
   Check,
@@ -18,6 +17,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { LeaveLink } from "@/components/layout/leave-link";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -725,9 +725,9 @@ function CookingHeader({
           </p>
         </div>
         <Button asChild variant="ghost" size="icon" aria-label="Salir de cocinar">
-          <Link href={backHref}>
+          <LeaveLink href={backHref}>
             <X className="size-5" aria-hidden />
-          </Link>
+          </LeaveLink>
         </Button>
       </div>
       {total > 0 ? (
@@ -1292,7 +1292,7 @@ function CookingFinish({
 
         <div className="flex flex-col gap-2">
           <Button asChild size="lg" onClick={onDone}>
-            <Link href={backHref}>Listo</Link>
+            <LeaveLink href={backHref}>Listo</LeaveLink>
           </Button>
           {/* Salida de emergencia del cierre: haber pulsado «Terminar» de más no
               puede costar volver a entrar en el modo. */}

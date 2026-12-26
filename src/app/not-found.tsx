@@ -26,7 +26,10 @@ export default function NotFound() {
         </p>
       </div>
       <Button asChild>
-        <Link href="/">Ir al inicio</Link>
+        {/* En su lugar, para que el «atrás» no traiga aquí otra vez. */}
+        <Link href="/" replace>
+          Ir al inicio
+        </Link>
       </Button>
     </div>
   );

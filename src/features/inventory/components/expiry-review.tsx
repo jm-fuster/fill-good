@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { Check, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 
@@ -10,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ActionBar } from "@/components/layout/action-bar";
 import { ProductIcon } from "@/components/product-icon";
 import { SwitchRow } from "@/components/switch-row";
+import { useLeave } from "@/hooks/use-leave";
 import { safeAction } from "@/lib/action-error";
 import { formatQuantity, LOCATION_LABELS } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -39,7 +39,7 @@ function dueDate(entry: ReviewEntry): string {
  * casa 6 tenían caducidad.
  */
 export function ExpiryReview({ entries: loaded }: { entries: ReviewEntry[] }) {
-  const router = useRouter();
+  const { leave, leaving } = useLeave();
   const [pending, setPending] = useState(false);
   const [showRest, setShowRest] = useState(false);
   // El orden y los grupos son los de lo que había al entrar, para que nada cambie
@@ -68,7 +68,7 @@ export function ExpiryReview({ entries: loaded }: { entries: ReviewEntry[] }) {
       }
       toast.success("Cambios guardados");
     }
-    router.push("/inventario");
+    leave("/inventario", { saved: updates.length > 0 });
   }
 
   const list = (items: ReviewEntry[]) => (
@@ -120,7 +120,7 @@ export function ExpiryReview({ entries: loaded }: { entries: ReviewEntry[] }) {
       ) : null}
 
       <ActionBar>
-        <Button type="button" size="lg" onClick={done} loading={pending}>
+        <Button type="button" size="lg" onClick={done} loading={pending || leaving}>
           <Check aria-hidden />
           {pending ? "Guardando…" : "Listo"}
         </Button>

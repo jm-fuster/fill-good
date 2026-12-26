@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { LeaveLink } from "./leave-link";
 
 /** El enlace «volver» de una cabecera. */
 export function BackLink({
@@ -14,7 +14,7 @@ export function BackLink({
   className?: string;
 }) {
   return (
-    <Link
+    <LeaveLink
       href={href}
       className={cn(
         "mb-2 inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-foreground",
@@ -22,7 +22,7 @@ export function BackLink({
       )}
     >
       <ArrowLeft className="size-4" aria-hidden /> {label}
-    </Link>
+    </LeaveLink>
   );
 }
 

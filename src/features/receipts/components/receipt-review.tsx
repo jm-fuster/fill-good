@@ -1,14 +1,6 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useState,
-  useTransition,
-} from "react";
-import Link from "next/link";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
@@ -18,6 +10,7 @@ import { toast } from "sonner";
 import { CollapsibleFields } from "@/components/collapsible-fields";
 import { ActionBar } from "@/components/layout/action-bar";
 import { EmptyState } from "@/components/layout/empty-state";
+import { LeaveLink } from "@/components/layout/leave-link";
 import type { ComboboxProduct } from "@/components/product-combobox";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +25,7 @@ import {
 import { chainLabel, chainOptions } from "@/features/prices/chains";
 import type { ReceiptSavingsSummary } from "@/features/prices/savings";
 import type { TripComparison } from "@/features/shopping-list/trip-comparison";
+import { useLeave } from "@/hooks/use-leave";
 import { actionErrorMessage } from "@/lib/action-error";
 import type { AliasSighting } from "@/lib/alias-rename";
 import { formatEuro } from "@/lib/money";
@@ -106,7 +100,7 @@ export function ReceiptReview({
     receipt.total === null ? "" : String(receipt.total),
   );
   const [saving, setSaving] = useState(false);
-  const [leaving, startLeaving] = useTransition();
+  const { leave, leaving } = useLeave();
   const pending = saving || leaving;
   // Celebración de la hucha (G1): retiene la navegación al destino hasta que el
   // usuario cierra el modal. El ticket ya está confirmado en cuanto se abre, así
@@ -169,11 +163,6 @@ export function ReceiptReview({
     [],
   );
 
-  /** Con `replace`, porque a un ticket ya guardado no se vuelve con el botón de atrás. */
-  function leave(href: string) {
-    startLeaving(() => router.replace(href));
-  }
-
   async function confirm() {
     setSaving(true);
     try {
@@ -234,7 +223,7 @@ export function ReceiptReview({
         setCelebration({ summary, trip, href });
         return;
       }
-      leave(href);
+      leave(href, { saved: true });
     } catch (err) {
       // Si la Server Action lanza, el botón debe recuperarse en vez de quedarse
       // en «Guardando…» para siempre.
@@ -257,7 +246,7 @@ export function ReceiptReview({
         action={
           <div className="flex flex-col items-center gap-2">
             <Button asChild>
-              <Link href="/escanear">Volver a escanear</Link>
+              <LeaveLink href="/escanear">Volver a escanear</LeaveLink>
             </Button>
             <DeleteReceiptButton receiptId={receipt.id} redirectTo="/escanear" />
           </div>
@@ -444,7 +433,7 @@ export function ReceiptReview({
           trip={celebration.trip}
           open
           leaving={leaving}
-          onContinue={() => leave(celebration.href)}
+          onContinue={() => leave(celebration.href, { saved: true })}
         />
       ) : null}
     </div>

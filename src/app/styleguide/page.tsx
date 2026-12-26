@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Plus, ShoppingCart, Trash } from "lucide-react";
+import { Plus, ShoppingCart, Trash } from "lucide-react";
 
 import { PageContainer } from "@/components/layout/page-container";
+import { BackLink } from "@/components/layout/page-header";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -108,12 +108,7 @@ export default function StyleguidePage() {
     <PageContainer className="px-4 py-6 pb-16">
       <header className="mb-8 flex items-center justify-between gap-4">
         <div>
-          <Link
-            href="/ajustes"
-            className="mb-2 inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeft className="size-4" aria-hidden /> Volver a ajustes
-          </Link>
+          <BackLink href="/ajustes" label="Volver a ajustes" />
           <h1 className="font-heading text-2xl font-semibold tracking-tight">
             Guía de estilo
           </h1>

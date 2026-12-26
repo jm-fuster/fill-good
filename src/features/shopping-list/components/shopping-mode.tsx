@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import Link from "next/link";
 import {
   Check,
   ChevronDown,
@@ -25,6 +24,7 @@ import {
   ResponsiveModalTitle,
 } from "@/components/ui/responsive-modal";
 import { Fab, fabButtonClass } from "@/components/layout/fab";
+import { LeaveLink } from "@/components/layout/leave-link";
 import { usePublishListCount } from "@/components/layout/nav-list-count";
 import { useLook } from "@/components/look-provider";
 import { ProductIcon } from "@/components/product-icon";
@@ -396,9 +396,9 @@ export function ShoppingMode({
               size="icon"
               aria-label="Salir del modo compra"
             >
-              <Link href="/lista">
+              <LeaveLink href="/lista">
                 <X className="size-5" aria-hidden />
-              </Link>
+              </LeaveLink>
             </Button>
           </div>
         </div>

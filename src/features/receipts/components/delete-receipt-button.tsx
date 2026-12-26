@@ -15,6 +15,7 @@ import {
   ResponsiveModalHeader,
   ResponsiveModalTitle,
 } from "@/components/ui/responsive-modal";
+import { useLeave } from "@/hooks/use-leave";
 import { deleteReceiptAction } from "../actions";
 
 /**
@@ -43,6 +44,7 @@ export function DeleteReceiptButton({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
+  const { leave, leaving } = useLeave();
 
   function confirm() {
     startTransition(async () => {
@@ -57,7 +59,7 @@ export function DeleteReceiptButton({
           // Sin cerrar antes el modal, que se va con la página: en el móvil, cerrarlo
           // da un paso atrás en el historial y cancela la navegación. Se quedaba en
           // la revisión de un ticket que ya no existe.
-          startTransition(() => router.replace(redirectTo));
+          leave(redirectTo, { saved: true });
           return;
         }
         setOpen(false);
@@ -101,9 +103,13 @@ export function DeleteReceiptButton({
           </ResponsiveModalDescription>
         </ResponsiveModalHeader>
         <ResponsiveModalFooter className="gap-2">
-          <Button variant="destructive" onClick={confirm} loading={pending}>
+          <Button
+            variant="destructive"
+            onClick={confirm}
+            loading={pending || leaving}
+          >
             <Trash aria-hidden />
-            {pending ? "Descartando…" : "Descartar"}
+            {pending || leaving ? "Descartando…" : "Descartar"}
           </Button>
           <ResponsiveModalClose asChild>
             <Button type="button" variant="ghost">

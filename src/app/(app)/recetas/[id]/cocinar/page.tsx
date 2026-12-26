@@ -103,7 +103,8 @@ export default async function CocinarPage({
         </p>
         {recipe.isSaved ? (
           <Button asChild>
-            <Link href={`/recetas/${id}`}>
+            {/* En su lugar: con los pasos ya escritos, aquí no se vuelve. */}
+            <Link href={`/recetas/${id}`} replace>
               <ChefHat aria-hidden />
               Escribir los pasos
             </Link>

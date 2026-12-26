@@ -4,6 +4,7 @@ import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
+import { useLeave } from "@/hooks/use-leave";
 import { safeAction } from "@/lib/action-error";
 import { checkoutAction } from "../actions";
 import type { ListStore } from "../list-store";
@@ -24,6 +25,7 @@ export function useCheckout<T extends SyncedItem>(
   exitTo?: string,
 ) {
   const router = useRouter();
+  const { leave, leaving } = useLeave();
   const [pending, startTransition] = useTransition();
 
   function checkout() {
@@ -65,15 +67,15 @@ export function useCheckout<T extends SyncedItem>(
         toast.info("No se ha añadido nada al inventario.");
       }
       const ids = r.inventoryItemIds ?? [];
-      if (ids.length > 0) {
-        router.push(
-          `/inventario/revision?items=${ids.join(",")}&origen=lista`,
-        );
-      } else if (exitTo) {
-        router.push(exitTo);
-      }
+      const next =
+        ids.length > 0
+          ? `/inventario/revision?items=${ids.join(",")}&origen=lista`
+          : exitTo;
+      // El modo compra se acaba con la compra: no se deja detrás.
+      if (next && exitTo) leave(next, { saved: true });
+      else if (next) router.push(next);
     });
   }
 
-  return { checkout, pending };
+  return { checkout, pending: pending || leaving };
 }

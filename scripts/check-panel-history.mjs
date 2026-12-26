@@ -1,6 +1,6 @@
 /**
- * Ejecuta las comprobaciones del «atrás» del móvil con un panel abierto
- * (`scripts/panel-history.check.ts`).
+ * Ejecuta las comprobaciones del «atrás» del móvil, con un panel abierto y al salir de
+ * una pantalla (`scripts/panel-history.check.ts`).
  *
  * Mismo envoltorio que `check-cooking-flow.mjs`: las comprobaciones son TypeScript y
  * tiran del alias `@/`, así que se empaquetan al vuelo con esbuild. No hay navegador:

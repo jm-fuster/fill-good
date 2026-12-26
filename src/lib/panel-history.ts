@@ -19,6 +19,9 @@ const open = new Set<string>();
 /** La marca de la entrada de un panel que se dejó puesto (`keepPanel`). */
 const KEPT = "kept";
 
+/** Cuántos paneles tienen su entrada encima de la de la pantalla. */
+export const panelEntries = () => open.size;
+
 /** De qué panel es la entrada en la que se está, si es de alguno. */
 const markHere = () => (window.history.state as PanelState)?.fgSheetId;
 
@@ -105,13 +108,25 @@ export function keepPanel(href: string): void {
   );
 }
 
+/** Lo que se le pide a una pantalla a la que se retrocede: su dirección no lo dice. */
+let askedOnReturn: URL | null = null;
+
+export function askOnReturn(href: URL): void {
+  askedOnReturn = href;
+}
+
 /**
  * Lo que pide la dirección para abrir un panel al llegar, si pide algo. Lo quita de ella:
  * con eso ahí se abriría otra vez al recargar o al volver atrás.
  */
 export function takeAsked(param: string): string | null {
   const { search, hash, pathname } = window.location;
-  const asked = new URLSearchParams(search || hash.slice(1)).get(param);
+  const returning =
+    askedOnReturn?.pathname === pathname ? askedOnReturn.search : "";
+  askedOnReturn = null;
+  const asked = new URLSearchParams(
+    search || hash.slice(1) || returning,
+  ).get(param);
   if (asked !== null) {
     const kept = hash ? { fgSheetId: KEPT } : null;
     window.history.replaceState(kept, "", pathname);
