@@ -360,6 +360,11 @@ html[data-look="nivel"] {
     .cl-userButtonPopoverFooter {
       background: none;
     }
+    /* En una página va sin sombra, como nuestras tarjetas. Lo que flota encima (el panel
+       de la cuenta y el menú de la foto) la conserva. */
+    :is(.cl-cardBox, .cl-card):not(.cl-modalContent *) {
+      box-shadow: none;
+    }
     /* El menú del panel en el móvil, que sale por la izquierda. */
     .cl-navbar {
       border-end-end-radius: 26px;
