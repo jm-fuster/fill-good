@@ -13,12 +13,14 @@ import type { ListItemRealtimeRow } from "@/features/shopping-list/list-sync";
 import type { ListItem } from "@/features/shopping-list/queries";
 import { itemFromRow } from "@/features/shopping-list/quick-add";
 import { useSyncedList } from "@/features/shopping-list/use-synced-list";
+import { currentMealSlot } from "@/features/menus/slots";
+import { useLivePage } from "@/hooks/use-live-page";
+import { todayLocalISO } from "@/lib/dates";
 import { normalizeName } from "@/lib/normalize";
 import type { TodayOverview } from "../queries";
 import { TodayList, TodayListError } from "./today-list";
 import { TodayMenu } from "./today-menu";
 import { TodaySpend, type Restock } from "./today-spend";
-import { useFreshToday } from "./use-fresh-today";
 import { useSpend } from "./use-spend";
 
 /** La lista viva: la misma que la de `/lista`, con sus mismas reglas. */
@@ -30,8 +32,14 @@ type LiveList = { items: ListItem[]; list: ListStore<ListItem> };
  * lleva a su pantalla y aquí solo está lo que se resuelve a un toque.
  */
 export function TodayView(page: TodayOverview) {
-  useFreshToday(page);
-  const { list } = page;
+  const { list, loadedAt, today, slot } = page;
+  useLivePage({
+    loadedAt,
+    shows: ["pantry", "menu"],
+    // La app instalada no se cierra: se queda en segundo plano y vuelve a la mañana
+    // siguiente con la cena de ayer.
+    isOutdated: () => today !== todayLocalISO() || slot !== currentMealSlot(),
+  });
   // `key` por lista: al cambiar de hogar es otra (ver `useSyncedList`).
   return list ? (
     <WithList key={list.id} page={page} listId={list.id} items={list.items} />

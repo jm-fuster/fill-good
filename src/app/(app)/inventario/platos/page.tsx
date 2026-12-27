@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/layout/empty-state";
 import { PageContainer } from "@/components/layout/page-container";
 import { PageHeader } from "@/components/layout/page-header";
+import { LivePage } from "@/components/live-page";
 import { getInventory } from "@/features/inventory/queries";
 import { isOnHand } from "@/features/inventory/status";
 import { ASSUMED_BASICS_LABEL } from "@/features/menus/ingredient-match";
@@ -18,6 +19,7 @@ import {
 } from "@/features/recipes/cookable-server";
 import { CookableDishes } from "@/features/recipes/components/cookable-dishes";
 import { backTo } from "@/lib/back-to";
+import { nowMs } from "@/lib/dates";
 import { nameList } from "@/lib/name-list";
 
 export const metadata: Metadata = { title: "Qué puedes cocinar" };
@@ -34,6 +36,7 @@ export default async function PlatosPage({
 }: {
   searchParams: Promise<{ desde?: string }>;
 }) {
+  const loadedAt = nowMs();
   const [{ desde }, inventory, context, todayRecipeIds] = await Promise.all([
     searchParams,
     getInventory(),
@@ -58,6 +61,7 @@ export default async function PlatosPage({
 
   return (
     <PageContainer>
+      <LivePage loadedAt={loadedAt} shows={["pantry", "menu"]} />
       <PageHeader
         title="Qué puedes cocinar"
         backHref={back.href}

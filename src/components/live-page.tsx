@@ -1,0 +1,19 @@
+"use client";
+
+import { useLivePage, type SharedData } from "@/hooks/use-live-page";
+
+/**
+ * Va en las pantallas que enseñan la despensa o el menú, que los cambian varias personas:
+ * las vuelve a pedir cuando lo que se ve puede haberse quedado atrás. No pinta nada.
+ *
+ * No va en las que se escriben (una receta, un ticket) ni en la lista, que se sincroniza
+ * por su cuenta fila a fila.
+ */
+export function LivePage(props: {
+  /** `nowMs()` ANTES de la primera consulta de la página. */
+  loadedAt: number;
+  shows: SharedData[];
+}) {
+  useLivePage(props);
+  return null;
+}

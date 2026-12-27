@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { safeAction } from "@/lib/action-error";
 
 import { ProductIcon } from "@/components/product-icon";
+import { useHoldPage } from "@/hooks/use-live-page";
 import { cn } from "@/lib/utils";
 import { dishesNews, type DishNeeds } from "@/features/recipes/starter-dishes";
 import type { StarterGroup } from "../queries";
@@ -35,6 +36,9 @@ export function StarterPicker({
   const [pending, startTransition] = useTransition();
   const count = selected.size;
   const news = useMemo(() => dishesNews(dishes, selected), [dishes, selected]);
+  // En cuanto la otra persona apunta algo, el inventario ya no está vacío y este
+  // selector deja de salir: lo que se llevara marcado se iría con él.
+  useHoldPage(count > 0);
 
   function toggle(id: string) {
     setSelected((prev) => {

@@ -49,10 +49,11 @@ export function rememberQuantity(
   for (const listener of listeners) listener();
 }
 
-/** Si el stepper ha cambiado algo después de ese momento del servidor (ms). */
-export function quantitiesChangedSince(loadedAt: number): boolean {
-  return [...confirmed.values()].some(
-    ({ updatedAt }) => Date.parse(updatedAt) > loadedAt,
+/** Instante del servidor (ms) de lo último que ha cambiado el stepper; 0 si nada. */
+export function lastQuantityChange(): number {
+  return Math.max(
+    0,
+    ...[...confirmed.values()].map(({ updatedAt }) => Date.parse(updatedAt)),
   );
 }
 

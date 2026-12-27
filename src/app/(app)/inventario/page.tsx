@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/layout/empty-state";
 import { PageContainer } from "@/components/layout/page-container";
 import { ScreenHeader } from "@/components/layout/screen-header";
+import { LivePage } from "@/components/live-page";
 import { AddProductDrawer } from "@/features/inventory/components/add-product-drawer";
 import { InventoryList } from "@/features/inventory/components/inventory-list";
 import { StarterPicker } from "@/features/inventory/components/starter-picker";
@@ -25,6 +26,7 @@ import {
   starterDishes,
 } from "@/features/recipes/cookable-server";
 import { CookableCard } from "@/features/recipes/components/cookable-card";
+import { nowMs } from "@/lib/dates";
 import { getLook, lookViewport } from "@/lib/look-server";
 import { cn } from "@/lib/utils";
 
@@ -37,6 +39,7 @@ export default async function InventarioPage({
 }: {
   searchParams: Promise<{ q?: string; estado?: string }>;
 }) {
+  const loadedAt = nowMs();
   const { q, estado } = await searchParams;
   const estadoParam = estado ?? null;
   const initialFilter = isStatusFilter(estadoParam) ? estadoParam : null;
@@ -97,6 +100,7 @@ export default async function InventarioPage({
 
   return (
     <PageContainer>
+      <LivePage loadedAt={loadedAt} shows={["pantry"]} />
       {jar ? null : <ScreenHeader title="Inventario" action={actions} />}
 
       {entries.length === 0 ? (

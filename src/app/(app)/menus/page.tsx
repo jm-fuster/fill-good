@@ -5,6 +5,7 @@ import { BookOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageContainer } from "@/components/layout/page-container";
 import { PageHeader } from "@/components/layout/page-header";
+import { LivePage } from "@/components/live-page";
 import { MenuView } from "@/features/menus/components/menu-view";
 import { MenuShareActions } from "@/features/menus/components/menu-share-actions";
 import { MenuPrefsOnboarding } from "@/features/menus/components/menu-prefs";
@@ -24,7 +25,7 @@ import {
 import { getCurrentHousehold } from "@/features/household/queries";
 import { readAvoided, unclearNote } from "@/features/recipes/avoided";
 import { getRecipeCostsForIds, getSavedRecipes } from "@/features/recipes/queries";
-import { getWeekStart, shiftWeek, todayLocalISO } from "@/lib/dates";
+import { getWeekStart, nowMs, shiftWeek, todayLocalISO } from "@/lib/dates";
 
 export const metadata: Metadata = { title: "Menús" };
 
@@ -33,6 +34,7 @@ export default async function MenusPage({
 }: {
   searchParams: Promise<{ week?: string }>;
 }) {
+  const loadedAt = nowMs();
   const sp = await searchParams;
   const weekStart =
     sp.week && /^\d{4}-\d{2}-\d{2}$/.test(sp.week)
@@ -131,6 +133,7 @@ export default async function MenusPage({
 
   return (
     <PageContainer>
+      <LivePage loadedAt={loadedAt} shows={["menu"]} />
       {/* Al imprimir, la cabecera de la hoja la pone MenuView (D5). */}
       <div className="print:hidden">
         <PageHeader

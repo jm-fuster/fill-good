@@ -5,17 +5,21 @@ import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageContainer } from "@/components/layout/page-container";
 import { PageHeader } from "@/components/layout/page-header";
+import { LivePage } from "@/components/live-page";
 import { Fab, fabButtonClass } from "@/components/layout/fab";
 import { RecipesList } from "@/features/recipes/components/recipes-list";
 import { getRecipeBook } from "@/features/recipes/recipe-book";
+import { nowMs } from "@/lib/dates";
 
 export const metadata: Metadata = { title: "Mis recetas" };
 
 export default async function RecetasPage() {
+  const loadedAt = nowMs();
   const book = await getRecipeBook();
 
   return (
     <PageContainer>
+      <LivePage loadedAt={loadedAt} shows={["pantry", "menu"]} />
       {/*
         El recetario cuelga de Menús (la bottom nav mantiene esa pestaña activa
         aquí, vía `matchPrefixes`), así que la vuelta va explícita como en el

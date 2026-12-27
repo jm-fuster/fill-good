@@ -5,6 +5,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import { tabbableIn, useFocusReturn } from "@/hooks/use-focus-return";
 import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
+import { useHoldPage } from "@/hooks/use-live-page";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { openPanelEntry } from "@/lib/panel-history";
 import {
@@ -105,6 +106,10 @@ function ResponsiveModal({
     onOpenChange: props.onOpenChange,
     enabled: !isDesktop,
   });
+
+  // Con un panel abierto, la pantalla de debajo no se vuelve a pedir: el plato o el
+  // producto que se está tocando podría no estar ya.
+  useHoldPage(props.open === true);
 
   if (isDesktop) {
     // Radix Dialog solo consume estas props; las exclusivas de vaul

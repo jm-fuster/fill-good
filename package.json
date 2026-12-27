@@ -34,6 +34,7 @@
     "check:adivina": "node scripts/check-icon-guess.mjs",
     "check:sesion": "node scripts/check-session-claims.mjs",
     "check:atras": "node scripts/check-panel-history.mjs",
+    "check:refresco": "node scripts/check-fresh-page.mjs",
     "check:borradores": "node scripts/check-unsaved.mjs",
     "check:evita": "node scripts/check-avoided.mjs",
     "compare:menu": "node scripts/compare-menu-models.mjs",
