@@ -295,6 +295,24 @@ async function comprueba() {
     check("al cerrarlo, el historial queda como lo tenía Next", m.w.history.pushState === m.pushDeNext);
   }
 
+  seccion("Cerrar uno y abrir otro a la vez");
+  for (const guardando of [false, true]) {
+    // En desarrollo pasa con cada panel: React lo pone, lo quita y lo vuelve a poner.
+    const m = movil("/menus", "/recetas");
+    m.abre();
+    if (guardando) m.revalida();
+    const seCierra = m.cierra();
+    m.abre();
+    await seCierra;
+    es(
+      guardando
+        ? "y también si se ha guardado algo con el primero"
+        : "el que se abre no se cierra con el otro",
+      `${m.ve()} · ${await m.atras(2)}`,
+      "/recetas + panel · /recetas · /menus",
+    );
+  }
+
   seccion("Dejarlo puesto para volver a él");
   for (const guardando of ["", "con él abierto", "en la otra pantalla"]) {
     const m = movil("/menus", "/recetas");

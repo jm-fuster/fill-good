@@ -16,6 +16,9 @@ type PanelState = { fgSheetId?: string } | null;
 /** Las marcas de los paneles que están abiertos ahora mismo. */
 const open = new Set<string>();
 
+/** La del que se acaba de cerrar, mientras su entrada sigue ahí. */
+let closing: string | null = null;
+
 /** La marca de la entrada de un panel que se dejó puesto (`keepPanel`). */
 const KEPT = "kept";
 
@@ -33,14 +36,15 @@ export function openPanelEntry(onBack: () => void): () => void {
   const { history } = window;
   const mark = newMark();
 
-  // Si se está en la entrada de un panel que ya no está (se ha vuelto a ella, o se ha
-  // recargado con él abierto), vale esa: con otra encima, esta no haría nada.
+  // Si se está en la entrada de un panel que ya no está (se acaba de cerrar, se ha vuelto
+  // a ella o se ha recargado con él abierto), vale esa: con otra encima, no haría nada.
   const left = markHere();
-  if (left !== undefined && !open.has(left)) {
+  if (closing !== null || (left !== undefined && !open.has(left))) {
     history.replaceState({ fgSheetId: mark }, "");
   } else {
     history.pushState({ fgSheetId: mark }, "");
   }
+  closing = null;
   open.add(mark);
 
   // Next escribe el estado entero al completar una navegación, y la revalidación de una
@@ -85,7 +89,16 @@ export function openPanelEntry(onBack: () => void): () => void {
     if (history.pushState === pushOver) history.pushState = push;
     // Cerrado con un botón, arrastrándolo o tocando fuera: su entrada sobra. Si se cierra
     // porque se ha ido a otra pantalla, la de arriba ya no es la suya.
-    if (!over && isOurs()) history.back();
+    if (!over && isOurs()) {
+      // Por si otro se abre a la vez, que se la queda: el paso atrás llegaría con ese ya
+      // abierto y lo cerraría. En desarrollo pasaba con todos, que React monta dos veces.
+      closing = mark;
+      queueMicrotask(() => {
+        if (closing !== mark) return;
+        closing = null;
+        history.back();
+      });
+    }
     over = true;
   };
 }
