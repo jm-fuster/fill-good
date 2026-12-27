@@ -130,14 +130,20 @@ const MAX_IDEAS = 3;
  * Los platos que se proponen, de los que salen con la despensa (`rankDishes`, ya
  * ordenados): los que se pueden hacer o a los que les falta una sola cosa. Sin lo
  * que ya está en el menú de hoy, tampoco lo descartado: volver a ofrecer la cena
- * que acabas de decir que no es no haber escuchado.
+ * que acabas de decir que no es no haber escuchado. Lo que ya está puesto para los
+ * próximos días o ha tocado en los últimos va detrás: se puede repetir, pero la
+ * tortilla de anoche no es ninguna idea.
  */
 export function pickIdeas(
   dishes: readonly Dish[],
   todayNames: readonly string[],
+  otherDayNames: readonly string[],
 ): Dish[] {
   const known = new Set(todayNames.map(normalizeName));
-  return dishes
-    .filter((d) => d.away <= 1 && !known.has(d.key))
-    .slice(0, MAX_IDEAS);
+  const otherDays = new Set(otherDayNames.map(normalizeName));
+  const ideas = dishes.filter((d) => d.away <= 1 && !known.has(d.key));
+  return [
+    ...ideas.filter((d) => !otherDays.has(d.key)),
+    ...ideas.filter((d) => otherDays.has(d.key)),
+  ].slice(0, MAX_IDEAS);
 }

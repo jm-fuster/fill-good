@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarCheck, CalendarPlus, ChefHat, Pencil } from "lucide-react";
+import { CalendarPlus, ChefHat, Pencil } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -12,16 +12,19 @@ import {
   ResponsiveModalFooter,
 } from "@/components/ui/responsive-modal";
 import { keepFocusIn } from "@/hooks/use-focus-return";
-import { vibrateTick } from "@/lib/haptics";
-import { nameList } from "@/lib/name-list";
 import { keepPanel } from "@/lib/panel-history";
-import { slotOfDay } from "@/features/menus/slots";
-import type { BookRecipe, MenuPlan, PackRecipe } from "../recipe-book";
+import type { MenuPlan } from "@/features/menus/queries";
+import type { BookRecipe, PackRecipe } from "../recipe-book";
 import { recipeSheetHref } from "../sheet-href";
 import { CostBadge } from "./cost-badge";
 import { AddMissingButton, DishDetails, useAddMissing } from "./dish-details";
 import { PackBadges, SaveRecipeButton } from "./pack-recipe";
-import { PlanDayView } from "./plan-day-view";
+import {
+  PlanDayView,
+  PlannedDays,
+  plannedFor,
+  useDayChoice,
+} from "./plan-day-view";
 import { RecipeRating } from "./recipe-rating";
 
 /**
@@ -77,18 +80,12 @@ function RecipePanel({
   // Las estrellas no salen en una que se acaba de guardar: nadie sabe aún si le gusta, y
   // al aparecer echaban los botones fuera de la vista.
   const [showRating] = useState(own !== null);
-  const planned = plan.dishes.filter((d) => d.recipeId === id);
+  const planned = plannedFor(dish, plan);
   // Cocinándola desde aquí también se marca la que toca hoy.
-  const toCook = planned.find((d) => d.date === today && d.cookedAt === null);
-
-  const [choosingDay, setChoosingDay] = useState(false);
-  const planButton = useRef<HTMLButtonElement>(null);
-  const cameBack = useRef(false);
-  useEffect(() => {
-    if (choosingDay || !cameBack.current) return;
-    cameBack.current = false;
-    planButton.current?.focus();
-  }, [choosingDay]);
+  const toCook = planned.find(
+    (d) => d.recipeId === id && d.date === today && d.cookedAt === null,
+  );
+  const { choosing, opener, open, close } = useDayChoice();
 
   // Al guardarla, su botón deja el sitio a «Cocinar» y «Editar», y el foco se queda ahí.
   // Antes de pintar: después ya lo ha recogido el panel entero.
@@ -100,17 +97,8 @@ function RecipePanel({
   // abierta, y el «atrás» del móvil dejaba en ella.
   const keepPlace = () => keepPanel(recipeSheetHref(id));
 
-  if (choosingDay) {
-    return (
-      <PlanDayView
-        dish={dish}
-        plan={plan}
-        onBack={() => {
-          cameBack.current = true;
-          setChoosingDay(false);
-        }}
-      />
-    );
+  if (choosing) {
+    return <PlanDayView dish={dish} plan={plan} onBack={close} />;
   }
 
   return (
@@ -129,22 +117,7 @@ function RecipePanel({
               <PackBadges recipe={recipe} />
             </p>
           )}
-          {planned.length > 0 ? (
-            <p className="mt-1 text-pretty">
-              <CalendarCheck
-                className="mr-1 inline size-4 align-text-bottom text-success"
-                aria-hidden
-              />
-              En el menú para{" "}
-              <Link
-                href={`/menus?week=${planned[0].date}`}
-                onNavigate={keepPlace}
-                className="font-medium underline underline-offset-2"
-              >
-                {nameList(planned.map((d) => slotOfDay(d.date, d.slot, today)))}
-              </Link>
-            </p>
-          ) : null}
+          <PlannedDays planned={planned} today={today} onNavigate={keepPlace} />
         </>
       }
     >
@@ -162,15 +135,12 @@ function RecipePanel({
       <ResponsiveModalFooter>
         <AddMissingButton missing={missing} pantryEmpty={pantryEmpty} />
         <Button
-          ref={planButton}
+          ref={opener}
           type="button"
           variant={
             missing.some || planned.length > 0 ? "outline" : "default"
           }
-          onClick={() => {
-            vibrateTick();
-            setChoosingDay(true);
-          }}
+          onClick={open}
         >
           <CalendarPlus aria-hidden />
           {planned.length > 0 ? "Añadir otro día" : "Añadir al menú"}

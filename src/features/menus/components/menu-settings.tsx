@@ -31,7 +31,6 @@ import { saveMenuPrefsAction } from "../actions";
 import {
   PrefsFields,
   prefsSaved,
-  toInput,
   toState,
   type FormState,
 } from "./menu-prefs";
@@ -184,7 +183,7 @@ export function MenuSettingsPanel({
   function save() {
     startSave(async () => {
       const r = await safeAction(
-        saveMenuPrefsAction(toInput(state)),
+        saveMenuPrefsAction(state),
         "No se pudieron guardar las preferencias.",
       );
       if (r.error) {

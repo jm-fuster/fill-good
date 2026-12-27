@@ -14,6 +14,9 @@
  * cuándo deja de contar para los platos y la lista (`unseenFor`) y cuándo, al comprar
  * más, lo de antes se da por gastado (`usedUpBy`). Si la primera se pasa de prudente, la
  * app cocina con tomates de hace un mes; si se queda corta, esconde los de ayer.
+ *
+ * Y lo marcado en el selector del primer día, que se guarda igual (`isFirstDay`): sin
+ * eso, añadir a mano lo que no está en él hacía desaparecer el selector con todo lo demás.
  */
 import {
   pantryStaleness,
@@ -23,6 +26,7 @@ import {
   usedUpBy,
 } from "@/features/inventory/catch-up";
 import {
+  isFirstDay,
   isMarked,
   readMarks,
   writeMarks,
@@ -166,5 +170,9 @@ export function checkCatchUp(check: Check): void {
     const vale = (r: string | null, ms = AHORA) => Object.keys(readMarks(r, ms)).length;
     check("al día siguiente ya no, ni con el reloj movido", vale(raw, AHORA + 23 * 3_600_000) === 2 && vale(raw, AHORA + 25 * 3_600_000) === 0 && vale(raw, AHORA - 25 * 3_600_000) === 0);
     check("y lo que no se entiende es no tener nada", [null, "", "{", "null", "7", '{"at":1}', `{"at":${AHORA},"marks":null}`, `{"at":${AHORA},"marks":3}`].every((r) => vale(r) === 0));
+
+    const entra = (...horas: number[]) => isFirstDay(horas.map((h) => ({ updatedAt: hace(h / 24) })), AHORA);
+    check("el primer día, con el inventario vacío o con lo que se acaba de añadir", entra() && entra(0) && entra(0, 3, 23));
+    check("y pasado lo que aguanta lo marcado, ya no: no puede quedar nada a medias", !entra(25) && !entra(0, 25));
   }
 }

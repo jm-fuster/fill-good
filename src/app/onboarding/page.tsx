@@ -5,6 +5,7 @@ import { DeleteAccountRow } from "@/features/account/components/delete-account-r
 import { OnboardingForm } from "@/features/household/components/onboarding-form";
 import { getCurrentHousehold } from "@/features/household/queries";
 import { LocalListNote } from "@/features/local-list/components/local-list-note";
+import { getSessionUserClaims } from "@/lib/current-user";
 
 export const metadata: Metadata = { title: "Bienvenido" };
 export const dynamic = "force-dynamic";
@@ -12,6 +13,7 @@ export const dynamic = "force-dynamic";
 export default async function OnboardingPage() {
   const household = await getCurrentHousehold();
   if (household) redirect("/hoy");
+  const firstName = (await getSessionUserClaims())?.firstName ?? null;
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-6 py-10">
@@ -25,7 +27,11 @@ export default async function OnboardingPage() {
         </p>
       </div>
       <LocalListNote />
-      <OnboardingForm />
+      {/* Con los nombres puestos, crear el hogar es un toque. */}
+      <OnboardingForm
+        homeName={firstName ? `Casa de ${firstName}` : "Mi casa"}
+        yourName={firstName}
+      />
       {/* Sin hogar no se llega a Ajustes (el layout de la app redirige aquí),
           así que borrar la cuenta tiene que estar también en esta pantalla:
           si no, quien sale de su único hogar no podría ejercer la supresión

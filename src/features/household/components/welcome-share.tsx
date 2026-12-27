@@ -48,10 +48,10 @@ export function WelcomeShare({
   function leave(answer: "solo" | "skip") {
     setLeaving(answer);
     startTransition(async () => {
-      // Si sale bien no vuelve: la acción redirige a la lista.
+      // Si sale bien no vuelve: la acción redirige a Hoy.
       const r = await safeAction(
         finishWelcomeAction(answer),
-        "No se pudo abrir la lista",
+        "No se pudo continuar.",
       );
       if (r.error) {
         toast.error(r.error);
@@ -87,8 +87,8 @@ export function WelcomeShare({
           </Button>
         </div>
         <Button asChild size="lg" variant="ghost">
-          <Link href="/lista">
-            Seguir a mi lista
+          <Link href="/hoy">
+            Seguir
             <ArrowRight aria-hidden />
           </Link>
         </Button>

@@ -77,9 +77,9 @@ const [households, members, receipts, receiptItems, trips, listItems, menus, ent
     all("receipt_items", "household_id, product_id, purchased_at"),
     all("shopping_trips", "household_id, closed_at"),
     all("shopping_list_items", "household_id, created_at, checked_at"),
-    all("weekly_menus", "household_id, created_at"),
-    all("menu_entries", "household_id, cooked_at, skipped_at"),
-    all("inventory_items", "household_id, quantity, updated_at"),
+    all("weekly_menus", "id, household_id, created_at"),
+    all("menu_entries", "household_id, menu_id, cooked_at, skipped_at"),
+    all("inventory_items", "household_id, quantity, created_at, updated_at"),
     all("push_subscriptions", "household_id, created_at"),
     all("usage_days", "household_id, user_id, day", { optional: true }),
     all("usage_events", "household_id, name, props, created_at", { optional: true }),
@@ -187,6 +187,69 @@ console.log(`  con alguna escritura en 7 / 30 días:   ${n((r) => within(r.lastW
 if (days) {
   console.log(`  con alguna visita en 7 / 30 días:      ${n((r) => within(r.lastVisit, 7))} / ${n((r) => within(r.lastVisit, 30))}`);
 }
+
+// ── El primer día ───────────────────────────────────────────────────────────
+// Qué hizo cada hogar en sus primeras 24 horas, en orden, y si volvió. Es lo que dice
+// si un cambio en la bienvenida ha servido. En dic-2026, las tres casas que solo
+// marcaron la despensa no volvieron nunca; las que siguieron habían escaneado un
+// ticket, pedido un menú o tenían a dos personas dentro. Son ocho, así que orienta
+// pero no demuestra.
+const weekday = (ms) =>
+  new Date(ms).toLocaleDateString("es-ES", { weekday: "short", timeZone: "Europe/Madrid" });
+
+function firstDay(h) {
+  const created = t(h.created_at);
+  const did = [
+    ...of(inventory, h.id).map((r) => [t(r.created_at), "despensa"]),
+    ...of(listItems, h.id).map((r) => [t(r.created_at), "lista"]),
+    ...of(receipts, h.id).map((r) => [t(r.created_at), "ticket"]),
+    ...of(trips, h.id).map((r) => [t(r.closed_at), "compra cerrada"]),
+    ...of(menus, h.id).map((m) => {
+      const dishes = entries.filter((e) => e.menu_id === m.id).length;
+      return [t(m.created_at), `menú (${dishes} platos)`];
+    }),
+    ...of(entries, h.id).map((e) => [t(e.cooked_at), "cocinado"]),
+    ...of(members, h.id)
+      .filter((m) => m.role !== "owner")
+      .map((m) => [t(m.joined_at), "se une alguien"]),
+  ]
+    .filter(([ms]) => ms != null)
+    .sort((a, b) => a[0] - b[0]);
+
+  // Lo seguido de lo mismo, junto: «31 despensa (min 1)».
+  const steps = [];
+  for (const [ms, what] of did.filter(([ms]) => ms - created < DAY)) {
+    const last = steps.at(-1);
+    if (last?.what === what) last.times += 1;
+    else {
+      const min = Math.max(0, Math.round((ms - created) / 60_000));
+      steps.push({ what, times: 1, min });
+    }
+  }
+
+  // Por fechas y no por horas: de las visitas solo se guarda el día.
+  const active = new Set([
+    ...did.map(([ms]) => fecha(ms)),
+    ...of(inventory, h.id).map((r) => fecha(t(r.updated_at))),
+    ...of(days, h.id).map((d) => d.day),
+  ]);
+  const back = (from, to) =>
+    Array.from({ length: to - from + 1 }, (_, i) =>
+      fecha(created + (from + i) * DAY),
+    ).some((day) => active.has(day));
+  return {
+    alta: `${weekday(created)} ${fecha(created)}`,
+    "primeras 24 h":
+      steps
+        .map(({ what, times, min }) => `${times > 1 ? `${times} ` : ""}${what} (min ${min})`)
+        .join(" · ") || "nada",
+    "volvió al día siguiente": back(1, 1) ? "sí" : "",
+    "en la primera semana": back(1, 7) ? "sí" : "",
+  };
+}
+
+console.log("\nEl primer día (las visitas sin tocar nada solo cuentan desde que se anotan):");
+console.table(rows.map((r) => ({ H: r.view.H, ...firstDay(r.household) })));
 
 // ── Histórico de compras que se lee de mil en mil ──────────────────────────
 // /lista (sugerencias), /menus, /recetas, /lista/compra (último precio) y

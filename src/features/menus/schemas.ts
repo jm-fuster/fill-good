@@ -72,13 +72,21 @@ export const menuPrefsInputSchema = z.object({
   planBreakfast: z.boolean(),
   /**
    * Repaso de platos pasados (R3). Por HOGAR, no por usuario: la molestia
-   * personal se resuelve con el snooze por dispositivo. Opcional para no romper
-   * a quien llame sin el campo (el onboarding parte de los defaults).
+   * personal se resuelve con el snooze por dispositivo.
    */
   checkinEnabled: z.boolean().optional(),
 });
 
 export type MenuPrefsInput = z.input<typeof menuPrefsInputSchema>;
+
+/** Lo que se pregunta la primera vez que se piden platos a la IA. */
+export const howYouEatSchema = menuPrefsInputSchema.pick({
+  servings: true,
+  dietStyle: true,
+  avoidText: true,
+});
+
+export type HowYouEatInput = z.input<typeof howYouEatSchema>;
 
 /** Fecha ISO corta (YYYY-MM-DD) de week_start y de la fecha de una entrada. */
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.");

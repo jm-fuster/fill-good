@@ -123,10 +123,12 @@ import {
   addMenuEntrySchema,
   addRecipeToSlotSchema,
   cookedDeductionsSchema,
+  howYouEatSchema,
   menuPrefsInputSchema,
   menuRuleInputSchema,
   slotTargetSchema,
   updateMenuEntrySchema,
+  type HowYouEatInput,
   type MenuPrefsInput,
   type MenuRuleInput,
 } from "./schemas";
@@ -2749,10 +2751,9 @@ export type PrefsState = RuleState & {
 };
 
 /**
- * Guarda (upsert) el perfil de menús del hogar. Crear la fila —aunque sea con
- * defaults ("Ahora no")— marca el onboarding como resuelto y no vuelve a
- * aparecer. Revalida la app entera porque lo que se evita se mira en Menús, en las
- * recetas, en Hoy y en «Qué puedes cocinar».
+ * Guarda (upsert) el perfil de menús del hogar, desde «Ajustes del menú». Revalida la
+ * app entera porque lo que se evita se mira en Menús, en las recetas, en Hoy y en «Qué
+ * puedes cocinar».
  */
 export async function saveMenuPrefsAction(
   input: MenuPrefsInput,
@@ -2786,6 +2787,61 @@ export async function saveMenuPrefsAction(
 
   revalidatePath("/", "layout");
   return { ok: true, note: unclearNote(readAvoided(d)) ?? undefined };
+}
+
+/**
+ * Guarda cómo se come en casa la primera vez que hace falta saberlo (`HowYouEat`): para
+ * cuántos, qué dieta y qué se evita. Lo demás lo pone la tabla.
+ *
+ * Solo si nadie lo ha dicho aún. La pregunta viene contestada con lo más corriente, así
+ * que quien la pasa de un toque borraría el «sin gluten» que la otra persona acaba de
+ * poner desde su móvil. Si es lo mismo da igual quién llegue antes; si no, vuelve con
+ * `already` y no se toca nada.
+ *
+ * Con `beforeAi` dice también si falta el permiso para la IA, que es lo que viene detrás.
+ */
+export async function saveHowYouEatAction(
+  input: HowYouEatInput,
+  beforeAi: boolean,
+): Promise<PrefsState & { already?: boolean; needsAiConsent?: boolean }> {
+  const household = await getCurrentHousehold();
+  if (!household) return { error: "No perteneces a ningún hogar." };
+
+  const parsed = howYouEatSchema.safeParse(input);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
+  }
+  const said = parsed.data;
+  const { data, error } = await createServerSupabaseClient()
+    .from("household_menu_prefs")
+    .upsert(
+      {
+        household_id: household.id,
+        servings: said.servings,
+        diet_style: said.dietStyle,
+        avoid_text: said.avoidText,
+      },
+      { onConflict: "household_id", ignoreDuplicates: true },
+    )
+    .select("household_id");
+  if (error) return { error: "No se pudo guardar." };
+
+  revalidatePath("/", "layout");
+  if (data.length === 0) {
+    const there = await getMenuPrefs();
+    const same =
+      there.servings === said.servings &&
+      there.dietStyle === said.dietStyle &&
+      there.avoidText === said.avoidText;
+    if (!same) return { already: true };
+  }
+
+  const refused = beforeAi ? aiConsentError(await getAiConsent()) : null;
+  return {
+    ok: true,
+    note: unclearNote(readAvoided(said)) ?? undefined,
+    needsAiConsent: refused?.needsAiConsent,
+  };
 }
 
 /**

@@ -421,7 +421,7 @@ export default function PrivacidadPage() {
           preferencias (como el tema claro/oscuro o qué secciones tienes
           plegadas), para recordar por dónde vas (cómo agrupas la lista de la
           compra y la tienda en la que compras, el paso de la receta que estás
-          cocinando, lo que llevas marcado al poner la despensa al día o lo que
+          cocinando, lo que llevas marcado al decir qué tienes en casa o lo que
           dejas sin guardar al escribir una receta o corregir un ticket) y para que
           la app funcione sin conexión (caché de la PWA).
           Para esto último se guarda una copia de la lista de la compra, que se

@@ -64,6 +64,19 @@ const DOUBT_DAYS = 30;
  */
 const DOUBT_SHARE = 2 / 3;
 
+/**
+ * Dónde se marca lo que hay en casa cuando no consta nada: el inventario, que vacío lo
+ * pregunta con el catálogo, o la puesta al día, si lo que hubo se ha ido acabando.
+ */
+export function markPantryHref(
+  rows: readonly unknown[],
+  from: "hoy" | "platos",
+): string {
+  return rows.length === 0
+    ? "/inventario"
+    : `/inventario/al-dia?desde=${from}`;
+}
+
 /** Una despensa parada: cuántas cosas hay sin tocar y desde cuándo, como mínimo. */
 export type PantryStaleness = {
   count: number;

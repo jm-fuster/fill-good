@@ -51,6 +51,7 @@ import {
   moveMenuEntryAction,
   removeMenuEntryAction,
   rerollMenuEntryAction,
+  saveHowYouEatAction,
   saveMenuPrefsAction,
   toggleEntryCookedAction,
   toggleEntryPinnedAction,
@@ -131,6 +132,8 @@ function fake(
     const desde: [string, unknown][] = [];
     /** ¿Esta cadena escribe? Cambia qué significa lo que devuelve el `then`. */
     let escribe = false;
+    /** Lo que ha dejado puesto un `upsert`, que no necesita encontrar fila. */
+    let puesto: unknown[] | null = null;
     const alcanza = (row: unknown) => {
       const fila = row as Record<string, unknown>;
       const pasa = ([columna, valor]: [string, unknown]) =>
@@ -161,6 +164,7 @@ function fake(
      * es la fila candidata a resultar afectada.
      */
     const resultado = () => {
+      if (puesto) return puesto;
       if (!escribe) return rows();
       if (tables[table]?.list) return rows();
       const fila = unica();
@@ -202,6 +206,17 @@ function fake(
             return (datos?: Record<string, unknown>) => {
               escribe = true;
               escrituras.push({ tabla: table, op: prop, datos: datos ?? {} });
+              return chain;
+            };
+          }
+          // Con `ignoreDuplicates`, si la fila ya está ni se escribe ni se devuelve.
+          if (prop === "upsert") {
+            return (
+              datos: Record<string, unknown>,
+              opts?: { ignoreDuplicates?: boolean },
+            ) => {
+              puesto = opts?.ignoreDuplicates && unica() !== null ? [] : [datos].flat();
+              if (puesto.length > 0) escrituras.push({ tabla: table, op: prop, datos });
               return chain;
             };
           }
@@ -1342,6 +1357,65 @@ await checkSlowAi(check);
 // ---------------------------------------------------------------------------
 
 await checkAskAi(check);
+
+// ---------------------------------------------------------------------------
+// 20. Cómo se come en casa, la primera vez que se le piden platos a la IA
+// ---------------------------------------------------------------------------
+
+{
+  /*
+    La pregunta sale ya contestada con lo más corriente. Si al aceptarla se escribiera sin
+    más, quien la pasa de un toque borraría el «sin gluten» que la otra persona acaba de
+    poner desde su móvil, y el menú saldría con pan.
+  */
+  const g = globalThis as { __checkSinPermisoIA?: boolean };
+  const prefs = (fila: Record<string, unknown> | null) =>
+    usar({ household_menu_prefs: { single: fila } });
+  const escrito = (cliente: SupabaseClient<Database>) =>
+    escriturasEn(cliente, "household_menu_prefs").map((e) => e.datos);
+  const laFila = { goal: "light", diet_style: "omnivore", avoid_text: null, servings: 2, plan_breakfast: true, checkin_enabled: false };
+  const loCorriente = { servings: 2, dietStyle: "omnivore", avoidText: "" } as const;
+
+  console.log("\nCómo se come en casa, antes de pedir platos");
+  const nadie = prefs(null);
+  const a = await saveHowYouEatAction({ servings: 3, dietStyle: "vegetarian", avoidText: " cacahuete " }, true);
+  check(
+    "la primera vez se guarda lo contestado, y lo que no se pregunta lo pone la tabla",
+    Boolean(a.ok) && !a.already && JSON.stringify(escrito(nadie)) === JSON.stringify([{ household_id: "h1", servings: 3, diet_style: "vegetarian", avoid_text: "cacahuete" }]),
+    { a, escrito: escrito(nadie) },
+  );
+
+  for (const [que, suya] of [
+    ["algo que se evita", { avoid_text: "pan" }],
+    ["una dieta", { diet_style: "gluten_free" }],
+    ["que son más", { servings: 4 }],
+  ] as const) {
+    const otra = prefs({ ...laFila, ...suya });
+    const b = await saveHowYouEatAction(loCorriente, true);
+    check(`si en casa ya habían contestado ${que}, no se toca y se dice`, b.already === true && !b.ok && escrito(otra).length === 0, { b, escrito: escrito(otra) });
+  }
+
+  const igual = prefs({ ...laFila, avoid_text: "pan" });
+  const c = await saveHowYouEatAction({ ...loCorriente, avoidText: "pan" }, true);
+  check("si habían contestado lo mismo, se sigue", c.ok === true && !c.already && escrito(igual).length === 0, { c, escrito: escrito(igual) });
+
+  g.__checkSinPermisoIA = true;
+  const sinPermiso = prefs(null);
+  const d = await saveHowYouEatAction(loCorriente, true);
+  check("sin permiso para la IA se guarda igual, y se avisa de que falta", d.ok === true && d.needsAiConsent === true && escrito(sinPermiso).length === 1, { d, escrito: escrito(sinPermiso) });
+  const e = await saveHowYouEatAction(loCorriente, false);
+  check("y si no se va a usar, ni se pregunta", e.ok === true && !e.needsAiConsent, e);
+  g.__checkSinPermisoIA = undefined;
+  const f = await saveHowYouEatAction(loCorriente, true);
+  check("con el permiso dado, tampoco", f.ok === true && !f.needsAiConsent, f);
+
+  prefs(null);
+  const h = await saveHowYouEatAction({ ...loCorriente, avoidText: "marisco, nada frito" }, true);
+  check("lo que no se va a poder comprobar se dice", Boolean(h.note?.includes("«nada frito»") && !h.note.includes("marisco")), h);
+  const mal = prefs(null);
+  const i = await saveHowYouEatAction({ ...loCorriente, servings: 0 }, true);
+  check("y con cero personas no se escribe nada", Boolean(i.error) && escrito(mal).length === 0, { i, escrito: escrito(mal) });
+}
 
 console.log(
   fallos === 0

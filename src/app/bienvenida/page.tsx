@@ -19,8 +19,9 @@ export const dynamic = "force-dynamic";
  * reales de la foto de uso del 28-sep, la mitad se fue el primer día con la
  * despensa recién sembrada y sin tocar la lista, y los dos únicos que siguen son
  * los dos que invitaron a alguien. La pantalla pregunta si hay alguien con
- * quien compartir la compra y, conteste lo que conteste, termina en la lista,
- * que es donde la app sirve desde el primer minuto.
+ * quien compartir la compra y, conteste lo que conteste, termina en Hoy, que
+ * dice por dónde empezar. Hasta dic-2026 terminaba en la lista, y a quien no
+ * traía nada apuntado le salía vacía.
  *
  * A pantalla completa y fuera del shell, como `/onboarding`: es el final del
  * alta, no una página de la app. Unirse a un hogar no pasa por aquí, porque

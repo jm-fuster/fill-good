@@ -8,7 +8,9 @@ import { PageContainer } from "@/components/layout/page-container";
 import { ScreenHeader } from "@/components/layout/screen-header";
 import { LivePage } from "@/components/live-page";
 import { AddProductDrawer } from "@/features/inventory/components/add-product-drawer";
+import { isFirstDay } from "@/features/inventory/catch-up-draft";
 import { InventoryList } from "@/features/inventory/components/inventory-list";
+import { StarterOrInventory } from "@/features/inventory/components/starter-or-inventory";
 import { StarterPicker } from "@/features/inventory/components/starter-picker";
 import { isStatusFilter } from "@/features/inventory/status";
 import {
@@ -28,7 +30,6 @@ import {
 import { CookableCard } from "@/features/recipes/components/cookable-card";
 import { nowMs } from "@/lib/dates";
 import { getLook, lookViewport } from "@/lib/look-server";
-import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Inventario" };
 
@@ -63,11 +64,12 @@ export default async function InventarioPage({
   const cookable = staleness
     ? null
     : summarizeDishes(dishesFor(cooking, entries));
-  // El selector "¿Qué tienes ya en casa?" solo tiene sentido con el inventario
-  // vacío; solo entonces consultamos el catálogo sembrado que aún no está en él.
-  const starterGroups = entries.length === 0 ? await getStarterCatalog() : [];
-  const showStarter = starterGroups.length > 0;
-  const actions = (
+  // El selector "¿Qué tienes ya en casa?" es para empezar. Se manda también con algo ya
+  // dentro si es de hoy, por si queda algo marcado sin añadir: eso lo sabe el dispositivo.
+  const starterGroups = isFirstDay(entries, loadedAt)
+    ? await getStarterCatalog()
+    : [];
+  const actions = (fabBottomClass?: string) => (
     <div className="flex items-center gap-2">
       <Button
         asChild
@@ -83,7 +85,7 @@ export default async function InventarioPage({
       <AddProductDrawer
         categories={categories}
         productNames={cooking.catalog.map((p) => p.name)}
-        fabBottomClass={showStarter ? "bottom-fab-in-bar" : undefined}
+        fabBottomClass={fabBottomClass}
       />
     </div>
   );
@@ -91,65 +93,92 @@ export default async function InventarioPage({
   const jar =
     nivel && entries.length > 0
       ? {
-          actions,
+          actions: actions(),
           intro: cookable ? (
             <CookableCard summary={cookable} className="mb-0" />
           ) : null,
         }
       : undefined;
 
+  // Empujón a la feature diferencial (escaneo con IA), que si no queda oculta tras la
+  // bottom nav durante el arranque.
+  const scanFirst = (
+    <div className="flex flex-col items-center gap-1.5 rounded-xl border border-dashed p-4 text-center">
+      <p className="text-sm text-muted-foreground text-pretty">
+        ¿Vienes de la compra? La IA añade los productos y sus precios por ti.
+      </p>
+      <Button asChild variant="outline">
+        <Link href="/escanear">
+          <ScanLine aria-hidden />
+          O escanea tu primer ticket
+        </Link>
+      </Button>
+    </div>
+  );
+
+  const inventory =
+    entries.length > 0 ? (
+      <>
+        {jar ? null : <ScreenHeader title="Inventario" action={actions()} />}
+        {cookable && !jar ? <CookableCard summary={cookable} /> : null}
+        <InventoryList
+          jar={jar}
+          entries={entries}
+          categories={categories}
+          householdChains={householdChains.chains}
+          onListProductIds={[...cooking.list.productIds]}
+          pinnedProductIds={[...pinnedProductIds]}
+          initialQuery={q ?? ""}
+          initialFilter={initialFilter}
+        />
+      </>
+    ) : (
+      <>
+        <ScreenHeader title="Inventario" action={actions()} />
+        <div className="flex flex-col gap-6 pb-fab md:pb-0">
+          <EmptyState
+            icon={Package}
+            title="Aún no hay productos"
+            description="Añade tu primer producto, o escanea un ticket para llenar el inventario de golpe."
+          />
+          {scanFirst}
+        </div>
+      </>
+    );
+
   return (
     <PageContainer>
       <LivePage loadedAt={loadedAt} shows={["pantry"]} hasStepper />
-      {jar ? null : <ScreenHeader title="Inventario" action={actions} />}
-
-      {entries.length === 0 ? (
-        <div
-          className={cn(
-            "flex flex-col gap-6 md:pb-0",
-            showStarter ? "pb-action-bar" : "pb-fab",
-          )}
+      {starterGroups.length > 0 ? (
+        <StarterOrInventory
+          groups={starterGroups}
+          loadedAt={loadedAt}
+          isEmpty={entries.length === 0}
+          starter={
+            <>
+              <ScreenHeader
+                title="Inventario"
+                action={actions("bottom-fab-in-bar")}
+              />
+              <div className="flex flex-col gap-6 pb-action-bar md:pb-0">
+                <StarterPicker
+                  groups={starterGroups}
+                  dishes={starterDishes(cooking)}
+                  loadedAt={loadedAt}
+                  already={entries.map(({ productId, productName }) => ({
+                    productId,
+                    productName,
+                  }))}
+                />
+                {scanFirst}
+              </div>
+            </>
+          }
         >
-          {showStarter ? (
-            <StarterPicker
-              groups={starterGroups}
-              dishes={starterDishes(cooking)}
-            />
-          ) : (
-            <EmptyState
-              icon={Package}
-              title="Aún no hay productos"
-              description="Añade tu primer producto, o escanea un ticket para llenar el inventario de golpe."
-            />
-          )}
-          {/* Empujón a la feature diferencial (escaneo con IA), que si no queda
-              oculta tras la bottom nav durante el arranque. */}
-          <div className="flex flex-col items-center gap-1.5 rounded-xl border border-dashed p-4 text-center">
-            <p className="text-sm text-muted-foreground text-pretty">
-              ¿Vienes de la compra? La IA añade los productos y sus precios por ti.
-            </p>
-            <Button asChild variant="outline">
-              <Link href="/escanear">
-                <ScanLine aria-hidden />
-                O escanea tu primer ticket
-              </Link>
-            </Button>
-          </div>
-        </div>
+          {inventory}
+        </StarterOrInventory>
       ) : (
-        <>
-          {cookable && !jar ? <CookableCard summary={cookable} /> : null}
-          <InventoryList
-            jar={jar}
-            entries={entries}
-            categories={categories}
-            householdChains={householdChains.chains}
-            onListProductIds={[...cooking.list.productIds]}
-            pinnedProductIds={[...pinnedProductIds]}
-            initialQuery={q ?? ""}
-            initialFilter={initialFilter}
-          />
-        </>
+        inventory
       )}
     </PageContainer>
   );

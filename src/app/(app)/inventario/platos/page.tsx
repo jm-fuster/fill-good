@@ -7,10 +7,12 @@ import { EmptyState } from "@/components/layout/empty-state";
 import { PageContainer } from "@/components/layout/page-container";
 import { PageHeader } from "@/components/layout/page-header";
 import { LivePage } from "@/components/live-page";
+import { markPantryHref } from "@/features/inventory/catch-up";
 import { getInventory } from "@/features/inventory/queries";
 import { isOnHand } from "@/features/inventory/status";
+import { HowYouEatLine } from "@/features/menus/components/how-you-eat";
 import { ASSUMED_BASICS_LABEL } from "@/features/menus/ingredient-match";
-import { getTodayRecipeIds } from "@/features/menus/queries";
+import { getMenuPlan, getMenuPrefs } from "@/features/menus/queries";
 import { avoidsAnything } from "@/features/recipes/avoided";
 import { groupDishes } from "@/features/recipes/cookable";
 import {
@@ -37,11 +39,12 @@ export default async function PlatosPage({
   searchParams: Promise<{ desde?: string }>;
 }) {
   const loadedAt = nowMs();
-  const [{ desde }, inventory, context, todayRecipeIds] = await Promise.all([
+  const [{ desde }, inventory, context, plan, prefs] = await Promise.all([
     searchParams,
     getInventory(),
     getCookingContext(),
-    getTodayRecipeIds(),
+    getMenuPlan(),
+    getMenuPrefs(),
   ]);
   const groups = groupDishes(dishesFor(context, inventory));
   const back = backTo(desde);
@@ -67,10 +70,14 @@ export default async function PlatosPage({
         backHref={back.href}
         backLabel={back.label}
       />
+      <HowYouEatLine
+        prefs={prefs}
+        asks={!prefs.configured && groups.length > 0}
+      />
 
       {groups.length > 0 ? (
         <div className="flex flex-col gap-6">
-          <CookableDishes groups={groups} todayRecipeIds={todayRecipeIds} />
+          <CookableDishes groups={groups} plan={plan} />
           <div className="flex flex-col gap-2 text-xs text-pretty text-muted-foreground">
             <p>
               Miramos qué hay en el inventario, no cuánto queda, y damos por
@@ -115,6 +122,10 @@ export default async function PlatosPage({
             <Button asChild>
               {doubtfulNote ? (
                 <Link href={CATCH_UP_HREF}>Poner la despensa al día</Link>
+              ) : nothingAtHome ? (
+                <Link href={markPantryHref(inventory, "platos")}>
+                  Marcar lo que tengo
+                </Link>
               ) : (
                 <Link href="/inventario">Ir al inventario</Link>
               )}

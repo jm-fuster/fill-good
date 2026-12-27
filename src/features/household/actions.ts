@@ -138,7 +138,7 @@ export async function createHouseholdAction(
 
 /**
  * Salida de `/bienvenida` por «No, solo yo» o «Ahora no»: anota la respuesta y
- * lleva a la lista en la MISMA petición. Si la anotara el navegador antes de
+ * lleva a Hoy en la MISMA petición. Si la anotara el navegador antes de
  * navegar, o se perdía con el cambio de página o había que esperarla, y medir
  * no puede retrasar nada (`lib/usage.ts`). El «sí» no navega y va por
  * `trackFromClient`.
@@ -152,7 +152,7 @@ export async function finishWelcomeAction(
       trackUsage(household.id, { name: "onboarding_shares", props: { answer } });
     }
   }
-  redirect("/lista");
+  redirect("/hoy");
 }
 
 export async function joinHouseholdAction(

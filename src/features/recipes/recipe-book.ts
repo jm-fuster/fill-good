@@ -4,18 +4,16 @@ import { getActiveHouseholdId } from "@/features/household/queries";
 import { getInventory } from "@/features/inventory/queries";
 import { isOnHand } from "@/features/inventory/status";
 import {
+  getMenuPlan,
   getMenuPrefs,
-  getUpcomingDishes,
   type DietStyle,
-  type UpcomingDish,
+  type MenuPlan,
 } from "@/features/menus/queries";
-import { activeSlots, type SlotDef } from "@/features/menus/slots";
 import { getLatestUnitPrices } from "@/features/prices/queries";
 import {
   getActiveListContents,
   getProductCatalog,
 } from "@/features/shopping-list/queries";
-import { shiftDays, todayLocalISO } from "@/lib/dates";
 import { readAvoided } from "./avoided";
 import { describeDish, type Dish } from "./cookable";
 import { kitchenOf, packDish, savedDish } from "./cookable-server";
@@ -26,9 +24,6 @@ import {
   type RecipeSignals,
 } from "./queries";
 import { SEED_RECIPES } from "./seed";
-
-/** Los días que se ofrecen para poner una receta en el menú, contando hoy. */
-const PLAN_DAYS = 14;
 
 /** Una receta de la casa, con la despensa delante. */
 export type BookRecipe = {
@@ -50,14 +45,6 @@ export type PackRecipe = {
   glutenFree: boolean;
 };
 
-/** Dónde se puede poner una receta, y lo que ya hay en cada sitio. */
-export type MenuPlan = {
-  /** El primero es hoy. */
-  days: string[];
-  slots: SlotDef[];
-  dishes: UpcomingDish[];
-};
-
 export type RecipeBook = {
   /** La más nueva primero. */
   recipes: BookRecipe[];
@@ -77,7 +64,7 @@ export type RecipeBook = {
  */
 export async function getRecipeBook(): Promise<RecipeBook> {
   const householdId = await getActiveHouseholdId();
-  const [saved, signals, prices, catalog, list, inventory, prefs, dishes] =
+  const [saved, signals, prices, catalog, list, inventory, prefs, plan] =
     await Promise.all([
       getSavedRecipesForMenu(),
       householdId ? getRecipeSignals(householdId) : Promise.resolve([]),
@@ -86,7 +73,7 @@ export async function getRecipeBook(): Promise<RecipeBook> {
       getActiveListContents(),
       getInventory(),
       getMenuPrefs(),
-      getUpcomingDishes(PLAN_DAYS),
+      getMenuPlan(),
     ]);
 
   const kitchen = kitchenOf(
@@ -94,7 +81,6 @@ export async function getRecipeBook(): Promise<RecipeBook> {
     inventory,
   );
   const signalsById = new Map(signals.map((s) => [s.recipeId, s]));
-  const today = todayLocalISO();
 
   return {
     recipes: saved.map((r) => ({
@@ -112,11 +98,7 @@ export async function getRecipeBook(): Promise<RecipeBook> {
       vegan: r.vegan,
       glutenFree: r.glutenFree,
     })),
-    plan: {
-      days: Array.from({ length: PLAN_DAYS }, (_, i) => shiftDays(today, i)),
-      slots: activeSlots(prefs.planBreakfast),
-      dishes,
-    },
+    plan,
     diet: prefs.dietStyle,
     pantryEmpty: !inventory.some(isOnHand),
   };

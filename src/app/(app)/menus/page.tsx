@@ -8,7 +8,6 @@ import { PageHeader } from "@/components/layout/page-header";
 import { LivePage } from "@/components/live-page";
 import { MenuView } from "@/features/menus/components/menu-view";
 import { MenuShareActions } from "@/features/menus/components/menu-share-actions";
-import { MenuPrefsOnboarding } from "@/features/menus/components/menu-prefs";
 import {
   getCookableRecipeIds,
   getEntryClashes,
@@ -41,15 +40,16 @@ export default async function MenusPage({
       ? getWeekStart(new Date(`${sp.week}T00:00:00`))
       : getWeekStart();
 
-  // Ambas semanas (visible y anterior) en una sola tanda; getMenuRules/recipes/
-  // prefs van en paralelo. Antes: getWeekMenu → entradas → (si vacío) menú
+  // La semana visible, la anterior y la que viene en una sola tanda; getMenuRules/
+  // recipes/prefs van en paralelo. Antes: getWeekMenu → entradas → (si vacío) menú
   // anterior → sus entradas, hasta 5 tandas secuenciales.
   const prevWeekStart = shiftWeek(weekStart, -1);
+  const nextWeekStart = shiftWeek(weekStart, 1);
   // `getCurrentHousehold` va en `cache()` y las otras queries ya lo llaman: es
   // gratis en este request y da el nombre del hogar para la hoja impresa.
   const [menusByWeek, rules, recipes, prefs, household, pendingCheckin] =
     await Promise.all([
-      getWeekMenusWithEntries([weekStart, prevWeekStart]),
+      getWeekMenusWithEntries([weekStart, prevWeekStart, nextWeekStart]),
       getMenuRules(),
       getSavedRecipes(),
       getMenuPrefs(),
@@ -61,6 +61,8 @@ export default async function MenusPage({
   const menu = menusByWeek.get(weekStart)?.menu ?? null;
   const entries = menusByWeek.get(weekStart)?.entries ?? [];
   const slots = activeSlots(prefs.planBreakfast);
+  const nextWeekHasDishes =
+    (menusByWeek.get(nextWeekStart)?.entries.length ?? 0) > 0;
 
   // "Copiar la semana anterior" (N5): solo si la visible está vacía y la
   // anterior tiene platos. Se decide en memoria con lo ya cargado.
@@ -178,6 +180,7 @@ export default async function MenusPage({
         skippedSlots={skippedSlots}
         slots={slots}
         canCopyPrevious={canCopyPrevious}
+        nextWeekHasDishes={nextWeekHasDishes}
         cookableRecipeIds={cookableRecipeIds}
         clashes={clashes}
         // El mismo recetario que usan las reglas: sirve al buscador del «+».
@@ -191,7 +194,6 @@ export default async function MenusPage({
         avoidNote={unclearNote(avoided)}
         rules={rules}
       />
-      {!prefs.configured ? <MenuPrefsOnboarding /> : null}
     </PageContainer>
   );
 }

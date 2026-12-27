@@ -16,6 +16,7 @@ import { shiftDays, todayLocalISO } from "@/lib/dates";
 import type { UnitType } from "@/lib/supabase/types";
 import type { MenuState } from "./actions";
 import { PLACEHOLDER_DISH_TEXT, type MenuRuleKind } from "./rules";
+import { activeSlots, type SlotDef } from "./slots";
 
 export type MenuEntry = {
   id: string;
@@ -191,44 +192,63 @@ export async function getMenuRequestAnswer(
   return { done: { ok: true, menuId: data.menu_id, dish: recipe?.name } };
 }
 
-/** Las recetas que ya están en el menú de hoy, sin las que se descartaron. */
-export async function getTodayRecipeIds(): Promise<string[]> {
-  const householdId = await getActiveHouseholdId();
-  if (!householdId) return [];
-  const { data, error } = await createServerSupabaseClient()
-    .from("menu_entries")
-    .select("recipe_id")
-    .eq("household_id", householdId)
-    .eq("date", todayLocalISO())
-    .is("skipped_at", null)
-    .not("recipe_id", "is", null);
-  if (error) throw error;
-  return (data ?? []).flatMap((e) => (e.recipe_id ? [e.recipe_id] : []));
-}
-
-/** Un plato puesto en el menú, de hoy en adelante. */
+/** Un plato puesto en el menú. */
 export type UpcomingDish = Pick<
   MenuEntry,
   "id" | "date" | "slot" | "recipeId" | "cookedAt"
 > & { name: string };
 
+/** Dónde se puede poner un plato, y lo que ya hay en cada sitio. */
+export type MenuPlan = {
+  /** El primero es hoy. */
+  days: string[];
+  slots: SlotDef[];
+  dishes: UpcomingDish[];
+  /** Cómo se llama lo que ha tocado los últimos días, para no volver a proponerlo. */
+  recent: string[];
+};
+
+/** Los días que se ofrecen para poner un plato en el menú, contando hoy. */
+const PLAN_DAYS = 14;
+/** Los días hacia atrás en los que un plato aún está muy visto. */
+const RECENT_DAYS = 3;
+
+/** El menú de hoy en adelante, para ver qué hay y elegir dónde va un plato. */
+export async function getMenuPlan(): Promise<MenuPlan> {
+  const today = todayLocalISO();
+  const [{ planBreakfast }, dishes] = await Promise.all([
+    getMenuPrefs(),
+    getPlannedDishes(
+      shiftDays(today, -RECENT_DAYS),
+      shiftDays(today, PLAN_DAYS),
+    ),
+  ]);
+  return {
+    days: Array.from({ length: PLAN_DAYS }, (_, i) => shiftDays(today, i)),
+    slots: activeSlots(planBreakfast),
+    dishes: dishes.filter((d) => d.date >= today),
+    recent: dishes.filter((d) => d.date < today).map((d) => d.name),
+  };
+}
+
 /**
- * Lo que hay en el menú desde hoy y durante `days` días, para elegir dónde poner un
- * plato viendo qué hay en cada sitio. Sin lo que se descartó ni los huecos que la IA
- * dejó por elegir: ahí no hay plato.
+ * Lo que hay en el menú desde un día y hasta otro, sin contar este. Sin lo que se
+ * descartó ni los huecos que la IA dejó por elegir: ahí no hay plato.
  */
-export async function getUpcomingDishes(days: number): Promise<UpcomingDish[]> {
+async function getPlannedDishes(
+  from: string,
+  until: string,
+): Promise<UpcomingDish[]> {
   const householdId = await getActiveHouseholdId();
   if (!householdId) return [];
-  const today = todayLocalISO();
   const { data, error } = await createServerSupabaseClient()
     .from("menu_entries")
     .select(
       "id, date, meal_slot, recipe_id, free_text, cooked_at, recipe:recipes(name)",
     )
     .eq("household_id", householdId)
-    .gte("date", today)
-    .lt("date", shiftDays(today, days))
+    .gte("date", from)
+    .lt("date", until)
     .is("skipped_at", null)
     .order("date", { ascending: true })
     .order("position", { ascending: true });
@@ -604,7 +624,7 @@ export type MenuPrefs = {
    * y quien no lo quiera lo apaga.
    */
   checkinEnabled: boolean;
-  /** Si existe fila: el onboarding ya se resolvió (aunque fuese "Ahora no"). */
+  /** Alguien de la casa ha dicho ya cómo se come: hay fila. */
   configured: boolean;
 };
 
@@ -621,8 +641,8 @@ export const DEFAULT_MENU_PREFS: MenuPrefs = {
 
 /**
  * Preferencias del menú del hogar ACTIVO. Sin fila → defaults con
- * `configured: false` (el generador se comporta como antes y la UI ofrece el
- * onboarding). Sin el filtro por hogar, un usuario con preferencias en dos
+ * `configured: false`, y entonces la app lo pregunta antes de pedirle platos a la IA
+ * (`HowYouEat`). Sin el filtro por hogar, un usuario con preferencias en dos
  * hogares recibía dos filas y `.maybeSingle()` fallaba.
  *
  * `cache()`: en /menus la piden la página y el aviso del repaso del shell.

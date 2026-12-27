@@ -10,7 +10,15 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { createHouseholdAction, joinHouseholdAction } from "../actions";
 import { useHouseholdForm } from "../use-household-form";
 
-export function OnboardingForm() {
+export function OnboardingForm({
+  homeName,
+  yourName,
+}: {
+  /** Con qué nombre se propone el hogar nuevo, si se propone alguno. */
+  homeName?: string;
+  /** El nombre de quien entra, si se sabe. */
+  yourName?: string | null;
+}) {
   const create = useHouseholdForm(
     createHouseholdAction,
     "No se pudo crear el hogar.",
@@ -37,6 +45,7 @@ export function OnboardingForm() {
               required
               maxLength={80}
               autoComplete="off"
+              defaultValue={homeName}
               placeholder="p. ej. Casa de los Molina"
             />
           </div>
@@ -50,6 +59,7 @@ export function OnboardingForm() {
               name="displayName"
               maxLength={80}
               autoComplete="off"
+              defaultValue={yourName ?? undefined}
               placeholder="Cómo te verán los demás"
             />
           </div>
@@ -90,6 +100,7 @@ export function OnboardingForm() {
               name="displayName"
               maxLength={80}
               autoComplete="off"
+              defaultValue={yourName ?? undefined}
               placeholder="Cómo te verán los demás"
             />
           </div>

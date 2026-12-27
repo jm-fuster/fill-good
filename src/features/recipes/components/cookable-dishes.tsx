@@ -6,6 +6,7 @@ import { ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import type { MenuPlan } from "@/features/menus/queries";
 import type { Dish, DishGroup } from "../cookable";
 import { dishLine, mostUrgent } from "../dish-text";
 import { DishSheet } from "./dish-sheet";
@@ -25,11 +26,11 @@ function groupTitle(away: number): string {
  */
 export function CookableDishes({
   groups,
-  todayRecipeIds,
+  plan,
 }: {
   groups: DishGroup[];
-  /** Recetas que ya están en el menú de hoy. */
-  todayRecipeIds: string[];
+  /** Lo que hay en el menú, de hoy en adelante. */
+  plan: MenuPlan;
 }) {
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<Dish | null>(null);
@@ -57,7 +58,7 @@ export function CookableDishes({
       <DishSheet
         dish={dish}
         from="platos"
-        plannedToday={dish !== null && todayRecipeIds.includes(dish.ref.id)}
+        plan={plan}
         open={open}
         onOpenChange={setOpen}
       />

@@ -1,18 +1,18 @@
 import "server-only";
 
-import type { PantryStaleness } from "@/features/inventory/catch-up";
+import {
+  markPantryHref,
+  type PantryStaleness,
+} from "@/features/inventory/catch-up";
 import { getInventory, getPantryStaleness } from "@/features/inventory/queries";
 import { isOnHand } from "@/features/inventory/status";
 import {
-  getMenuPrefs,
+  getMenuPlan,
   getTodayMenu,
   type MenuEntry,
+  type MenuPlan,
 } from "@/features/menus/queries";
-import {
-  activeSlots,
-  currentMealSlot,
-  type MealSlotKey,
-} from "@/features/menus/slots";
+import { currentMealSlot, type MealSlotKey } from "@/features/menus/slots";
 import { clashIn } from "@/features/recipes/avoided";
 import { describeDish, type Dish } from "@/features/recipes/cookable";
 import {
@@ -50,10 +50,14 @@ export type TodayOverview = {
   loadedAt: number;
   /** Los platos de hoy, en el orden en que se comen. */
   dishes: TodayDish[];
+  /** El menú de hoy en adelante, para dejar un plato para otro día. */
+  plan: MenuPlan;
   /** Qué se propone, si queda por decidir qué se come; null si no. */
   ideas: Dish[] | null;
   /** No hay nada en casa con lo que contar, o nadie lo ha apuntado. */
   pantryEmpty: boolean;
+  /** Dónde se apunta lo que hay en casa. */
+  markHref: string;
   /** La despensa lleva tiempo parada: las ideas saldrían de lo que ya no hay. */
   staleness: PantryStaleness | null;
   spend: SpendItem[];
@@ -75,7 +79,7 @@ export async function getToday(): Promise<TodayOverview> {
   const listPromise = getActiveList();
   const [
     menu,
-    { planBreakfast },
+    plan,
     inventory,
     context,
     staleness,
@@ -85,7 +89,7 @@ export async function getToday(): Promise<TodayOverview> {
     stock,
   ] = await Promise.all([
     getTodayMenu(),
-    getMenuPrefs(),
+    getMenuPlan(),
     getInventory(),
     getCookingContext(),
     getPantryStaleness(),
@@ -95,9 +99,10 @@ export async function getToday(): Promise<TodayOverview> {
     getStockLabels(),
   ]);
 
+  const today = todayLocalISO();
   const slot = currentMealSlot();
   const kitchen = kitchenOf(context, inventory);
-  const dishes = activeSlots(planBreakfast)
+  const dishes = plan.slots
     .flatMap((s) => menu.filter((e) => e.slot === s.key))
     .map(({ recipe, ...entry }) => {
       const dish = recipe ? describeDish(recipe, kitchen) : null;
@@ -117,17 +122,23 @@ export async function getToday(): Promise<TodayOverview> {
     });
 
   return {
-    today: todayLocalISO(),
+    today,
     slot,
     loadedAt,
     dishes,
+    plan,
     ideas: needsIdea(dishes, slot)
       ? pickIdeas(
           dishesFor(context, inventory, kitchen),
           dishes.map((e) => e.recipeName ?? e.freeText ?? ""),
+          [
+            ...plan.recent,
+            ...plan.dishes.filter((d) => d.date > today).map((d) => d.name),
+          ],
         )
       : null,
     pantryEmpty: !inventory.some(isOnHand),
+    markHref: markPantryHref(inventory, "hoy"),
     staleness,
     spend: whatToSpend(inventory),
     list: list && { id: list.id, items },

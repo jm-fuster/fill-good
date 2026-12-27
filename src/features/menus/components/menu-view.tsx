@@ -85,6 +85,8 @@ import {
   WHOLE_WEEK,
 } from "../menu-asking";
 import type { SlotDef } from "../slots";
+import { useHowYouEat } from "../use-how-you-eat";
+import { weekPlanning } from "../week-ahead";
 import type { WeekBudgetWarning } from "../week-budget";
 import type { MissingCandidate } from "../missing";
 import type { SkipReason } from "../skip-reason";
@@ -101,6 +103,7 @@ import { SkipReasonChips } from "./skip-reason-chips";
 import { runToggleCooked, useDishAnswers } from "./use-dish-answers";
 import { AiGenerateButton, SLOT_GENERATION_STEPS } from "./ai-generate-button";
 import { EntryActionTile } from "./entry-action-tile";
+import { HowYouEat } from "./how-you-eat";
 import {
   MenuSettings,
   MenuSettingsPanel,
@@ -155,6 +158,7 @@ export function MenuView({
   skippedSlots,
   slots,
   canCopyPrevious,
+  nextWeekHasDishes,
   cookableRecipeIds,
   clashes,
   recipes,
@@ -187,6 +191,8 @@ export function MenuView({
   skippedSlots: string[];
   slots: SlotDef[];
   canCopyPrevious: boolean;
+  /** La semana que viene ya tiene algún plato. */
+  nextWeekHasDishes: boolean;
   /**
    * Recetas de HOY que tienen pasos escritos, o sea las que se pueden cocinar
    * paso a paso. Solo las de hoy: los pasos no viajan en la consulta de la
@@ -206,11 +212,12 @@ export function MenuView({
   /** Solo para la cabecera de la hoja impresa (D5). */
   householdName: string | null;
   /**
-   * Preferencias y reglas del hogar: esta vista no las usa, las pasa tal cual a
-   * `MenuSettings`, que viaja junto al botón de generar. Antes llegaba ya
-   * montado como slot desde el servidor —más limpio—, pero el menú de ese icono
-   * necesita disparar el «rehacer todo», y esa confirmación (y `generate`) viven
-   * aquí; un callback no se puede pasar desde un Server Component.
+   * Preferencias y reglas del hogar, para `MenuSettings`, que viaja junto al botón
+   * de generar. Antes llegaba ya montado como slot desde el servidor —más limpio—,
+   * pero el menú de ese icono necesita disparar el «rehacer todo», y esa confirmación
+   * (y `generate`) viven aquí; un callback no se puede pasar desde un Server
+   * Component. Las preferencias sirven además para saber si alguien ha dicho ya cómo
+   * se come en casa (`HowYouEat`).
    */
   prefs: MenuPrefs;
   /** Qué de lo que se evita no se puede comprobar, o null. */
@@ -280,20 +287,25 @@ export function MenuView({
     vivido (el candado de `rules.ts`), así que un hueco pasado que quedó vacío no
     es trabajo pendiente y contarlo dejaría el botón mandando para siempre—.
 
-    De esto depende dónde va el botón: mientras haya huecos, arriba; con la
-    semana completa, debajo de la semana. Que el primario ocupe el sitio del
-    contenido cuando no tiene nada que hacer es lo que dejaba el «Lunes 3»
+    De esto depende dónde va el botón (`planning.onTop`): mientras haya huecos,
+    arriba; con la semana completa, debajo de la semana. Que el primario ocupe el
+    sitio del contenido cuando no tiene nada que hacer es lo que dejaba el «Lunes 3»
     asomando en el filo de la pantalla.
   */
-  let freeSlots = 0;
+  const freeDates: string[] = [];
   days.forEach((date, dayIndex) => {
     if (date < today) return;
     for (const slot of slots) {
       const taken = (bySlot.get(`${date}|${slot.key}`) ?? []).length > 0;
-      if (!taken && !skipped.has(`${dayIndex}|${slot.key}`)) freeSlots += 1;
+      if (!taken && !skipped.has(`${dayIndex}|${slot.key}`)) freeDates.push(date);
     }
   });
-  const ctaOnTop = freeSlots > 0;
+  const planning = weekPlanning({
+    weekStart,
+    today,
+    freeDates,
+    nextHasDishes: nextWeekHasDishes,
+  });
   /*
     Semana ENTERA en el pasado (se llega con «‹»). Ahí esta pantalla es un
     registro, no un plan, y las tres acciones de planificar no pintan nada:
@@ -366,6 +378,19 @@ export function MenuView({
   */
   const [revealKey, setRevealKey] = useState(0);
   const consent = useAskConsent();
+  const eating = useHowYouEat(prefs.configured);
+  /*
+    Antes de generar puede haber dos preguntas, la de rehacerlo todo y cómo se come en
+    casa, y son dos vistas de un solo panel: uno que se abre mientras otro se cierra se
+    cierra también. La última se queda a la vista hasta que se va del todo.
+  */
+  const [weekPanel, setWeekPanel] = useState<"replace" | "eat">("replace");
+  const askingFirst = eating.asking
+    ? "eat"
+    : confirmReplace
+      ? "replace"
+      : weekPanel;
+  if (askingFirst !== weekPanel) setWeekPanel(askingFirst);
 
   const askMenu = useAskMenu(weekStart);
   const isBeingMade = useMenuBeingMade(weekStart, (part, answer) => {
@@ -378,7 +403,7 @@ export function MenuView({
       /*
         El siguiente paso de una semana recién generada es comprar lo que
         falta, y su botón vive al final de la página, debajo de los siete
-        días: mientras hay huecos el generador está ARRIBA (`ctaOnTop`), así
+        días: mientras hay huecos el generador está ARRIBA (`onTop`), así
         que se genera desde arriba y la acción que viene después queda a una
         semana entera de scroll. Aquí llega a un toque, en el momento exacto
         en que sirve de algo. El botón de abajo se queda donde está: esto es
@@ -416,10 +441,12 @@ export function MenuView({
   }
 
   function generate(mode: "fill" | "replace") {
-    setConfirmReplace(false);
-    // El botón de generar no vive dentro de otro modal, así que el permiso se
-    // puede pedir en el suyo sin anidar ResponsiveModal.
-    return consent.run(() => askMenu({ kind: "week", mode }));
+    eating.before(() => {
+      setConfirmReplace(false);
+      // El botón de generar no vive dentro de otro modal, así que el permiso se
+      // puede pedir en el suyo sin anidar ResponsiveModal.
+      void consent.run(() => askMenu({ kind: "week", mode }));
+    });
   }
 
   /**
@@ -483,7 +510,7 @@ export function MenuView({
 
   /*
     El bloque de generar, en una variable porque se coloca en dos sitios según
-    `ctaOnTop`: encima de la semana mientras haya huecos que llenar, y debajo
+    `planning.onTop`: encima de la semana mientras haya huecos que llenar, y debajo
     cuando la semana está completa. Es UNA sola instancia —nunca las dos—, así
     que no hay dos botones de generar en pantalla.
 
@@ -491,6 +518,31 @@ export function MenuView({
     ese enlace responde a «no sé qué cocinar», y si la semana está entera la
     respuesta para hoy ya está en su tarjeta, ahora visible sin bajar.
   */
+  const nextWeekLink = planning.nextWeek ? (
+    <Button
+      asChild
+      variant={
+        planning.generate || planning.nextWeek === "see" ? "outline" : "default"
+      }
+      // En domingo va en el sitio de «Generar», con su misma altura. El texto es
+      // largo y en un móvil estrecho pasa a dos líneas: el icono va dentro de él,
+      // que si no se queda solo en la orilla.
+      className={cn(
+        "h-auto min-h-11 px-3 py-2 text-center text-balance whitespace-normal",
+        !planning.generate && "min-h-12 flex-1 text-base",
+      )}
+    >
+      <Link href={`/menus?week=${shiftWeek(weekStart, 1)}`}>
+        <span>
+          <CalendarDays aria-hidden className="mr-2 inline align-[-0.15em]" />
+          {planning.nextWeek === "plan"
+            ? "Planificar la semana que viene"
+            : "Ver la semana que viene"}
+        </span>
+      </Link>
+    </Button>
+  ) : null;
+
   const generateBlock = (
     <div className="flex flex-col gap-2 print:hidden">
       {isPastWeek ? (
@@ -505,20 +557,24 @@ export function MenuView({
         </p>
       ) : (
         <div className="flex items-center gap-2">
-          <AiGenerateButton
-            onClick={() => void generate("fill")}
-            loading={generating}
-            busyLabel={
-              hasPreservable
-                ? "Completando el menú con IA"
-                : "Generando el menú con IA"
-            }
-            // Grande cuando manda arriba; del tamaño normal cuando acompaña abajo.
-            size={ctaOnTop ? "lg" : "default"}
-            className="flex-1"
-          >
-            {hasPreservable ? "Completar menú con IA" : "Generar menú con IA"}
-          </AiGenerateButton>
+          {planning.generate ? (
+            <AiGenerateButton
+              onClick={() => generate("fill")}
+              loading={generating}
+              busyLabel={
+                hasPreservable
+                  ? "Completando el menú con IA"
+                  : "Generando el menú con IA"
+              }
+              // Grande cuando manda arriba; del tamaño normal cuando acompaña abajo.
+              size={planning.onTop ? "lg" : "default"}
+              className="flex-1"
+            >
+              {hasPreservable ? "Completar menú con IA" : "Generar menú con IA"}
+            </AiGenerateButton>
+          ) : (
+            nextWeekLink
+          )}
           {/*
             «Rehacer todo desde cero» vive en el menú de este icono, no en una
             línea suelta debajo del botón: es una acción de una vez al mes que
@@ -529,18 +585,21 @@ export function MenuView({
             settings={menuSettings}
             rules={rules}
             onReplaceAll={
-              hasPreservable ? () => setConfirmReplace(true) : undefined
+              hasPreservable && planning.generate
+                ? () => setConfirmReplace(true)
+                : undefined
             }
           />
         </div>
       )}
       {generating ? <AiWaitHint className="text-center" /> : null}
+      {planning.generate ? nextWeekLink : null}
       {/*
         Solo existe en semanas vacías (`canCopyPrevious` lo exige), así que
         nunca compite con un menú ya puesto: ahí es la alternativa natural a
-        generar con IA.
+        generar con IA. Y como esa, el domingo ya no tiene semana que llenar.
       */}
-      {canCopyPrevious && !isPastWeek ? (
+      {canCopyPrevious && planning.generate ? (
         <Button onClick={copyPrevious} loading={copying} variant="outline">
           <CalendarDays aria-hidden />
           {copying ? "Copiando…" : "Copiar la semana anterior"}
@@ -671,41 +730,58 @@ export function MenuView({
       {/*
         Un solo primario en pantalla: generar con IA. Los ajustes que condicionan
         a la IA van a su lado (icono) y compartir/imprimir en la cabecera de la
-        página. Arriba solo mientras haya huecos que llenar (`ctaOnTop`).
+        página. Arriba solo mientras haya huecos que llenar (`planning.onTop`).
       */}
-      {ctaOnTop ? generateBlock : null}
+      {planning.onTop ? generateBlock : null}
 
       <ResponsiveModal
-        open={confirmReplace}
-        onOpenChange={(o) => !o && setConfirmReplace(false)}
+        open={confirmReplace || eating.asking}
+        onOpenChange={(o) => {
+          if (o) return;
+          setConfirmReplace(false);
+          eating.dismiss();
+        }}
       >
         <ResponsiveModalContent>
-          <ResponsiveModalHeader>
-            <ResponsiveModalTitle>Rehacer todo el menú</ResponsiveModalTitle>
-            <ResponsiveModalDescription>
-              Se borrará lo que queda de semana —incluidos tus platos fijados y
-              los que has editado o añadido a mano— y se generará un menú nuevo.
-              Los días que ya han pasado se quedan como están. Esta acción no se
-              puede deshacer.
-            </ResponsiveModalDescription>
-          </ResponsiveModalHeader>
-          <ResponsiveModalFooter className="gap-2">
-            <Button
-              type="button"
-              variant="destructive"
-              size="lg"
-              onClick={() => void generate("replace")}
-              loading={generating}
-            >
-              <Sparkles aria-hidden />
-              {generating ? "Rehaciendo…" : "Rehacer todo"}
-            </Button>
-            <ResponsiveModalClose asChild>
-              <Button type="button" variant="ghost">
-                Cancelar
-              </Button>
-            </ResponsiveModalClose>
-          </ResponsiveModalFooter>
+          {weekPanel === "eat" ? (
+            <HowYouEat
+              prefs={prefs}
+              action="Generar menú"
+              beforeAi
+              isView={confirmReplace}
+              onSaved={eating.done}
+              onBack={eating.dismiss}
+            />
+          ) : (
+            <>
+              <ResponsiveModalHeader>
+                <ResponsiveModalTitle>Rehacer todo el menú</ResponsiveModalTitle>
+                <ResponsiveModalDescription>
+                  Se borrará lo que queda de semana —incluidos tus platos fijados y
+                  los que has editado o añadido a mano— y se generará un menú nuevo.
+                  Los días que ya han pasado se quedan como están. Esta acción no se
+                  puede deshacer.
+                </ResponsiveModalDescription>
+              </ResponsiveModalHeader>
+              <ResponsiveModalFooter className="gap-2">
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="lg"
+                  onClick={() => generate("replace")}
+                  loading={generating}
+                >
+                  <Sparkles aria-hidden />
+                  {generating ? "Rehaciendo…" : "Rehacer todo"}
+                </Button>
+                <ResponsiveModalClose asChild>
+                  <Button type="button" variant="ghost">
+                    Cancelar
+                  </Button>
+                </ResponsiveModalClose>
+              </ResponsiveModalFooter>
+            </>
+          )}
         </ResponsiveModalContent>
       </ResponsiveModal>
 
@@ -1067,7 +1143,7 @@ export function MenuView({
         que falte». Con la semana entera, el siguiente paso es la compra; volver
         a tocar el menú es la excepción, y desde aquí sigue a un toque.
       */}
-      {ctaOnTop ? null : generateBlock}
+      {planning.onTop ? null : generateBlock}
 
       {/* Pie de la hoja, como en la imagen para compartir. */}
       <p className="hidden text-[7.5pt] text-muted-foreground print:mt-4 print:block">
@@ -1082,6 +1158,7 @@ export function MenuView({
         weekStart={weekStart}
         slots={slots}
         recipes={recipes}
+        prefs={prefs}
         generating={editing !== null && isBeingMade(partBeingEdited(editing))}
         onClose={() => setEditing(null)}
         onSaved={() => {
@@ -1160,6 +1237,7 @@ function EditEntryDrawer({
   weekStart,
   slots,
   recipes,
+  prefs,
   generating,
   onClose,
   onSaved,
@@ -1173,6 +1251,8 @@ function EditEntryDrawer({
   weekStart: string;
   slots: SlotDef[];
   recipes: SavedRecipe[];
+  /** Para preguntar cómo se come en casa, si nadie lo ha dicho aún. */
+  prefs: MenuPrefs;
   /** La IA está con este plato: el del hueco, o la otra idea para el que hay. */
   generating: boolean;
   onClose: () => void;
@@ -1200,11 +1280,12 @@ function EditEntryDrawer({
   /*
     El permiso para la IA también es una vista de este panel, pero no un `mode`: se
     pone delante de la que lo ha pedido —el plato o «Cómo se cocina»— y al cerrarla
-    se vuelve a esa.
+    se vuelve a esa. Y lo mismo cómo se come en casa, la primera vez que se le pide un
+    plato.
   */
-  const consent = useAskConsent(
-    `${editing ? partBeingEdited(editing) : "cerrado"} ${mode}`,
-  );
+  const place = `${editing ? partBeingEdited(editing) : "cerrado"} ${mode}`;
+  const consent = useAskConsent(place);
+  const eating = useHowYouEat(prefs.configured, place);
   const [deductData, setDeductData] = useState<DeductionData | null>(null);
   // Terminado el descuento (o el «¿lo apuntamos?»), el panel se cierra con
   // refresco: el inventario ha cambiado.
@@ -1239,8 +1320,8 @@ function EditEntryDrawer({
   >(null);
 
   useEffect(() => {
-    // El aviso del permiso coge el foco él solo.
-    if (consent.asking) return;
+    // Esas dos cogen el foco ellas solas.
+    if (consent.asking || eating.asking) return;
     if (mode !== "edit") {
       enterModalView(viewRef.current);
       return;
@@ -1260,7 +1341,7 @@ function EditEntryDrawer({
       ai: aiRef,
     }[destino];
     celda.current?.focus();
-  }, [mode, consent.asking]);
+  }, [mode, consent.asking, eating.asking]);
 
   /** «Volver» de cualquier vista: apunta a dónde devolver el foco y sale. */
   function volverAlPlato() {
@@ -1623,13 +1704,18 @@ function EditEntryDrawer({
   }
 
   /** Pide a la IA el plato: uno para el hueco, u otra idea para el que hay. */
-  async function generateDish() {
-    if (!editing) return {};
+  function generateDish() {
+    if (!editing) return;
     const { entryId, current: name, date, slot } = editing;
-    return askMenu(
-      entryId
-        ? { kind: "dish", entryId, name, date, slot }
-        : { kind: "slot", date, slot },
+    eating.before(
+      () =>
+        void consent.run(() =>
+          askMenu(
+            entryId
+              ? { kind: "dish", entryId, name, date, slot }
+              : { kind: "slot", date, slot },
+          ),
+        ),
     );
   }
 
@@ -1661,7 +1747,22 @@ function EditEntryDrawer({
       }
     >
       <ResponsiveModalContent>
-        {consent.asking ? (
+        {eating.asking ? (
+          <HowYouEat
+            prefs={prefs}
+            action={isNew ? "Generar el plato" : "Buscar otra idea"}
+            beforeAi
+            isView
+            onSaved={() => {
+              volverA.current = "ai";
+              eating.done();
+            }}
+            onBack={() => {
+              volverA.current = "ai";
+              eating.dismiss();
+            }}
+          />
+        ) : consent.asking ? (
           <AiConsentView
             onAccepted={consent.accept}
             onBack={() => {
@@ -1924,7 +2025,7 @@ function EditEntryDrawer({
                 ref={aiRef}
                 type="button"
                 size="lg"
-                onClick={() => void consent.run(generateDish)}
+                onClick={generateDish}
                 loading={generating}
                 disabled={addBusy && !generating}
                 steps={SLOT_GENERATION_STEPS}
@@ -2067,7 +2168,7 @@ function EditEntryDrawer({
                   ref={aiRef}
                   icon={RefreshCw}
                   label={generating ? "Pensando…" : "Otra idea"}
-                  onClick={() => void consent.run(generateDish)}
+                  onClick={generateDish}
                   loading={generating}
                 />
               ) : null}

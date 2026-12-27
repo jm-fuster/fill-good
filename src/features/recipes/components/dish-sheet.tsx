@@ -3,7 +3,13 @@
 import { useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CalendarPlus, Check, ChefHat, Pencil } from "lucide-react";
+import {
+  CalendarDays,
+  CalendarPlus,
+  Check,
+  ChefHat,
+  Pencil,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -15,9 +21,16 @@ import {
 } from "@/components/ui/responsive-modal";
 import { safeAction } from "@/lib/action-error";
 import { vibrateTick } from "@/lib/haptics";
+import type { MenuPlan } from "@/features/menus/queries";
 import type { Dish } from "../cookable";
 import { planDishTodayAction } from "../cookable-actions";
 import { AddMissingButton, DishDetails, useAddMissing } from "./dish-details";
+import {
+  PlanDayView,
+  PlannedDays,
+  plannedFor,
+  useDayChoice,
+} from "./plan-day-view";
 
 const SLOT_PHRASE: Record<string, string> = {
   breakfast: "para el desayuno",
@@ -27,14 +40,14 @@ const SLOT_PHRASE: Record<string, string> = {
 
 /**
  * La ficha de un plato que se puede comer hoy: qué lleva, qué falta, cómo se hace, y
- * las dos cosas que se hacen con ello. La abren «Qué puedes cocinar» y Hoy; desde el
- * recetario, donde se elige el día, la ficha es `RecipeSheet`.
+ * lo que se hace con ello: ponerlo hoy, dejarlo para otro día o apuntar lo que falta. La
+ * abren «Qué puedes cocinar» y Hoy; desde el recetario la ficha es `RecipeSheet`.
  */
 export function DishSheet({
   dish,
   from,
   pantryEmpty = false,
-  plannedToday,
+  plan,
   cookHref = null,
   open,
   onOpenChange,
@@ -45,8 +58,8 @@ export function DishSheet({
   from: "hoy" | "platos";
   /** Nadie ha apuntado qué hay en casa. */
   pantryEmpty?: boolean;
-  /** Ya está en el menú de hoy. */
-  plannedToday: boolean;
+  /** Lo que hay en el menú, de hoy en adelante. */
+  plan: MenuPlan;
   /** Su modo cocinado, si toca hoy y tiene pasos que seguir. */
   cookHref?: string | null;
   open: boolean;
@@ -61,7 +74,7 @@ export function DishSheet({
             dish={dish}
             from={from}
             pantryEmpty={pantryEmpty}
-            plannedToday={plannedToday}
+            plan={plan}
             cookHref={cookHref}
             onClose={() => onOpenChange(false)}
           />
@@ -75,20 +88,23 @@ function DishPanel({
   dish,
   from,
   pantryEmpty,
-  plannedToday,
+  plan,
   cookHref,
   onClose,
 }: {
   dish: Dish;
   from: "hoy" | "platos";
   pantryEmpty: boolean;
-  plannedToday: boolean;
+  plan: MenuPlan;
   cookHref: string | null;
   onClose: () => void;
 }) {
   const router = useRouter();
   const missing = useAddMissing(dish);
   const [planning, startPlanning] = useTransition();
+  const { choosing, opener, open, close } = useDayChoice();
+  const [today] = plan.days;
+  const planned = plannedFor(dish, plan);
 
   function planToday() {
     vibrateTick();
@@ -116,10 +132,21 @@ function DishPanel({
     });
   }
 
+  if (choosing) {
+    return <PlanDayView dish={dish} plan={plan} onBack={close} />;
+  }
+
   return (
     <DishDetails
       dish={dish}
       pantryEmpty={pantryEmpty}
+      facts={
+        <PlannedDays
+          // Lo de hoy lo dice el botón.
+          planned={planned.filter((d) => d.date !== today)}
+          today={today}
+        />
+      }
       cook={
         cookHref ? (
           <Button asChild variant={missing.some ? "outline" : "default"}>
@@ -137,7 +164,7 @@ function DishPanel({
           pantryEmpty={pantryEmpty}
           disabled={planning}
         />
-        {plannedToday ? (
+        {planned.some((d) => d.date === today) ? (
           <Button asChild variant="outline">
             <Link href="/menus">
               <Check aria-hidden />
@@ -156,14 +183,27 @@ function DishPanel({
             Añadir al menú de hoy
           </Button>
         )}
-        {dish.ref.kind === "saved" ? (
-          <Button asChild variant="outline">
-            <Link href={`/recetas/${dish.ref.id}?desde=${from}`}>
-              <Pencil aria-hidden />
-              Editar receta
-            </Link>
+        <div className="grid auto-cols-fr grid-flow-col gap-2">
+          <Button
+            ref={opener}
+            type="button"
+            variant="outline"
+            onClick={open}
+            disabled={planning}
+            aria-label="Añadir al menú otro día"
+          >
+            <CalendarDays aria-hidden />
+            Otro día
           </Button>
-        ) : null}
+          {dish.ref.kind === "saved" ? (
+            <Button asChild variant="outline">
+              <Link href={`/recetas/${dish.ref.id}?desde=${from}`}>
+                <Pencil aria-hidden />
+                Editar
+              </Link>
+            </Button>
+          ) : null}
+        </div>
         <ResponsiveModalClose asChild>
           <Button type="button" variant="ghost">
             Cerrar

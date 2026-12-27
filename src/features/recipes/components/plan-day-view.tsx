@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { ChevronLeft } from "lucide-react";
+import Link from "next/link";
+import { CalendarCheck, ChevronLeft } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -14,15 +15,80 @@ import {
 } from "@/components/ui/responsive-modal";
 import { safeAction } from "@/lib/action-error";
 import { vibrateTick } from "@/lib/haptics";
+import { nameList } from "@/lib/name-list";
+import { normalizeName } from "@/lib/normalize";
 import { SlotPickerGrid } from "@/features/menus/components/slot-picker-grid";
+import type { MenuPlan, UpcomingDish } from "@/features/menus/queries";
 import { slotOfDay } from "@/features/menus/slots";
 import type { Dish } from "../cookable";
 import { planRecipeAction } from "../cookable-actions";
-import type { MenuPlan } from "../recipe-book";
 
 const TITLE = "¿Para qué día?";
 /** Los que se ven al entrar: una semana, contando hoy. */
 const FIRST_DAYS = 7;
+
+/** El mismo plato, sea de la casa, del pack o escrito a mano: todos se llaman igual. */
+const isSame = (dish: Dish, planned: UpcomingDish) =>
+  normalizeName(planned.name) === dish.key;
+
+/** Las veces que ese plato está ya en el menú, de hoy en adelante. */
+export const plannedFor = (dish: Dish, plan: MenuPlan): UpcomingDish[] =>
+  plan.dishes.filter((planned) => isSame(dish, planned));
+
+/** «En el menú para la cena de mañana», con el enlace a esa semana. */
+export function PlannedDays({
+  planned,
+  today,
+  onNavigate,
+}: {
+  planned: readonly UpcomingDish[];
+  today: string;
+  onNavigate?: () => void;
+}) {
+  if (planned.length === 0) return null;
+  return (
+    <p className="mt-1 text-pretty">
+      <CalendarCheck
+        className="mr-1 inline size-4 align-text-bottom text-success"
+        aria-hidden
+      />
+      En el menú para{" "}
+      <Link
+        href={`/menus?week=${planned[0].date}`}
+        onNavigate={onNavigate}
+        className="font-medium underline underline-offset-2"
+      >
+        {nameList(planned.map((d) => slotOfDay(d.date, d.slot, today)))}
+      </Link>
+    </p>
+  );
+}
+
+/** Ir a elegir el día desde una ficha y volver a ella, con el foco donde estaba. */
+export function useDayChoice() {
+  const [choosing, setChoosing] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const cameBack = useRef(false);
+  useEffect(() => {
+    if (choosing || !cameBack.current) return;
+    cameBack.current = false;
+    opener.current?.focus();
+  }, [choosing]);
+
+  return {
+    choosing,
+    /** El botón que la abre. */
+    opener,
+    open: () => {
+      vibrateTick();
+      setChoosing(true);
+    },
+    close: () => {
+      cameBack.current = true;
+      setChoosing(false);
+    },
+  };
+}
 
 /** Elegir el día y la comida de una receta, viendo lo que ya hay en cada hueco. */
 export function PlanDayView({
@@ -45,7 +111,7 @@ export function PlanDayView({
   const dishesAt = (date: string, slot: string) =>
     plan.dishes.filter((d) => d.date === date && d.slot === slot);
   const isHere = (date: string, slot: string) =>
-    dishesAt(date, slot).some((d) => d.recipeId === dish.ref.id);
+    dishesAt(date, slot).some((d) => isSame(dish, d));
 
   function pick(date: string, slot: string) {
     vibrateTick();

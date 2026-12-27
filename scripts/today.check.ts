@@ -2,24 +2,27 @@
  * Comprobaciones de Hoy, la pantalla con la que se abre la app. Lo ejecuta
  * `npm run check:hoy` (ver `scripts/check-today.mjs`).
  *
- * Prueba las dos piezas puras que deciden qué se enseña:
+ * Prueba las piezas puras que deciden qué se enseña:
  *
  *   · `today/today.ts`: qué se propone gastar y en qué orden, si queda por decidir
  *     qué se come y qué platos se ofrecen entonces.
  *   · `recipes/dish-text.ts`: lo que se dice de un plato en una línea, y que diga
  *     lo mismo que la lista que está debajo.
+ *   · `menus/week-ahead.ts`: qué semana se ofrece planificar, aquí y en Menús.
  *
  * Romper cualquiera de estas reglas deja los tipos como estaban. Lo que cambia es
  * que la primera pantalla de la app manda gastar lo que ya se ha pasado, pregunta
- * qué cenar con la cena decidida o dice que falta el pollo que acabas de apuntar.
+ * qué cenar con la cena decidida o dice que falta el pollo que acabas de apuntar. Y que
+ * a quien se sienta un domingo a preparar la semana se le ofrece llenar el domingo.
  *
  * Lo que NO se prueba: la consulta que lo reúne (`today/queries.ts`), cuándo se
- * vuelve a pedir (`use-fresh-today.ts`) ni el pintado.
+ * vuelve a pedir (`npm run check:refresco`) ni el pintado.
  */
 import {
   getInventoryStatus,
   type FreshnessEstimate,
 } from "@/features/inventory/status";
+import { nextDaysHref, weekPlanning } from "@/features/menus/week-ahead";
 import type { Dish, DishIngredient } from "@/features/recipes/cookable";
 import {
   dishLine,
@@ -34,6 +37,7 @@ import {
   whatToSpend,
   type SpendRow,
 } from "@/features/today/today";
+import { getWeekDays } from "@/lib/dates";
 import { nameList } from "@/lib/name-list";
 import { normalizeName } from "@/lib/normalize";
 
@@ -301,7 +305,7 @@ const LE_FALTAN_DOS = plato("Paella", [
 ]);
 
 {
-  const tres = pickIdeas(LISTOS, []).map((d) => d.name);
+  const tres = pickIdeas(LISTOS, [], []).map((d) => d.name);
   check(
     "tres como mucho y en el orden en que llegan",
     igual(tres, ["Tortilla", "Lentejas", "Pasta con tomate"]),
@@ -309,7 +313,9 @@ const LE_FALTAN_DOS = plato("Paella", [
   );
 }
 {
-  const sale = pickIdeas([LE_FALTA_UNA, LE_FALTAN_DOS], []).map((d) => d.name);
+  const sale = pickIdeas([LE_FALTA_UNA, LE_FALTAN_DOS], [], []).map(
+    (d) => d.name,
+  );
   check(
     "vale uno al que le falta una cosa, pero no dos aunque una esté apuntada",
     igual(sale, ["Pollo al horno"]),
@@ -317,13 +323,144 @@ const LE_FALTAN_DOS = plato("Paella", [
   );
 }
 {
-  const sale = pickIdeas(LISTOS, ["TORTILLA ", "Lentejas"]).map((d) => d.name);
+  const sale = pickIdeas(LISTOS, ["TORTILLA ", "Lentejas"], []).map(
+    (d) => d.name,
+  );
   check(
     "ni lo que ya está en el menú de hoy, se haya descartado o no",
     igual(sale, ["Pasta con tomate", "Ensalada"]),
     sale,
   );
 }
+{
+  const sale = pickIdeas(LISTOS, [], ["TORTILLA "]).map((d) => d.name);
+  check(
+    "lo de otro día, ya comido o por comer, cede el sitio",
+    igual(sale, ["Lentejas", "Pasta con tomate", "Ensalada"]),
+    sale,
+  );
+}
+{
+  const sale = pickIdeas(
+    LISTOS.slice(0, 2),
+    [],
+    ["Tortilla", "Lentejas"],
+  ).map((d) => d.name);
+  check(
+    "pero sale si no hay otra cosa, en el orden de siempre",
+    igual(sale, ["Tortilla", "Lentejas"]),
+    sale,
+  );
+}
+
+// ---------------------------------------------------------------------------
+seccion("Qué semana se ofrece planificar");
+// ---------------------------------------------------------------------------
+
+/** Una semana cualquiera, de lunes a domingo, con un año de por medio. */
+const SEMANA = getWeekDays("2026-12-28");
+const [LUNES, , MIERCOLES, , VIERNES, SABADO, DOMINGO] = SEMANA as [
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+];
+/** Esa semana, con dos huecos libres por cada uno de esos días. */
+const planifica = (
+  hoy: string,
+  libres: readonly string[],
+  nextHasDishes = false,
+  weekStart = LUNES,
+) =>
+  weekPlanning({
+    weekStart,
+    today: hoy,
+    freeDates: libres.flatMap((d) => [d, d]),
+    nextHasDishes,
+  });
+const desde = (hoy: string) => SEMANA.filter((d) => d >= hoy);
+
+{
+  const p = planifica(MIERCOLES, desde(MIERCOLES));
+  check(
+    "entre semana y con huecos, generar esta",
+    p.generate && p.nextWeek === null && p.onTop,
+    p,
+  );
+}
+{
+  const p = planifica(MIERCOLES, [MIERCOLES]);
+  check(
+    "con el resto de la semana decidido ya se puede pasar a la que viene",
+    p.generate && p.nextWeek === "plan",
+    p,
+  );
+}
+{
+  const p = planifica(MIERCOLES, []);
+  check("sin nada libre, la que viene va debajo de esta", p.nextWeek === "plan" && !p.onTop, p);
+}
+{
+  const p = planifica(MIERCOLES, [], true);
+  check(
+    "si la que viene ya tiene platos, entre semana no se dice nada",
+    p.nextWeek === null && !p.onTop,
+    p,
+  );
+}
+{
+  const p = planifica(VIERNES, desde(VIERNES));
+  check("el viernes, con el fin de semana libre, aún toca esta", p.nextWeek === null, p);
+}
+{
+  const p = planifica(SABADO, desde(SABADO));
+  check(
+    "el sábado se ofrecen las dos",
+    p.generate && p.nextWeek === "plan" && p.onTop,
+    p,
+  );
+}
+{
+  const p = planifica(DOMINGO, [DOMINGO]);
+  check(
+    "el domingo, la que viene, que en esta no queda nada por delante",
+    !p.generate && p.nextWeek === "plan" && p.onTop,
+    p,
+  );
+}
+{
+  const p = planifica(DOMINGO, []);
+  check("y va arriba aunque el domingo esté decidido", p.nextWeek === "plan" && p.onTop, p);
+}
+{
+  const p = planifica(DOMINGO, [], true);
+  check("si ya está hecha, el domingo se va a verla", p.nextWeek === "see" && p.onTop, p);
+}
+{
+  const p = planifica(MIERCOLES, SEMANA, false, "2027-01-04");
+  check(
+    "mirando una semana que no ha llegado, se genera esa y nada más",
+    p.generate && p.nextWeek === null && p.onTop,
+    p,
+  );
+}
+{
+  const p = planifica(MIERCOLES, [], false, "2026-12-21");
+  check(
+    "y mirando una que ya pasó, nada",
+    !p.generate && p.nextWeek === null && !p.onTop,
+    p,
+  );
+}
+check(
+  "«los próximos días» desde Hoy: el domingo, la semana que viene",
+  nextDaysHref(MIERCOLES) === "/menus?week=2026-12-31" &&
+    nextDaysHref(DOMINGO) === "/menus?week=2027-01-04",
+  [nextDaysHref(MIERCOLES), nextDaysHref(DOMINGO)],
+);
 
 // ---------------------------------------------------------------------------
 seccion("Lo que se dice de un plato, con la lista delante");

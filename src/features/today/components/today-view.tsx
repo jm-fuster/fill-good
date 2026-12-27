@@ -122,9 +122,11 @@ function Blocks({
       <div className="flex min-w-0 flex-col gap-4">
         <TodayMenu
           dishes={page.dishes}
+          plan={page.plan}
           ideas={page.ideas}
           slot={page.slot}
           pantryEmpty={page.pantryEmpty}
+          markHref={page.markHref}
           staleness={page.staleness}
           onList={onList}
         />
