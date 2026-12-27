@@ -387,7 +387,7 @@ const desde = (hoy: string) => SEMANA.filter((d) => d >= hoy);
   const p = planifica(MIERCOLES, desde(MIERCOLES));
   check(
     "entre semana y con huecos, generar esta",
-    p.generate && p.nextWeek === null && p.onTop,
+    p.generate && p.nextWeek === null && p.onTop === "all",
     p,
   );
 }
@@ -419,31 +419,43 @@ const desde = (hoy: string) => SEMANA.filter((d) => d >= hoy);
   const p = planifica(SABADO, desde(SABADO));
   check(
     "el sábado se ofrecen las dos",
-    p.generate && p.nextWeek === "plan" && p.onTop,
+    p.generate && p.nextWeek === "plan" && p.onTop === "all",
     p,
   );
+}
+{
+  const p = planifica(SABADO, []);
+  check(
+    "y con esta completa, arriba va solo la que viene",
+    p.generate && p.nextWeek === "plan" && p.onTop === "nextWeek",
+    p,
+  );
+}
+{
+  const p = planifica(SABADO, [], true);
+  check("si la que viene ya está hecha, nada arriba", p.nextWeek === null && !p.onTop, p);
 }
 {
   const p = planifica(DOMINGO, [DOMINGO]);
   check(
     "el domingo, la que viene, que en esta no queda nada por delante",
-    !p.generate && p.nextWeek === "plan" && p.onTop,
+    !p.generate && p.nextWeek === "plan" && p.onTop === "all",
     p,
   );
 }
 {
   const p = planifica(DOMINGO, []);
-  check("y va arriba aunque el domingo esté decidido", p.nextWeek === "plan" && p.onTop, p);
+  check("y va arriba aunque el domingo esté decidido", p.nextWeek === "plan" && p.onTop === "all", p);
 }
 {
   const p = planifica(DOMINGO, [], true);
-  check("si ya está hecha, el domingo se va a verla", p.nextWeek === "see" && p.onTop, p);
+  check("si ya está hecha, el domingo se va a verla", p.nextWeek === "see" && p.onTop === "all", p);
 }
 {
   const p = planifica(MIERCOLES, SEMANA, false, "2027-01-04");
   check(
     "mirando una semana que no ha llegado, se genera esa y nada más",
-    p.generate && p.nextWeek === null && p.onTop,
+    p.generate && p.nextWeek === null && p.onTop === "all",
     p,
   );
 }

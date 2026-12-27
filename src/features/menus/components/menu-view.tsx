@@ -512,24 +512,29 @@ export function MenuView({
     El bloque de generar, en una variable porque se coloca en dos sitios según
     `planning.onTop`: encima de la semana mientras haya huecos que llenar, y debajo
     cuando la semana está completa. Es UNA sola instancia —nunca las dos—, así
-    que no hay dos botones de generar en pantalla.
+    que no hay dos botones de generar en pantalla. El sábado, con esta completa,
+    arriba va solo la que viene: un «Generar» en grande invitaba a cambiar lo ya
+    decidido.
 
     Con la semana completa se va abajo también «¿Qué hago hoy?». Es coherente:
     ese enlace responde a «no sé qué cocinar», y si la semana está entera la
     respuesta para hoy ya está en su tarjeta, ahora visible sin bajar.
   */
+  const nextWeekAlone = planning.onTop === "nextWeek";
+  const nextWeekLeads = nextWeekAlone || !planning.generate;
   const nextWeekLink = planning.nextWeek ? (
     <Button
       asChild
       variant={
-        planning.generate || planning.nextWeek === "see" ? "outline" : "default"
+        nextWeekLeads && planning.nextWeek === "plan" ? "default" : "outline"
       }
       // En domingo va en el sitio de «Generar», con su misma altura. El texto es
       // largo y en un móvil estrecho pasa a dos líneas: el icono va dentro de él,
       // que si no se queda solo en la orilla.
       className={cn(
-        "h-auto min-h-11 px-3 py-2 text-center text-balance whitespace-normal",
-        !planning.generate && "min-h-12 flex-1 text-base",
+        "h-auto min-h-11 px-3 py-2 text-center text-balance whitespace-normal print:hidden",
+        nextWeekLeads && "min-h-12 text-base",
+        !planning.generate && "flex-1",
       )}
     >
       <Link href={`/menus?week=${shiftWeek(weekStart, 1)}`}>
@@ -567,7 +572,7 @@ export function MenuView({
                   : "Generando el menú con IA"
               }
               // Grande cuando manda arriba; del tamaño normal cuando acompaña abajo.
-              size={planning.onTop ? "lg" : "default"}
+              size={planning.onTop === "all" ? "lg" : "default"}
               className="flex-1"
             >
               {hasPreservable ? "Completar menú con IA" : "Generar menú con IA"}
@@ -593,7 +598,7 @@ export function MenuView({
         </div>
       )}
       {generating ? <AiWaitHint className="text-center" /> : null}
-      {planning.generate ? nextWeekLink : null}
+      {planning.generate && !nextWeekAlone ? nextWeekLink : null}
       {/*
         Solo existe en semanas vacías (`canCopyPrevious` lo exige), así que
         nunca compite con un menú ya puesto: ahí es la alternativa natural a
@@ -732,7 +737,8 @@ export function MenuView({
         a la IA van a su lado (icono) y compartir/imprimir en la cabecera de la
         página. Arriba solo mientras haya huecos que llenar (`planning.onTop`).
       */}
-      {planning.onTop ? generateBlock : null}
+      {planning.onTop === "all" ? generateBlock : null}
+      {nextWeekAlone ? nextWeekLink : null}
 
       <ResponsiveModal
         open={confirmReplace || eating.asking}
@@ -1143,7 +1149,7 @@ export function MenuView({
         que falte». Con la semana entera, el siguiente paso es la compra; volver
         a tocar el menú es la excepción, y desde aquí sigue a un toque.
       */}
-      {planning.onTop ? null : generateBlock}
+      {planning.onTop === "all" ? null : generateBlock}
 
       {/* Pie de la hoja, como en la imagen para compartir. */}
       <p className="hidden text-[7.5pt] text-muted-foreground print:mt-4 print:block">

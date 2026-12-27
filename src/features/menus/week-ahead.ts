@@ -14,8 +14,11 @@ export type WeekPlanning = {
   generate: boolean;
   /** Qué se ofrece de la que viene: planificarla, verla si ya tiene platos, o nada. */
   nextWeek: "plan" | "see" | null;
-  /** Va encima de la semana, y no debajo. */
-  onTop: boolean;
+  /**
+   * Qué va encima de la semana y no debajo: todo mientras haya algo que llenar, o solo
+   * la que viene, que el sábado con esta completa es lo que queda por hacer.
+   */
+  onTop: "all" | "nextWeek" | null;
 };
 
 /**
@@ -47,11 +50,11 @@ export function weekPlanning({
     if (!nextHasDishes) nextWeek = "plan";
     else if (daysLeft === 0) nextWeek = "see";
   }
-  return {
-    generate: daysLeft > 0,
-    nextWeek,
-    onTop: freeDates.length > 0 || (isWeekend && nextWeek !== null),
-  };
+  const generate = daysLeft > 0;
+  let onTop: WeekPlanning["onTop"] = null;
+  if (freeDates.length > 0) onTop = "all";
+  else if (isWeekend && nextWeek !== null) onTop = generate ? "nextWeek" : "all";
+  return { generate, nextWeek, onTop };
 }
 
 /** Menús, por la semana en la que cae mañana: en domingo, la que viene. */
