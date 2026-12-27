@@ -381,6 +381,21 @@ async function menus(check: Check): Promise<void> {
     check("si la conexión se corta, la semana se guarda igual", tablas.menu_entries.length === 14 && !!(await mira()).done, tablas.menu_entries.length);
   }
 
+  {
+    // Una semana planeada con el pollo de hace un mes es una semana sin pollo.
+    const { tablas } = casaCon();
+    const enCasa = (n: number, name: string, dias: number): void => {
+      (tablas.products ??= []).push({ id: uuid(n), household_id: "h1", name, normalized_name: name.toLowerCase(), default_unit: "ud", min_quantity: null, purchase_count: 1 });
+      (tablas.inventory_items ??= []).push({ id: uuid(n), household_id: "h1", product_id: uuid(n), location: "fridge", quantity: 1, unit: "ud", expiry_date: null, use_soon: false, stocked_at: null, reviewed_at: null, updated_at: hace(dias * 86_400) });
+    };
+    enCasa(91, "Merluza", 0);
+    enCasa(92, "Pechuga de pollo", 30);
+    let pregunta = "";
+    google(SEMANA_IA, (p) => (pregunta = p));
+    const r = await espera(semana());
+    check("la IA sabe lo que hay en casa, y no cuenta con lo que puede que ya no quede", r.ok === true && pregunta.includes("Merluza") && !pregunta.includes("Pechuga de pollo"), { r, merluza: pregunta.includes("Merluza") });
+  }
+
   const DE_ANTES = () => [
     plato(81, 0, "lunch"),
     plato(82, 0, "dinner", { pinned: true }),

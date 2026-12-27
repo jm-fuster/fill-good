@@ -14,15 +14,18 @@ import { refreshPriceInsights } from "@/features/prices/materialize";
 import { getProductCatalog } from "@/features/shopping-list/queries";
 import type { LocationType, UnitType } from "@/lib/supabase/types";
 import {
-  addStockQuantity,
   formatQuantity,
   LOCATION_LABELS,
   quantityStep,
   roundQuantity,
   UNIT_LABELS,
-  type UnitContent,
 } from "@/lib/units";
-import { planCatchUp, type CatchUpAnswer } from "./catch-up";
+import {
+  evidenceOf,
+  planCatchUp,
+  usedUpBy,
+  type CatchUpAnswer,
+} from "./catch-up";
 import {
   addInventorySchema,
   catchUpSchema,
@@ -37,19 +40,23 @@ import {
 } from "./events";
 import { getPlaceFinder } from "./queries";
 import { answerToQuantity, type PantryAnswer } from "./pantry-review";
+import { addPurchase } from "./restock";
 import { estimateFreshness, restocked } from "./shelf-life";
 import { freshnessLabel, readFreshness } from "./status";
+import { kitchenContent, starterQuantity } from "./typical-content";
 
 export type ActionState = { error?: string; ok?: boolean };
 
 /**
  * `location`: dónde ha entrado, que casi nunca lo elige quien añade. `due`: lo que
- * suele aguantar, si no lleva fecha y se sabe.
+ * suele aguantar, si no lleva fecha y se sabe. `usedUp`: lo que había se da por gastado.
  */
 export async function addInventoryAction(
   _prev: ActionState,
   formData: FormData,
-): Promise<ActionState & { location?: LocationType; due?: string }> {
+): Promise<
+  ActionState & { location?: LocationType; due?: string; usedUp?: boolean }
+> {
   const household = await getCurrentHousehold();
   if (!household) return { error: "No perteneces a ningún hogar." };
   const { userId } = await auth();
@@ -81,7 +88,9 @@ export async function addInventoryAction(
   // El contenido del catálogo hace de puente ud↔medida al sumar existencias.
   const { data: existing, error: selErr } = await supabase
     .from("products")
-    .select("id, default_location, content_size, content_unit, content_is_estimate")
+    .select(
+      "id, default_location, pack_size, content_size, content_unit, content_is_estimate",
+    )
     .eq("household_id", household.id)
     .eq("normalized_name", normalized)
     .maybeSingle();
@@ -162,33 +171,35 @@ export async function addInventoryAction(
   // Existencias: si ya hay una fila en esa ubicación, sumar; si no, crearla.
   const { data: invExisting } = await supabase
     .from("inventory_items")
-    .select("id, quantity, unit, expiry_date")
+    .select("id, quantity, unit, expiry_date, reviewed_at, updated_at")
     .eq("household_id", household.id)
     .eq("product_id", productId)
     .eq("location", location)
     .maybeSingle();
 
   let expiry = d.expiryDate;
+  let usedUp = false;
   if (invExisting) {
-    // La política de reposición (addStockQuantity): sumar solo lo que se puede
-    // convertir honestamente, y siempre en la unidad que YA tiene la fila —
-    // antes «500 g» + alta de «1 kg» dejaba la fila en 501 kg.
-    const bridgeContent: UnitContent =
-      d.contentSize !== null && d.contentUnit !== null
-        ? { size: d.contentSize, unit: d.contentUnit, estimate: d.contentIsEstimate }
-        : existing?.content_size != null && existing.content_unit != null
-          ? {
-              size: Number(existing.content_size),
-              unit: existing.content_unit,
-              estimate: existing.content_is_estimate,
-            }
-          : null;
-    const merged = addStockQuantity(
-      Number(invExisting.quantity),
-      invExisting.unit,
-      d.quantity,
-      d.unit,
-      bridgeContent,
+    // Lo que contiene cada unidad, de lo que se ha escrito ahora o de su ficha.
+    const written = content.content_size === null ? existing : content;
+    const recorded = Number(invExisting.quantity);
+    usedUp =
+      recorded > 0 &&
+      usedUpBy(
+        evidenceOf({ ...invExisting, location }, d.name),
+        todayLocalISO(),
+      );
+    const left = usedUp ? 0 : recorded;
+    const merged = addPurchase(
+      { quantity: left, unit: invExisting.unit },
+      { quantity: d.quantity, unit: d.unit },
+      kitchenContent({
+        name: d.name,
+        pack_size: packSize ?? existing?.pack_size ?? null,
+        content_size: written?.content_size ?? null,
+        content_unit: written?.content_unit ?? null,
+        content_is_estimate: written?.content_is_estimate ?? false,
+      }),
     );
     if (merged === null) {
       return {
@@ -197,15 +208,15 @@ export async function addInventoryAction(
     }
     // De las caducidades, la MÁS PRÓXIMA: el aviso de «caduca pronto» no se
     // pierde porque el lote nuevo dure más (mismo criterio que la fusión).
-    // Salvo que la fila estuviera a cero: esa fecha era del lote que se acabó.
-    const wasEmpty = Number(invExisting.quantity) === 0;
-    if (!wasEmpty) expiry = earliestDate([expiry, invExisting.expiry_date]);
+    // Salvo que no quedara nada: esa fecha era del lote que se acabó.
+    if (left > 0) expiry = earliestDate([expiry, invExisting.expiry_date]);
     const { error: updErr } = await supabase
       .from("inventory_items")
       .update({
-        quantity: merged,
+        quantity: merged.quantity,
+        unit: merged.unit,
         updated_by: userId,
-        ...restocked(wasEmpty),
+        ...restocked(left === 0),
         expiry_date: expiry,
       })
       .eq("id", invExisting.id);
@@ -236,14 +247,15 @@ export async function addInventoryAction(
     ok: true,
     location,
     due: freshness ? freshnessLabel(freshness) : undefined,
+    usedUp,
   };
 }
 
 /**
  * Selector inicial "¿Qué tienes ya en casa?" (E12): crea en un gesto los
  * `inventory_items` reales de los productos que el usuario marca en el empty
- * state. Cantidad 1, unidad/ubicación por defecto del producto, sin caducidad —
- * mismo formato que el alta manual. `updated_by` = usuario actual.
+ * state. Lo habitual de cada cosa (`starterQuantity`), unidad/ubicación por defecto
+ * del producto, sin caducidad. `updated_by` = usuario actual.
  *
  * Los ids llegan del cliente pero se re-leen del catálogo del hogar (RLS +
  * filtro por household_id): el cliente solo dice QUÉ productos, nunca sus datos.
@@ -270,7 +282,7 @@ export async function addStarterItemsAction(
   const supabase = createServerSupabaseClient();
   const { data: products, error: prodErr } = await supabase
     .from("products")
-    .select("id, default_unit, default_location")
+    .select("id, name, default_unit, default_location")
     .eq("household_id", household.id)
     .in("id", parsed.data.productIds);
   if (prodErr) return { error: "No se pudieron cargar los productos." };
@@ -282,7 +294,7 @@ export async function addStarterItemsAction(
     household_id: household.id,
     product_id: p.id,
     location: p.default_location,
-    quantity: 1,
+    quantity: starterQuantity(p.name, p.default_unit),
     unit: p.default_unit,
     // Ya estaba en casa cuando se marcó, así que lleva por lo menos un día.
     stocked_at: shiftDays(todayLocalISO(), -1),
@@ -1231,17 +1243,21 @@ const CATCH_UP_CHUNK = 100;
  * «no hay» solo cuando se ha terminado de mirar. Si se corta a medias, basta con
  * volver a guardar: lo ya escrito dice lo mismo que lo marcado.
  *
+ * @param from La pantalla entera; lo que el repaso de la semana pregunta de golpe,
+ * porque puede que ya no quede; o un producto desde su ficha, que no cuenta como haber
+ * repasado la despensa.
  * @returns `gone`: cuántas se han acabado. `conflicts`: cuántas no se han tocado
  * porque alguien las ha cambiado mientras tanto y dice lo contrario.
  */
 export async function savePantryCatchUpAction(
   answers: CatchUpAnswer[],
+  from: "page" | "review" | "item" = "page",
 ): Promise<ActionState & { gone?: number; conflicts?: number }> {
   const household = await getCurrentHousehold();
   if (!household) return { error: "No perteneces a ningún hogar." };
   const { userId } = await auth();
 
-  const parsed = catchUpSchema.safeParse({ answers });
+  const parsed = catchUpSchema.safeParse({ answers, from });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
   }
@@ -1250,7 +1266,7 @@ export async function savePantryCatchUpAction(
   const { data, error } = await supabase
     .from("inventory_items")
     .select(
-      "id, product_id, location, quantity, unit, reviewed_at, updated_at, product:products(name)",
+      "id, product_id, location, quantity, unit, expiry_date, reviewed_at, updated_at, product:products(name)",
     )
     .eq("household_id", household.id);
   if (error) return { error: "No se pudo guardar la despensa." };
@@ -1259,14 +1275,11 @@ export async function savePantryCatchUpAction(
   const rows = data
     .filter((r) => wanted.has(r.id))
     .map((r) => ({
+      ...evidenceOf(r, r.product?.name ?? ""),
       id: r.id,
       productId: r.product_id,
-      name: r.product?.name ?? "",
-      location: r.location,
       quantity: Number(r.quantity),
       unit: r.unit,
-      reviewedAt: r.reviewed_at,
-      updatedAt: r.updated_at,
     }));
   if (rows.length === 0) {
     return { error: "Esos productos ya no están en tu inventario." };
@@ -1324,12 +1337,25 @@ export async function savePantryCatchUpAction(
       userId,
     })),
   );
-  // Cambia lo que dicen casi todas las pantallas, y el aviso del shell.
-  if (written.size > 0) revalidatePath("/", "layout");
+  // También si no se ha escrito nada porque alguien se ha adelantado: se le dice que
+  // mire cómo ha quedado, y tiene que verlo. Lo de la página cambia lo que dicen casi
+  // todas las pantallas, y el aviso del shell. Desde el repaso no: lo hace él al cerrarse.
+  if (from === "page") revalidatePath("/", "layout");
+  if (from === "item") revalidatePath("/inventario");
   if (results.some((r) => r.error)) {
     return { error: "No se pudo guardar todo. Vuelve a intentarlo." };
   }
-  await sealPantryReview(supabase, household.id);
+  if (from !== "item") await sealPantryReview(supabase, household.id);
+  if (from === "review") {
+    trackUsage(household.id, {
+      name: "pantry_review_answered",
+      props: {
+        answer: "together",
+        count: rows.length,
+        here: plan.kept.length + plan.renewed.length + plan.returned.length,
+      },
+    });
+  }
 
   const planned = writes.flatMap((w) => w.ids);
   return {

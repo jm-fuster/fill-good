@@ -48,6 +48,7 @@ export type SpendRow = Pick<
   expiryDate: string | null;
   estimate: FreshnessEstimate | null;
   useSoon: boolean;
+  unseenFor: string | null;
   minQuantity: number | null;
 };
 

@@ -78,6 +78,7 @@ import { dueOf } from "../status";
 import { ExpiryQuickPicker } from "./expiry-quick-picker";
 import { LevelPicker } from "./nivel-level-picker";
 import { PackagingFields } from "./packaging-fields";
+import { StillThereBox } from "./still-there";
 
 const NO_CATEGORY = "__none__";
 const NO_CHAIN = "__none__";
@@ -596,6 +597,13 @@ export function EditItemDrawer({
           <input type="hidden" name="categoryId" value={categoryId} />
           <input type="hidden" name="preferredChain" value={preferredChain} />
           <input type="hidden" name="icon" value={icon ?? ""} />
+
+          {entry.unseenFor !== null ? (
+            <StillThereBox
+              entry={entry}
+              onAnswered={() => onOpenChange(false)}
+            />
+          ) : null}
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="edit-name">Producto</Label>

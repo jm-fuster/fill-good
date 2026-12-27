@@ -181,16 +181,16 @@ defiende una regla que ni el compilador ni el lint pueden ver:
 | `check:sesion` | Lo que se le pregunta a Clerk: cuándo vale el dato que ya va en el token, que ese token se renueve si la IA tarda más de lo que dura, y que solo se ofrezca crear una cuenta, o dejar el correo en la lista de espera, si se puede |
 | `check:atras` | El «atrás» del móvil: que con un panel abierto lo cierre sin irse de la pantalla, que no haya uno que no haga nada y que no traiga otra vez la pantalla que se acaba de dejar ni el formulario ya guardado |
 | `check:borradores` | Lo que se deja sin guardar en una receta o corrigiendo un ticket: que vuelva entero, que solo salga donde se dejó y que se vaya al guardarlo, al descartarlo y al cerrar sesión |
-| `check:guardas` | Server Actions reales: no pisan lo ya cocinado ni dan por hecha una escritura que no tocó nada; guardar dos veces lo mismo en la lista no lo duplica, lo comprado hoy no hereda la fecha de lo que se acabó y cada cosa vuelve a entrar donde se guarda; lo que hace la IA no pisa lo que alguien haya cambiado mientras tanto, y si se corta la conexión ni se da por perdido ni se hace dos veces |
+| `check:guardas` | Server Actions reales: no pisan lo ya cocinado ni dan por hecha una escritura que no tocó nada; guardar dos veces lo mismo en la lista no lo duplica, lo comprado hoy no hereda la fecha de lo que se acabó y cada cosa vuelve a entrar donde se guarda; lo fresco de la compra anterior no se suma a la nueva si ya no podía quedar; lo que hace la IA no pisa lo que alguien haya cambiado mientras tanto, y si se corta la conexión ni se da por perdido ni se hace dos veces |
 | `check:menu` | Lo que sabe la IA antes de planificar, por qué se cambian los platos que lleven algo que se evita en casa y las reglas que reescriben la semana |
 | `check:evita` | Lo que no se come en casa: qué es cada alimento según su nombre, cómo se lee lo escrito en «Evitar ingredientes», qué platos lo llevan y qué alérgenos tiene cada uno |
 | `check:aguanta` | Cuánto se dice que aguanta lo fresco sin fecha, y que nunca se dé por caducado |
-| `check:platos` | Qué platos salen con la despensa y qué producto vale por otro, que el botón prometa lo que luego enseña la pantalla y que las recetas del pack digan cómo se hacen |
+| `check:platos` | Qué platos salen con la despensa, sin contar con lo que puede que ya no quede, y qué producto vale por otro, que el botón prometa lo que luego enseña la pantalla y que las recetas del pack digan cómo se hacen |
 | `check:hoy` | Lo que propone la primera pantalla: qué gastar y en qué orden, cuándo preguntar qué se come y que diga lo mismo que la lista |
-| `check:cocinado` | Cuánto se descuenta de la despensa al cocinar, y en qué unidad |
+| `check:cocinado` | Cuánto se descuenta de la despensa al cocinar y cuánto entra al comprar, en qué unidad, y lo que suele pesar o traer cada cosa |
 | `check:cocina` | El modo cocinado: por dónde se retoma, qué ofrece al terminar y qué tiempos detecta |
-| `check:repaso` | Por qué productos pregunta el repaso semanal de despensa |
-| `check:motivos` | El texto que explica por qué se sugiere algo en la lista, y cuánto se propone apuntar |
+| `check:repaso` | Por qué productos pregunta el repaso semanal de despensa, qué puede que ya no quede en casa y cuándo está parada la despensa entera |
+| `check:motivos` | Con qué cuenta la lista que hay en casa, el texto que explica por qué se sugiere algo y cuánto se propone apuntar |
 | `check:rotulos` | La clave con la que se reconocen los nombres de los tickets |
 | `check:ticket` | La revisión de un ticket: qué se reconoce al leerlo, que un producto nuevo no sea una decisión, por qué parecidos se pregunta y que lo que se lee sea lo que entra |
 | `check:receta-ia` | Que la IA complete cantidades sin renombrar los ingredientes |

@@ -21,6 +21,7 @@ import { normalizeName } from "@/lib/normalize";
 import type { UnitType } from "@/lib/supabase/types";
 import {
   dueOf,
+  isOnHand,
   type Due,
   type FreshnessEstimate,
 } from "@/features/inventory/status";
@@ -97,6 +98,8 @@ export type DishIngredient = {
    * forma: la receta pide «Leche» y en casa hay «Leche semidesnatada».
    */
   madeWith: string | null;
+  /** No está, aunque siga en el inventario: puede que ya no quede. */
+  doubtful: boolean;
   /** Si está en casa y corre prisa. */
   urgency: Due | null;
 };
@@ -141,6 +144,7 @@ export type UrgencyRow = {
   expiryDate: string | null;
   estimate: FreshnessEstimate | null;
   useSoon: boolean;
+  unseenFor: string | null;
   minQuantity: number | null;
 };
 
@@ -154,7 +158,7 @@ export function urgentProducts(
 ): ReadonlyMap<string, Due> {
   const urgent = new Map<string, Due>();
   for (const row of rows) {
-    const due = row.quantity > 0 ? dueOf(row) : null;
+    const due = isOnHand(row) ? dueOf(row) : null;
     if (!due || due.state === "ok") continue;
     const known = urgent.get(row.productId);
     if (!known || (due.days ?? Infinity) < (known.days ?? Infinity)) {
@@ -216,7 +220,7 @@ function toDishIngredient(
   line: ClassifiedIngredient<CandidateIngredient>,
   urgent: ReadonlyMap<string, Due>,
 ): DishIngredient {
-  const { ingredient, repeats, status, match } = line;
+  const { ingredient, repeats, status, match, doubtful } = line;
   const { quantity, unit } = repeats.reduce(
     (sum, more) => together(sum, more),
     ingredient,
@@ -234,6 +238,7 @@ function toDishIngredient(
     basic: isAssumedBasic(normalizeName(ingredient.name)),
     status,
     madeWith: inHand && otherName ? match.productName : null,
+    doubtful,
     urgency:
       status === "stock" && match ? (urgent.get(match.productId) ?? null) : null,
   };

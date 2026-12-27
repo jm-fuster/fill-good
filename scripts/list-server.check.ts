@@ -97,7 +97,11 @@ export function enMemoria(
         return enteras;
       }
       const casan = filas.filter((f) => filtros.every(([c, pasa]) => pasa(f[c])));
-      if (op === "update") for (const f of casan) Object.assign(f, datos[0]);
+      if (op === "update") {
+        // El trigger `inventory_touch_updated_at`.
+        const hora = tabla === "inventory_items" ? { updated_at: new Date().toISOString() } : {};
+        for (const f of casan) Object.assign(f, datos[0], hora);
+      }
       if (op === "delete") {
         tablas[tabla] = filas.filter((f) => !casan.includes(f));
         const [hija, columna] = HIJAS[tabla] ?? [];

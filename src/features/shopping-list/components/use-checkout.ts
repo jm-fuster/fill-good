@@ -4,6 +4,7 @@ import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
+import { usedUpNote } from "@/features/inventory/restock";
 import { useLeave } from "@/hooks/use-leave";
 import { safeAction } from "@/lib/action-error";
 import { checkoutAction } from "../actions";
@@ -57,11 +58,13 @@ export function useCheckout<T extends SyncedItem>(
       // Con cero no se celebra: «0 productos añadidos» salía en verde, y sin
       // aviso delante parecía que todo había ido bien.
       const added = r.added ?? 0;
+      const usedUp = usedUpNote(r.usedUp ?? []);
       if (added > 0) {
         toast.success(
           `${added} producto${added === 1 ? "" : "s"} añadido${
             added === 1 ? "" : "s"
           } al inventario`,
+          usedUp ? { description: usedUp, duration: 8000 } : undefined,
         );
       } else if (!r.warning) {
         toast.info("No se ha añadido nada al inventario.");

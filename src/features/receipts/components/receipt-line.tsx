@@ -18,15 +18,15 @@ import type { AliasSighting } from "@/lib/alias-rename";
 import { isoDateInSpain, relativeDaysLabel } from "@/lib/dates";
 import { formatEuro } from "@/lib/money";
 import { normalizeName } from "@/lib/normalize";
-import { formatQuantity } from "@/lib/units";
+import { APPROX } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import {
   countsPacks,
   isPriceOnly,
   quantityLabel,
-  quantityOf,
   questionOf,
   renameOf,
+  stockEntry,
   stockUnitOf,
   type ReviewContext,
   type ReviewLine,
@@ -341,17 +341,20 @@ function LineEditor({
             En el inventario cuenta como
           </legend>
           <div className="flex flex-wrap gap-2">
-            {([line.unit, "ud"] as const).map((unit) => (
-              <Button
-                key={unit}
-                type="button"
-                variant={stockUnit === unit ? "default" : "outline"}
-                aria-pressed={stockUnit === unit}
-                onClick={() => set({ stockUnitOverride: unit })}
-              >
-                {unit === "ud" ? "1 ud" : formatQuantity(quantityOf(line), unit)}
-              </Button>
-            ))}
+            {([line.unit, "ud"] as const).map((unit) => {
+              const { label, approx } = stockEntry(line, unit, context);
+              return (
+                <Button
+                  key={unit}
+                  type="button"
+                  variant={stockUnit === unit ? "default" : "outline"}
+                  aria-pressed={stockUnit === unit}
+                  onClick={() => set({ stockUnitOverride: unit })}
+                >
+                  {approx ? `${APPROX} ${label}` : label}
+                </Button>
+              );
+            })}
           </div>
         </fieldset>
       ) : null}

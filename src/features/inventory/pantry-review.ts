@@ -131,10 +131,14 @@ function driftScore(item: PantryReviewItem, nowMs: number): number {
  * `nowMs` entra por parámetro y no se lee del reloj aquí para que la función sea
  * pura y comprobable. Ojo: son INSTANTES, no fechas del calendario, así que aquí
  * no interviene `lib/dates` ni la zona de España (ver AGENTS.md).
+ *
+ * @param alongside Por cuántas cosas más se pregunta en el mismo repaso (lo que puede
+ * que ya no quede, ver `planWeeklyReview`): cuentan para saber si merece la pena.
  */
 export function pickPantryReview<T extends PantryReviewItem>(
   items: T[],
   nowMs: number,
+  alongside = 0,
 ): T[] {
   const candidates = items.filter((item) => {
     // De lo que está a cero la app ya sabe la respuesta, y además ya lo cuenta
@@ -182,7 +186,7 @@ export function pickPantryReview<T extends PantryReviewItem>(
     picked.push(item);
   }
 
-  return picked.length >= MIN_REVIEW_ITEMS ? picked : [];
+  return picked.length + alongside >= MIN_REVIEW_ITEMS ? picked : [];
 }
 
 /**

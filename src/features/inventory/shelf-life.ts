@@ -26,8 +26,9 @@
  * quedarles al comprarlos.
  */
 import { shiftDays, todayLocalISO } from "@/lib/dates";
-import { normalizeName, numberVariants } from "@/lib/normalize";
+import { numberVariants } from "@/lib/normalize";
 import type { LocationType } from "@/lib/supabase/types";
+import { headAt, isPreserved, nameWords } from "./product-name-words";
 import type { FreshnessEstimate } from "./status";
 
 /** Con qué otras palabras vale una entrada de la tabla. */
@@ -126,16 +127,6 @@ const ENTRIES: ReadonlyMap<string, Entry> = new Map(
   ),
 );
 
-/** Lo que va delante de un nombre sin decir qué es: «Bandeja de», «Pierna de». */
-const BEFORE =
-  /^(\d.*|kg|kilo|gr?|ml|uds?|unidad|bandeja|bolsa|malla|manojo|paquete|pack|caja|docena|pieza|racimo|tarrina|hoja|rodaja|taco|tira|dado|trozo|porcion|medi[oa]|cabeza|pierna|paletilla|aguja|magro|falda|contra|tapa|babilla|mini|baby|primero|fresc[oa]|ecologic[oa]|mezcla)(e?s)?$/;
-
-const LINKING = /^(de|del|la|las|el|los|en|y|con|para|al|a)$/;
-
-/** Está conservado, cocinado o no es comida: con una de estas no hay cálculo. */
-const PRESERVED =
-  /^(ultracongelad|congelad|cong$|lata|bote$|tarro|conserva|almibar|escab|vinagre|aceite|encurtid|frit|rallad|triturad|concentrad|polvo|deshidratad|liofilizad|sec[oa]s?$|ahumad|marinad|curad|embuchad|sajonia|confitad|caramelizad|empanad|rebozad|rellen|precocinad|cocid|asad|brasead|ajillo|salsa|barbacoa|crujient|exprimid|loncha|tostad|chips|snack|vegetal|vegan|tofu|helad|untar|salad[oa]|salazon)/;
-
 /** Una vez cortado aguanta mucho menos: media sandía, el puerro en bolsa. */
 const CUT = /^(medi[oa]|mitad|cortad|partid|trocead|laminad|rodaja|trozo)/;
 const CUT_DAYS = 4;
@@ -163,14 +154,11 @@ function entryAt(words: readonly string[], at: number) {
 
 /** Días que aguanta un producto por su nombre, o null si no se sabe. */
 export function shelfLifeDays(productName: string): number | null {
-  const words = normalizeName(productName)
-    // Media docena de huevos no es algo cortado por la mitad.
-    .replace(/\bmedi[oa] (docena|kilo)\b/, "$1")
-    .split(/[^a-z0-9]+/)
-    .filter((w) => w.length > 0 && !LINKING.test(w));
-  if (words.some((w) => PRESERVED.test(w))) return null;
+  const words = nameWords(productName);
+  // Conservado, cocinado o que no es comida: no hay cálculo.
+  if (isPreserved(words)) return null;
 
-  let at = words.findIndex((w) => !BEFORE.test(w));
+  let at = headAt(words);
   if (at === -1) return null;
   let found = entryAt(words, at);
   if (found && CUTS_OF_ANYTHING.test(found.name)) {

@@ -9,11 +9,18 @@
  * preguntas a la semana e ideas con comida de hace meses, que es lo que había. Y una
  * fila que alguien acaba de comprar no puede volver a cero porque otra persona abrió
  * la pantalla diez minutos antes.
+ *
+ * Van también las dos reglas que cuentan con el tiempo que lleva algo sin tocarse:
+ * cuándo deja de contar para los platos y la lista (`unseenFor`) y cuándo, al comprar
+ * más, lo de antes se da por gastado (`usedUpBy`). Si la primera se pasa de prudente, la
+ * app cocina con tomates de hace un mes; si se queda corta, esconde los de ayer.
  */
 import {
   pantryStaleness,
   planCatchUp,
   probablyGone,
+  unseenFor,
+  usedUpBy,
 } from "@/features/inventory/catch-up";
 import {
   isMarked,
@@ -33,11 +40,16 @@ const filas = (cuantas: number, dias: number, location: LocationType = "pantry")
 const parada = (...grupos: ReturnType<typeof filas>[]) => pantryStaleness(grupos.flat(), AHORA);
 
 let contador = 0;
-const fila = (name: string, dias: number, over: { location?: LocationType; quantity?: number; reviewedAt?: string } = {}) => ({
+const fila = (
+  name: string,
+  dias: number,
+  over: { location?: LocationType; quantity?: number; reviewedAt?: string; expiryDate?: string } = {},
+) => ({
   id: `i${(contador += 1)}`,
   name,
   location: "fridge" as LocationType,
   quantity: 1,
+  expiryDate: null as string | null,
   reviewedAt: null as string | null,
   updatedAt: hace(dias),
   ...over,
@@ -78,6 +90,38 @@ export function checkCatchUp(check: Check): void {
   check("de la nevera, lo que no se sabe cuánto aguanta: dos meses", !ido("Queso semicurado García Baquero", 59) && ido("Queso semicurado García Baquero", 61));
   check("y de la despensa no: el arroz de hace un año puede ser el mismo", !ido("Arroz redondo", 400, { location: "pantry" }) && !ido("Champú", 400, { location: "other" }));
   check("lo que alguien ha visto hace poco sigue ahí", !ido("Lechuga iceberg", 140, { reviewedAt: hace(2) }));
+  check(
+    "con la fecha del envase por delante no se duda; pasada, sí",
+    !ido("Lechuga iceberg", 140, { expiryDate: "2026-12-25" }) && ido("Lechuga iceberg", 140, { expiryDate: "2026-12-24" }),
+  );
+  {
+    const lleva = (...args: Parameters<typeof fila>) => unseenFor(fila(...args), AHORA);
+    const r = [
+      lleva("Pechuga de pollo", 3),
+      lleva("Pechuga de pollo", 5.5),
+      lleva("Pechuga de pollo", 9),
+      lleva("Lechuga iceberg", 15),
+      lleva("Lechuga iceberg", 70),
+      lleva("Lechuga iceberg", 70, { quantity: 0 }),
+    ];
+    check("y se dice cuánto lleva; de lo que está a cero, nada", r.join() === ",5 días,una semana,2 semanas,2 meses,", r);
+  }
+
+  console.log("\nAl comprar más, lo de antes ya se ha gastado");
+  {
+    /** Comprado el día de Navidad, con lo de antes visto hace `dias`. */
+    const gastado = (name: string, dias: number, over?: Parameters<typeof fila>[2], compra = "2026-12-25") =>
+      usedUpBy(fila(name, dias, over), compra);
+    check("pasado lo que suele aguantar, sin esperar al doble", !gastado("Pechuga de pollo", 1) && gastado("Pechuga de pollo", 2) && !gastado("Lechuga iceberg", 6) && gastado("Lechuga iceberg", 7));
+    // Las 22:30 del 23 en Londres son las 23:30 en España, y las 23:30 son ya el 24.
+    const visto = (reviewedAt: string) => gastado("Pechuga de pollo", 40, { reviewedAt });
+    check("en días de calendario español, no en horas", visto("2026-12-23T22:30:00.000Z") && !visto("2026-12-23T23:30:00.000Z"));
+    check("en el congelador, nunca", !gastado("Pechuga de pollo", 300, { location: "freezer" }));
+    check("con la fecha del envase por delante tampoco", !gastado("Pechuga de pollo", 5, { expiryDate: "2026-12-25" }) && gastado("Pechuga de pollo", 5, { expiryDate: "2026-12-24" }));
+    check("de la nevera, lo que no se sabe cuánto aguanta: dos meses", !gastado("Queso semicurado", 60) && gastado("Queso semicurado", 61));
+    check("y el arroz se suma siempre: no se estropea", !gastado("Arroz redondo", 400, { location: "pantry" }));
+    check("un ticket de antes no da por gastado lo que se vio después", !gastado("Pechuga de pollo", 2, {}, "2026-12-20"));
+  }
 
   console.log("\nQué se escribe de cada fila");
   {

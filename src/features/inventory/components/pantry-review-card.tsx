@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { startTransition, useState, useTransition } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -11,6 +11,7 @@ import { safeAction } from "@/lib/action-error";
 import { todayLocalISO } from "@/lib/dates";
 import { trackFromClient } from "@/features/usage/track";
 import { setPantryReviewEnabledAction } from "../actions";
+import type { WeeklyReview } from "../catch-up";
 import type { PantryReviewEntry } from "../queries";
 import { setReviewCookie, silencePantryWeek } from "./review-silence";
 // Diferido: esta tarjeta vive en el shell, o sea en TODAS las rutas, y el
@@ -29,15 +30,32 @@ const PantryReviewModal = dynamic(
  * (mirar la lista, apuntar algo) para pedir veinte segundos.
  *
  * Recibe los candidatos ya elegidos por el servidor (`PantryReviewBanner`), así
- * que abrir el repaso no navega ni vuelve a consultar.
+ * que abrir el repaso no navega ni vuelve a consultar. Sin nada que preguntar recibe
+ * null y no pinta nada, pero sigue montada: el panel vive dentro.
  */
-export function PantryReviewCard({ items }: { items: PantryReviewEntry[] }) {
+export function PantryReviewCard({
+  review: latest,
+}: {
+  review: WeeklyReview<PantryReviewEntry> | null;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [, startDisable] = useTransition();
+  /*
+    Lo que se está contestando. Con la primera respuesta la semana queda repasada, así que
+    en cuanto algo vuelve a pintar la página —apuntar en la lista lo que falta, por
+    ejemplo— el servidor deja de ofrecerlo, y el panel se cerraba de golpe en vez de
+    despedirse.
+  */
+  const [held, setHeld] = useState<typeof latest>(null);
+  const review = held ?? latest;
 
-  if (dismissed) return null;
+  // Apartada hasta mañana, o hasta la semana que viene: el servidor deja de mandarla, y
+  // cuando vuelva a hacerlo hay que enseñarla otra vez.
+  if (dismissed && latest === null) setDismissed(false);
+  if (dismissed || review === null) return null;
+  const offered = review.doubtful.length + review.items.length;
 
   /*
     Medición de uso: abrir y aplazar solo los ve el navegador —aplazar es una
@@ -45,10 +63,11 @@ export function PantryReviewCard({ items }: { items: PantryReviewEntry[] }) {
     desactivar se anotan en sus propias acciones.
   */
   function openReview() {
+    setHeld(latest);
     setOpen(true);
     trackFromClient({
       name: "pantry_review_opened",
-      props: { offered: items.length },
+      props: { offered },
     });
   }
 
@@ -62,15 +81,20 @@ export function PantryReviewCard({ items }: { items: PantryReviewEntry[] }) {
     });
   }
 
-  function silenceWeek() {
-    silencePantryWeek();
+  /** Lo aparta desde el panel: se cierra ya, sin esperar a que se guarde nada. */
+  function putAway() {
     setOpen(false);
+    setHeld(null);
     setDismissed(true);
   }
 
+  function silenceWeek() {
+    silencePantryWeek();
+    putAway();
+  }
+
   function disable() {
-    setOpen(false);
-    setDismissed(true);
+    putAway();
     startDisable(async () => {
       const r = await safeAction(
         setPantryReviewEnabledAction(false),
@@ -102,8 +126,10 @@ export function PantryReviewCard({ items }: { items: PantryReviewEntry[] }) {
                 va con prisa es no saber si esto son veinte segundos o diez
                 minutos. El número de productos ya dice que tiene final. */}
             <p className="line-clamp-2 text-xs text-muted-foreground">
-              {items.length} productos que llevan tiempo sin mirarse. Un toque
-              cada uno.
+              {offered} productos que llevan tiempo sin mirarse.{" "}
+              {review.doubtful.length > 0
+                ? "Es un minuto."
+                : "Un toque cada uno."}
             </p>
           </div>
           {/* Tamaño por defecto (h-11): la tarjeta se toca con el pulgar, y
@@ -127,14 +153,18 @@ export function PantryReviewCard({ items }: { items: PantryReviewEntry[] }) {
         onOpenChange={(o) => {
           setOpen(o);
           /*
-            El refresco se aplaza al cierre, igual que en el repaso de platos: si
-            se refrescara tras cada respuesta, al contestar la última el servidor
-            dejaría de renderizar esta tarjeta y el modal —que vive dentro—
-            desaparecería de golpe en vez de despedirse.
+            El refresco se aplaza al cierre, igual que en el repaso de platos. Y lo que se
+            estaba contestando se suelta con él, a la vez: antes, el panel se quedaría sin
+            nada dentro mientras baja.
           */
-          if (!o) router.refresh();
+          if (!o) {
+            startTransition(() => {
+              router.refresh();
+              setHeld(null);
+            });
+          }
         }}
-        items={items}
+        review={review}
         onSilenceWeek={silenceWeek}
         onDisable={disable}
       />

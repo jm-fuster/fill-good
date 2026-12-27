@@ -19,13 +19,6 @@ import { isCalendarDate, isoDateInSpain, todayLocalISO } from "@/lib/dates";
 import { loadHouseholdMatchData, matchReceiptLine } from "@/lib/matching";
 import { normalizeName } from "@/lib/normalize";
 import { aliasKeyFor, cleanReceiptLabel } from "@/lib/receipt-label";
-import {
-  addStockQuantity,
-  formatQuantity,
-  roundQuantity,
-  UNIT_LABELS,
-  type UnitContent,
-} from "@/lib/units";
 import { sniffUploadType, stripImageMetadata } from "@/lib/image-metadata";
 import { enforceAiRateLimit, refundAiUsage } from "@/lib/ai/rate-limit";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -55,8 +48,12 @@ import {
   type TripComparison,
 } from "@/features/shopping-list/trip-comparison";
 import { aiConsentError, getAiConsent } from "@/features/ai-consent/queries";
+import { evidenceOf, usedUpBy } from "@/features/inventory/catch-up";
+import { beforePurchase } from "@/features/inventory/events";
 import { getPlaceFinder } from "@/features/inventory/queries";
+import { addPurchase, notAddedMessage } from "@/features/inventory/restock";
 import { restocked } from "@/features/inventory/shelf-life";
+import { boughtContent } from "@/features/inventory/typical-content";
 import { MAX_TICKET_BYTES, TICKET_TOO_BIG } from "./limits";
 import { getTicketProgress } from "./queries";
 import { confirmPayloadSchema } from "./schemas";
@@ -544,6 +541,8 @@ export async function confirmReceiptAction(
   added?: number;
   /** Líneas que no sumaron stock por venir de una compra ya finalizada. */
   alreadyStocked?: number;
+  /** De qué se da por gastado lo que había antes (`usedUpBy`). */
+  usedUp?: string[];
   inventoryItemIds?: string[];
   warnings?: string[];
   /** Aportación de este ticket a la hucha del hogar (G1). */
@@ -654,12 +653,14 @@ export async function confirmReceiptAction(
     supabase
       .from("products")
       .select(
-        "id, normalized_name, default_location, pack_size, content_size, content_unit, content_is_estimate",
+        "id, name, normalized_name, default_location, pack_size, content_size, content_unit, content_is_estimate",
       )
       .eq("household_id", household.id),
     supabase
       .from("inventory_items")
-      .select("id, product_id, location, quantity, unit, stocked_at")
+      .select(
+        "id, product_id, location, quantity, unit, stocked_at, expiry_date, reviewed_at, updated_at",
+      )
       .eq("household_id", household.id),
   ]);
 
@@ -671,19 +672,6 @@ export async function confirmReceiptAction(
   // Pack (F4): unidades por compra por producto (solo aplica a movimientos en ud).
   const packByProduct = new Map<string, number | null>(
     (productRows ?? []).map((p) => [p.id, p.pack_size]),
-  );
-  // Contenido declarado: el puente ud↔medida de la política de reposición.
-  const contentByProduct = new Map<string, UnitContent>(
-    (productRows ?? []).map((p) => [
-      p.id,
-      p.content_size !== null && p.content_unit !== null
-        ? {
-            size: Number(p.content_size),
-            unit: p.content_unit,
-            estimate: p.content_is_estimate,
-          }
-        : null,
-    ]),
   );
   const invKey = (pid: string, loc: LocationType) => `${pid}::${loc}`;
   const invByKey = new Map(
@@ -837,7 +825,7 @@ export async function confirmReceiptAction(
         })),
       )
       .select(
-        "id, normalized_name, default_location, pack_size, content_size, content_unit, content_is_estimate",
+        "id, name, normalized_name, default_location, pack_size, content_size, content_unit, content_is_estimate",
       );
     // Primera escritura de la pasada 2: abortar aquí es seguro (nada parcial).
     if (createErr) {
@@ -1093,8 +1081,10 @@ export async function confirmReceiptAction(
     unit: UnitType;
     existing: boolean;
     dirty: boolean;
-    // Estaba a cero antes del ticket: su fecha era de lo que se acabó.
+    // No quedaba nada antes del ticket: su fecha era de lo que se acabó.
     wasEmpty: boolean;
+    // Lo que ponía que había, si al comprar más ya no podía quedar (`usedUpBy`).
+    usedUp: { quantity: number; unit: UnitType } | null;
     // El día en que entró lo último, que cuenta desde la compra y no desde que
     // se escanea el ticket.
     stockedAt: string;
@@ -1103,19 +1093,28 @@ export async function confirmReceiptAction(
   const boughtAt = purchasedAt < today ? purchasedAt : today;
   const invSim = new Map<string, InvSim>();
   for (const [k, r] of invByKey) {
+    const recorded = Number(r.quantity);
+    const isUsedUp =
+      recorded > 0 &&
+      usedUpBy(
+        evidenceOf(r, productById.get(r.product_id)?.name ?? ""),
+        boughtAt,
+      );
+    const left = isUsedUp ? 0 : recorded;
     invSim.set(k, {
       id: r.id,
       product_id: r.product_id,
       location: r.location,
-      quantity: Number(r.quantity),
+      quantity: left,
       unit: r.unit,
       existing: true,
       dirty: false,
-      wasEmpty: Number(r.quantity) === 0,
+      wasEmpty: left === 0,
+      usedUp: isUsedUp ? { quantity: recorded, unit: r.unit } : null,
       // Con existencias manda lo último que entró: un ticket atrasado no hace
       // viejo lo que se compró después.
       stockedAt:
-        Number(r.quantity) > 0 && r.stocked_at !== null && r.stocked_at > boughtAt
+        left > 0 && r.stocked_at !== null && r.stocked_at > boughtAt
           ? r.stocked_at
           : boughtAt,
     });
@@ -1129,9 +1128,11 @@ export async function confirmReceiptAction(
     product_id: string;
     quantity: number;
     unit: UnitType;
-    kind: "restocked";
+    kind: "restocked" | "consumed";
     created_by: string | null;
+    created_at: string;
   }[] = [];
+  const confirmedAt = new Date().toISOString();
   const bumpIds: string[] = [];
 
   for (const r of processable) {
@@ -1165,30 +1166,23 @@ export async function confirmReceiptAction(
     let enteredQty = invQty;
     let enteredUnit: UnitType = r.stockUnit;
     if (inv) {
-      // Política de reposición compartida (addStockQuantity): suma solo lo
-      // convertible honestamente (misma familia, o puente por contenido) y
-      // nunca pisa la unidad de la fila.
-      const prevQty = Number(inv.quantity);
-      const mergedQty = addStockQuantity(
-        prevQty,
-        inv.unit,
-        invQty,
-        r.stockUnit,
-        contentByProduct.get(r.productId) ?? null,
+      const product = productById.get(r.productId);
+      const bought = { quantity: invQty, unit: r.stockUnit };
+      const label = cleanReceiptLabel(r.rawText || r.description);
+      const merged = addPurchase(
+        inv,
+        bought,
+        product ? boughtContent(product, label) : null,
       );
-      if (mergedQty !== null) {
-        inv.quantity = mergedQty;
+      if (merged) {
+        inv.quantity = merged.quantity;
+        inv.unit = merged.unit;
         inv.dirty = true;
-        enteredQty = roundQuantity(mergedQty - prevQty);
-        enteredUnit = inv.unit;
+        enteredQty = merged.entered;
+        enteredUnit = merged.unit;
         addedToInventory = true;
       } else {
-        warnings.push(
-          `«${r.description}»: compraste ${formatQuantity(
-            r.stockQuantity,
-            r.stockUnit,
-          )} pero en tu inventario está en ${UNIT_LABELS[inv.unit]}. No se sumó automáticamente; ajústalo a mano.`,
-        );
+        warnings.push(notAddedMessage(r.description, bought, inv.unit));
       }
     } else {
       invSim.set(key, {
@@ -1200,6 +1194,7 @@ export async function confirmReceiptAction(
         existing: false,
         dirty: true,
         wasEmpty: false,
+        usedUp: null,
         stockedAt: boughtAt,
       });
       addedToInventory = true;
@@ -1216,6 +1211,7 @@ export async function confirmReceiptAction(
         unit: enteredUnit,
         kind: "restocked",
         created_by: userId ?? null,
+        created_at: confirmedAt,
       });
     }
     // Habitualidad: la compra ocurrió aunque el stock no se sumara por conflicto.
@@ -1231,11 +1227,25 @@ export async function confirmReceiptAction(
       .from("inventory_items")
       .update({
         quantity: s.quantity,
+        unit: s.unit,
         updated_by: userId,
         ...restocked(s.wasEmpty, s.stockedAt),
       })
       .eq("id", s.id as string),
   );
+  const usedUpNames: string[] = [];
+  for (const { usedUp, product_id } of invUpdates) {
+    if (!usedUp) continue;
+    usedUpNames.push(productById.get(product_id)?.name ?? "");
+    events.push({
+      household_id: household.id,
+      product_id,
+      ...usedUp,
+      kind: "consumed",
+      created_by: userId ?? null,
+      created_at: beforePurchase(boughtAt),
+    });
+  }
   if (invUpdateResults.some((res) => res.error)) {
     console.error(
       "Error al actualizar el inventario:",
@@ -1412,6 +1422,7 @@ export async function confirmReceiptAction(
     ok: true,
     added,
     alreadyStocked,
+    usedUp: usedUpNames,
     inventoryItemIds,
     warnings,
     savings: summarizeReceiptSavings(savings, discountTotal),

@@ -37,6 +37,12 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 export type UsageEvent =
   | { name: "pantry_review_opened"; props: { offered: number } }
   | { name: "pantry_review_answered"; props: { answer: "have" | "low" | "out" } }
+  // Lo que puede que ya no quede, contestado de golpe: cuántos productos eran y
+  // cuántos seguían en casa, que es lo que dice si la regla acierta.
+  | {
+      name: "pantry_review_answered";
+      props: { answer: "together"; count: number; here: number };
+    }
   | { name: "pantry_review_to_list"; props: { count: number } }
   | { name: "pantry_review_postponed"; props: { until: "tomorrow" | "week" } }
   | { name: "pantry_review_disabled" }

@@ -24,6 +24,7 @@ import { vibrateTick } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import { AiConsentView } from "@/features/ai-consent/components/ai-consent-modal";
 import { useAskConsent } from "@/features/ai-consent/use-ask-consent";
+import { DOUBTFUL_LABEL } from "@/features/inventory/status";
 import type { Dish, DishIngredient } from "../cookable";
 import {
   addDishMissingToListAction,
@@ -319,7 +320,7 @@ function IngredientRow({
   /** No se sabe si lo hay, así que no se dice nada. */
   unknown: boolean;
 }) {
-  const { status, madeWith, urgency } = ingredient;
+  const { status, madeWith, doubtful, urgency } = ingredient;
   const { Icon, tone } = STATUS_ICON[unknown ? "unknown" : status];
   return (
     <li className="flex items-start gap-2.5">
@@ -330,7 +331,9 @@ function IngredientRow({
           <span className="text-muted-foreground"> (opcional)</span>
         ) : null}
         {unknown ? null : status === "missing" ? (
-          <span className="block text-xs text-warning">No lo tienes</span>
+          <span className="block text-xs text-warning">
+            {doubtful ? DOUBTFUL_LABEL : "No lo tienes"}
+          </span>
         ) : status === "list" ? (
           <span className="block text-xs text-muted-foreground">
             En la lista{madeWith ? `: ${madeWith}` : ""}

@@ -1,9 +1,10 @@
+import { DOUBTFUL_LABEL } from "@/features/inventory/status";
 import type { SuggestionReason } from "./queries";
 
 /**
  * Lo que hace falta para redactar el motivo. Se declara aquí, en vez de pedir un
  * `Suggestion` entero, porque el mismo rótulo lo usan los candidatos a reponer al
- * marcar un plato como cocinado (`RestockCandidate`): pidiendo solo estos tres
+ * marcar un plato como cocinado (`RestockCandidate`): pidiendo solo estos
  * campos, los dos tipos valen sin tener que copiarse la forma el uno del otro.
  */
 type ReasonSource = {
@@ -11,9 +12,20 @@ type ReasonSource = {
   reason: SuggestionReason;
   /** Existencias totales al calcular. */
   stock: number;
+  /** En la despensa sigue apuntado, pero con ese tiempo ya no puede quedar. */
+  doubtful: boolean;
   /** Cadencia habitual en días (solo con reason "restock"). */
   intervalDays?: number;
 };
+
+/**
+ * De lo que no queda, si es que se acabó o es que ya no puede quedar. Son dos cosas
+ * distintas: «Se ha agotado» lo ha dicho alguien, y anunciarlo de lo que sigue en el
+ * inventario se lee como un fallo de la app.
+ */
+function goneLabel(s: ReasonSource): string {
+  return s.doubtful ? DOUBTFUL_LABEL : "Se ha agotado";
+}
 
 /**
  * Por qué se sugiere un producto, en palabras. Vive aparte porque el mismo texto
@@ -31,7 +43,7 @@ export function suggestionReasonLabel(s: ReasonSource): string {
     case "expired":
       return "Se te ha caducado";
     case "out_of_stock":
-      return "Se ha agotado";
+      return goneLabel(s);
     case "restock":
       return s.intervalDays
         ? `Sueles comprarlo cada ~${s.intervalDays} días`
@@ -49,7 +61,7 @@ export function suggestionReasonLabel(s: ReasonSource): string {
         «queda poca», «quedan pocos»), y esta forma vale para todos. Además nombra
         la regla del usuario, que es lo que explica la cantidad sugerida al lado.
       */
-      return s.stock <= 0 ? "Se ha agotado" : "Bajo tu mínimo";
+      return s.stock <= 0 ? goneLabel(s) : "Bajo tu mínimo";
   }
 }
 

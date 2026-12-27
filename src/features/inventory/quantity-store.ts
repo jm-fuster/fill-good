@@ -63,6 +63,11 @@ function newerThan(entry: Row): Confirmed | null {
   return Date.parse(mine.updatedAt) > Date.parse(entry.updatedAt) ? mine : null;
 }
 
+/** Si la fila se ha tocado en esta pestaña después de traerla del servidor. */
+export function changedHere(entry: Row): boolean {
+  return newerThan(entry) !== null;
+}
+
 /**
  * La cantidad más reciente conocida de una fila: la de los props o la última
  * confirmada por el stepper, la que tenga el `updated_at` posterior.

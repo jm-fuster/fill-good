@@ -23,7 +23,7 @@ import { PantryReviewCard } from "./pantry-review-card";
  *   3. La X de hoy no está pulsada en este dispositivo (snooze diario).
  *   4. No se ha silenciado esta semana en este dispositivo.
  *   5. No hay un repaso de platos pendiente (ver abajo).
- *   6. Hay suficientes candidatos (lo decide `pickPantryReview`).
+ *   6. Hay suficientes candidatos (lo decide `planWeeklyReview`).
  *
  * Con las cinco primeras y la despensa parada (`pantryStaleness`), en vez de los ocho
  * de la semana se ofrece ponerla al día entera: de ocho en ocho no se alcanza nunca.
@@ -91,19 +91,19 @@ async function loadPantryReview() {
     const staleness = await getPantryStaleness();
     if (staleness) return { staleness };
 
-    const items = await getPantryReviewCandidates();
-    return items.length > 0 ? { items } : null;
+    const review = await getPantryReviewCandidates();
+    return review && { review };
   } catch {
     return null;
   }
 }
 
 export async function PantryReviewBanner() {
-  const review = await loadPantryReview();
-  if (!review) return null;
-  return review.staleness ? (
-    <CatchUpCard {...review.staleness} />
+  const card = await loadPantryReview();
+  return card?.staleness ? (
+    <CatchUpCard {...card.staleness} />
   ) : (
-    <PantryReviewCard items={review.items} />
+    // También sin nada que preguntar: si el repaso está abierto, tiene que poder acabar.
+    <PantryReviewCard review={card?.review ?? null} />
   );
 }

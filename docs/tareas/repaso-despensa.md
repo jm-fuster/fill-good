@@ -5,8 +5,8 @@
 > `node_modules/next/dist/docs/` — este proyecto usa Next.js 16 con cambios que
 > pueden diferir de tus datos de entrenamiento.
 >
-> Estado: **implementado** (ago-2026; ponerla al día de una vez, dic-2026). Este
-> documento es el porqué, no un backlog.
+> Estado: **implementado** (ago-2026; ponerla al día de una vez y lo que puede que ya
+> no quede, dic-2026). Este documento es el porqué, no un backlog.
 
 ## De dónde sale
 
@@ -94,10 +94,12 @@ verdad está mal. Casi todo el código de `pantry-review.ts` es esa aritmética.
 |---|---|
 | `supabase/migrations/20260813120000_repaso_despensa.sql` | `inventory_items.reviewed_at`, índice parcial, y `households.pantry_review_enabled` / `pantry_reviewed_at` |
 | `src/features/inventory/pantry-review.ts` | **El núcleo**: a quién se pregunta, en qué orden, qué escribe cada respuesta. Puro, sin I/O |
+| `src/features/inventory/catch-up.ts` | Qué puede que ya no quede, cómo se reparte el repaso (`planWeeklyReview`) y qué se escribe al ponerla al día. Puro, sin I/O |
 | `scripts/pantry-review.check.ts` + `check-pantry-review.mjs` | `npm run check:repaso` |
 | `src/features/inventory/queries.ts` | `getPantryReviewCandidates`, `getPantryReviewPrefs` |
-| `src/features/inventory/actions.ts` | `savePantryReviewAction`, `setPantryReviewEnabledAction` |
+| `src/features/inventory/actions.ts` | `savePantryReviewAction`, `savePantryCatchUpAction`, `setPantryReviewEnabledAction` |
 | `.../components/pantry-review-{banner,card,modal,setting-row}.tsx` | Portero en servidor, tarjeta, repaso y la fila de Ajustes |
+| `.../components/doubtful-group.tsx`, `still-there.tsx` | Las dos formas de preguntar si algo sigue en casa: todo junto, en el repaso, y suelto, en su ficha |
 | `src/components/layout/app-shell.tsx` | Montaje en el shell, en `Suspense` |
 
 La migración **está aplicada** en el proyecto remoto (`db push`, 2026-08-13:
@@ -199,12 +201,53 @@ el inventario entero, con una casilla por producto. Marcado es que hay.
 Se quedó fuera el «Deshacer». Lo que pasa a agotado sigue en el inventario y se puede
 volver a marcar en la misma pantalla, pero sin la cantidad que tenía.
 
+## Lo que puede que ya no quede
+
+Ponerla al día arregla una despensa parada. En una casa que sí usa la app pasa lo mismo
+a otra escala: la compra entra sola (ticket, lista) y lo que se come no lo apunta nadie,
+así que lo fresco solo sube. Medido el 26-dic-2026 en los tickets guardados, 20 de las 27
+veces que se volvió a comprar algo fresco ya había pasado lo que suele aguantar, y las dos
+compras se sumaban: tomates de hace tres semanas y de hoy, en el mismo número.
+
+La decisión: **lo que ya no puede seguir en casa deja de contar hasta que alguien diga
+que sigue.** No se borra ni se pone a cero. El inventario lo enseña con su cantidad y
+pregunta «¿Sigue en casa?»; los platos, el menú y la lista hacen como si no estuviera.
+
+1. **Es dudoso lo que lleva sin tocarse más del doble de lo que suele aguantar**
+   (`probablyGone`), o dos meses si está en la nevera y no se sabe cuánto dura. Con lo
+   justo se dudaría de un tomate de ocho días, que puede estar perfectamente. El
+   congelador, el arroz y lo que lleva una fecha por delante no se ponen en duda.
+2. **Se dice como duda.** «Puede que ya no quede», y no «Se ha agotado»: el inventario lo
+   sigue enseñando, y afirmar que no hay se leería como un fallo.
+3. **Comprar más de lo mismo da por gastado lo de antes** (`usedUpBy`), y aquí sí basta con
+   lo justo: quien vuelve a por tomates a la semana es que se los ha comido. Es lo único
+   que la app pone a cero sin que se lo pidan, y por eso lo dice al momento, con los
+   nombres.
+4. **En el repaso de la semana van delante y todos juntos**, sin marcar, con un botón que
+   dice «No queda nada». De uno en uno eran ocho toques para decir ocho veces lo mismo, y
+   con el hueco gastado en eso no se preguntaba por nada más. Primero lo que se vio hace
+   menos, que es lo que con más probabilidad sigue ahí. Detrás, cuatro de los de siempre
+   como poco.
+5. **Lo que pasa a agotado ahí no se ofrece para la lista** al terminar, al revés que lo
+   que se contesta de uno en uno: nadie ha dicho que lo quiera otra vez, y doce cosas
+   marcadas de golpe es una lista que hay que limpiar. La lista ya lo sugiere.
+6. **Al cocinar no se pregunta.** Si lo has cocinado es que había, así que el descuento
+   usa la fila entera.
+
+Lo que hay que vigilar si se cambia un umbral es cuánto queda en duda. Con una copia de
+la base, a los 14 días de la última vez que se tocó algo: 8 filas de 57, 5 de 31, 10 de
+25, 1 de 6, 23 de 81, 3 de 48 y 4 de 18. Si pasara a ser media despensa, la app dejaría
+de proponer platos y volvería a parecer que no sabe nada de la casa.
+
 ## Sin validar
 
 - **Poner la despensa al día solo se ha hecho con dobles y con una copia de una casa.**
   Los 30 días, los dos tercios y el doble de lo que aguanta son conjeturas razonadas. Si
   alguien la usa se ve en la base sin medir nada nuevo: muchas filas con el mismo
   `reviewed_at`.
+- **Lo que puede que ya no quede se ha medido con una copia de la base, no con gente.** Lo
+  que dirá si acierta es cuántos seguían en casa: de los que se contestan de golpe en el
+  repaso, lo cuenta `npm run informe:uso`.
 
 - **Nada de esto se ha probado con una despensa real.** Los pesos de
   `driftScore` (nevera ×1,6, congelador ×0,6, mínimo +6, habitualidad ×0,8 con

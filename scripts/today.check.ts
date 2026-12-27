@@ -80,6 +80,7 @@ function fila(productName: string, extra: Partial<SpendRow> = {}): SpendRow {
     updatedAt: "2026-12-01T10:00:00Z",
     expiryDate: null,
     estimate: null,
+    unseenFor: null,
     useSoon: false,
     minQuantity: null,
     ...extra,
@@ -158,6 +159,22 @@ seccion("Qué se propone gastar");
     fila("Tomates", { quantity: 0, estimate: aguanta(-1) }),
   ]);
   check("lo que no queda no se gasta, y lo que va para largo no corre prisa", nada.length === 0, nada);
+}
+{
+  // Lo que nadie ha tocado en mucho tiempo sigue en el inventario, pero mandar
+  // gastarlo es mandar a buscar algo que puede que ya no esté.
+  const unseenFor = "3 semanas";
+  const salen = whatToSpend([
+    fila("Lechuga", { unseenFor, estimate: aguanta(-1) }),
+    fila("Pan marcado", { unseenFor, useSoon: true }),
+    fila("Nata caducada", { unseenFor, expiryDate: dentroDe(-9) }),
+    fila("Yogur", { expiryDate: dentroDe(2) }),
+  ]).map((i) => i.name);
+  check(
+    "ni lo que puede que ya no quede, salvo que haya caducado: eso hay que tirarlo",
+    igual(salen, ["Yogur", "Nata caducada"]),
+    salen,
+  );
 }
 {
   // Lo recién terminado vuelve a su sitio: el servidor ya no lo manda y la
@@ -245,6 +262,7 @@ function lleva(
     basic: false,
     status,
     madeWith: null,
+    doubtful: false,
     urgency: null,
     ...extra,
   };

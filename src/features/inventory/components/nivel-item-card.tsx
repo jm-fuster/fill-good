@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { contentTotalLabel, stepLabel } from "@/lib/units";
 import { levelLabel, levelOf } from "../level";
 import type { InventoryEntry } from "../queries";
-import type { Due } from "../status";
+import { DOUBTFUL_QUESTION, type Due } from "../status";
 
 /** Lo que tarda el botón de la izquierda en dejarse pulsar al cambiar de función. */
 const CART_ARMS_MS = 600;
@@ -27,6 +27,7 @@ export function NivelItemCard({
   entry,
   due,
   low,
+  doubtful,
   useSoon,
   inList,
   listBusy,
@@ -41,6 +42,8 @@ export function NivelItemCard({
   /** Lo que haya que decir de su fecha, o null. */
   due: Due | null;
   low: boolean;
+  /** Puede que ya no quede: se pregunta. */
+  doubtful: boolean;
   useSoon: boolean;
   inList: boolean;
   listBusy: boolean;
@@ -84,6 +87,12 @@ export function NivelItemCard({
       ? { text: "Quedan pocas", className: "text-warning" }
       : null,
     useSoon ? { text: "Consumir pronto", className: "text-warning" } : null,
+    doubtful
+      ? {
+          text: DOUBTFUL_QUESTION,
+          className: "font-medium text-muted-foreground",
+        }
+      : null,
   ].filter((note) => note !== null);
 
   /*

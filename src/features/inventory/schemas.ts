@@ -148,8 +148,12 @@ export const starterItemsSchema = z.object({
     .max(100, "Demasiados productos a la vez."),
 });
 
-/** «¿Qué tienes en casa?»: el inventario entero, con lo que se ha marcado. */
+/**
+ * Qué hay en casa y qué no: el inventario entero, lo dudoso de un repaso o un solo
+ * producto desde su ficha.
+ */
 export const catchUpSchema = z.object({
+  from: z.enum(["page", "review", "item"]),
   answers: z
     .array(
       z.object({

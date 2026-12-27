@@ -37,13 +37,21 @@ import {
 import { normalizeName } from "@/lib/normalize";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import type { Database, UnitType } from "@/lib/supabase/types";
-import { convertQuantity, roundQuantity, type UnitContent } from "@/lib/units";
+import { roundQuantity } from "@/lib/units";
 import { enforceAiRateLimit, refundAiUsage } from "@/lib/ai/rate-limit";
 import { getCurrentHousehold } from "@/features/household/queries";
 import { aiConsentError, getAiConsent } from "@/features/ai-consent/queries";
 import { recordStockEvent } from "@/features/inventory/events";
 import { getInventory } from "@/features/inventory/queries";
-import { freshnessLabel, readFreshness } from "@/features/inventory/status";
+import {
+  freshnessLabel,
+  isOnHand,
+  readFreshness,
+} from "@/features/inventory/status";
+import {
+  kitchenContent,
+  type KitchenContent,
+} from "@/features/inventory/typical-content";
 import {
   getActiveList,
   getActiveListContents,
@@ -98,6 +106,7 @@ import { pantryStock, type MissingCandidate } from "./missing";
 import { computeMissingForRecipes, insertMissingToList } from "./missing-server";
 import {
   computeCookedDeductions,
+  amountToTake,
   resolveStockTarget,
   type CookedDeduction,
 } from "./cooked";
@@ -553,9 +562,10 @@ async function loadHouseholdMenuContext(
   // leche que se acabó. El resto del contexto ya contaba solo lo que tiene
   // existencias (`summarizeAvailability` empareja contra ids con suma > 0, y el
   // push y Alexa filtran en la propia consulta): esta lista era la única que
-  // decía lo contrario.
+  // decía lo contrario. Por lo mismo tampoco va lo que puede que ya no quede: una
+  // semana planeada con el pollo de hace un mes es una semana sin pollo.
   const invLines: MenuInventoryLine[] = inventory
-    .filter((i) => i.quantity > 0)
+    .filter(isOnHand)
     .map((i) => {
       const exp = getExpiryStatus(i.expiryDate, 7);
       const fresh = readFreshness(i.estimate);
@@ -2248,21 +2258,21 @@ export async function computeCookedDeductionsAction(
     getProductCatalog(),
   ]);
 
-  // Stock (cantidad > 0) por producto y unidad, y el contenido declarado de cada
-  // producto: con él, una receta en gramos puede salir de un bote contado en ud.
+  // Stock (cantidad > 0) por producto y unidad, y lo que contiene cada unidad: con
+  // eso, una receta en gramos puede salir de un bote contado en ud.
   const stockByProductUnit = new Map<string, Map<UnitType, number>>();
-  const contentByProduct = new Map<string, UnitContent>();
+  const contentByProduct = new Map<string, KitchenContent | null>();
   for (const i of inventory) {
     if (!contentByProduct.has(i.productId)) {
       contentByProduct.set(
         i.productId,
-        i.contentSize === null || i.contentUnit === null
-          ? null
-          : {
-              size: i.contentSize,
-              unit: i.contentUnit,
-              estimate: i.contentIsEstimate,
-            },
+        kitchenContent({
+          name: i.productName,
+          pack_size: i.packSize,
+          content_size: i.contentSize,
+          content_unit: i.contentUnit,
+          content_is_estimate: i.contentIsEstimate,
+        }),
       );
     }
     if (i.quantity <= 0) continue;
@@ -2339,28 +2349,20 @@ export async function confirmCookedDeductionsAction(
   const { userId } = await auth();
   const supabase = createServerSupabaseClient();
 
-  // El contenido declarado de los productos implicados, en UNA consulta: es el
+  // Lo que contiene cada unidad de los productos implicados, en UNA consulta: es el
   // factor con el que 160 g de receta salen de un bote que se cuenta en ud.
   // Acotado al hogar activo porque los ids los manda el cliente.
   const productIds = [...new Set(parsed.data.map((d) => d.productId))];
   const { data: products } = await supabase
     .from("products")
-    .select("id, content_size, content_unit, content_is_estimate")
+    .select(
+      "id, name, pack_size, content_size, content_unit, content_is_estimate",
+    )
     .eq("household_id", household.id)
     .in("id", productIds);
-  const contentById = new Map<string, UnitContent>();
-  for (const p of products ?? []) {
-    contentById.set(
-      p.id,
-      p.content_size === null || p.content_unit === null
-        ? null
-        : {
-            size: Number(p.content_size),
-            unit: p.content_unit,
-            estimate: p.content_is_estimate,
-          },
-    );
-  }
+  const contentById = new Map(
+    (products ?? []).map((p) => [p.id, kitchenContent(p)]),
+  );
 
   let deducted = 0;
   // Productos de los que se ha gastado algo DE VERDAD: los únicos que pueden
@@ -2392,14 +2394,8 @@ export async function confirmCookedDeductionsAction(
     }
 
     const target = resolveStockTarget(d.unit, stockByUnit, content);
-    if (!target) continue;
-    const wanted = convertQuantity(
-      d.quantity,
-      d.unit,
-      target.stockUnit,
-      content,
-    );
-    if (wanted === null || wanted <= 0) continue;
+    if (!target || !(d.quantity > 0)) continue;
+    const wanted = amountToTake(d.quantity, target);
 
     let remaining = wanted;
     // Lo que de VERDAD ha salido de las filas, sumando fila a fila. No se deduce

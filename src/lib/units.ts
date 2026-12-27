@@ -89,9 +89,8 @@ export function stepLabel(unit: UnitType | null): string {
 export type UnitFamily = "count" | "weight" | "volume";
 
 /**
- * Familia física de una unidad. Solo se puede operar (convertir, comparar
- * precios) DENTRO de la misma familia: g↔kg y ml↔l son exactos, pero ud↔peso
- * jamás se convierte (no se adivina el peso de una unidad).
+ * Familia física de una unidad. Dentro de la misma, g↔kg y ml↔l son exactos; de
+ * unidades a peso solo se pasa sabiendo cuánto pesa una (`convertQuantity`).
  */
 export function unitFamily(unit: UnitType): UnitFamily {
   if (unit === "g" || unit === "kg") return "weight";
@@ -136,13 +135,13 @@ export function canonicalMeasure(unit: UnitType): UnitType | null {
 
 /**
  * Convierte una cantidad de una unidad a otra. Dentro de la misma familia es
- * exacto (g↔kg, ml↔l); entre 'ud' y una medida SOLO convierte si el producto
- * declara el contenido de cada unidad. Devuelve null cuando no hay forma honesta
- * de convertir, y quien llama decide qué hacer con esa negativa.
+ * exacto (g↔kg, ml↔l); entre 'ud' y una medida SOLO convierte si se le da el
+ * contenido de cada unidad. Devuelve null cuando no hay forma honesta de
+ * convertir, y quien llama decide qué hacer con esa negativa.
  *
- * Esto NO rompe la política de E3/E9 ("no convertir unidades en silencio"): esa
- * regla existe para que la app no ADIVINE cuánto pesa una unidad. Aquí el factor
- * lo ha escrito el usuario en la ficha del producto.
+ * Aquí no se adivina nada: el contenido lo pone quien llama. Para un PRECIO es solo
+ * el que está escrito en la ficha; para mover existencias vale además lo que suele
+ * pesar una pieza (`inventory/typical-content.ts`), que se enseña con «≈».
  */
 export function convertQuantity(
   qty: number,
@@ -166,31 +165,6 @@ export function convertQuantity(
     return inContentUnit / content.size;
   }
   return null;
-}
-
-/**
- * LA política de reposición del repo: suma una entrada de stock a una fila de
- * inventario existente sin inventarse nada. En la misma unidad suma directo; en
- * unidades distintas solo si `convertQuantity` convierte honestamente (misma
- * familia, o puente por contenido declarado), y siempre en la unidad que YA
- * tiene la fila — la unidad del inventario no se pisa. Devuelve null cuando no
- * hay conversión, y quien llama decide qué hacer con la negativa (avisar y no
- * sumar, nunca sumar a ciegas: 6 ud + 1 kg no son 7 de nada).
- *
- * La comparten el checkout de la lista, el alta manual y la confirmación de
- * ticket; antes cada puerta tenía su propia regla y dos de ellas sumaban
- * magnitudes de unidades distintas pisando la unidad (auditoría 2026-07-31).
- */
-export function addStockQuantity(
-  existingQty: number,
-  existingUnit: UnitType,
-  addQty: number,
-  addUnit: UnitType,
-  content: UnitContent = null,
-): number | null {
-  const converted = convertQuantity(addQty, addUnit, existingUnit, content);
-  if (converted === null) return null;
-  return roundQuantity(existingQty + converted);
 }
 
 /**

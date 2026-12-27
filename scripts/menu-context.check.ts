@@ -146,6 +146,8 @@ type Escenario = {
   enCasa?: string[];
   /** Ids de producto con fila en la despensa pero a cero. */
   agotados?: string[];
+  /** Ids de producto que siguen en la despensa pero puede que ya no queden. */
+  dudosos?: string[];
   /** Ids de producto apuntados en la lista de la compra. */
   enLista?: string[];
   /** Nombres sueltos con existencias, sin producto del catálogo detrás. */
@@ -158,7 +160,12 @@ function contexto(e: Escenario): PantryContext {
   return {
     stockProductIds: new Set(e.enCasa ?? []),
     stockNames: new Set((e.nombresEnCasa ?? []).map(normalizeName)),
-    trackedProductIds: new Set([...(e.enCasa ?? []), ...(e.agotados ?? [])]),
+    trackedProductIds: new Set([
+      ...(e.enCasa ?? []),
+      ...(e.agotados ?? []),
+      ...(e.dudosos ?? []),
+    ]),
+    doubtfulProductIds: new Set(e.dudosos ?? []),
     listProductIds: new Set(e.enLista ?? []),
     listNames: new Set((e.nombresEnLista ?? []).map(normalizeName)),
   };
@@ -172,8 +179,8 @@ function repartir(e: Escenario): RecipeAvailability {
   });
 }
 
-/** Lo que «añadir a la lista lo que falte» apuntaría con los mismos datos. */
-function loQueApuntariaLaLista(e: Escenario): string[] {
+/** Lo que «añadir a la lista lo que falte» enseña con los mismos datos. */
+function loQueFalta(e: Escenario) {
   return computeMissingIngredients({
     ingredients: e.ingredientes.map((i) => ({
       name: i.name,
@@ -182,8 +189,12 @@ function loQueApuntariaLaLista(e: Escenario): string[] {
     })),
     catalog: CATALOGO,
     ...contexto(e),
-  }).map((c) => c.ingredientName);
+  });
 }
+
+/** Y lo que apuntaría. */
+const loQueApuntariaLaLista = (e: Escenario): string[] =>
+  loQueFalta(e).map((c) => c.ingredientName);
 
 const ing = (name: string, productId: string | null = null) => ({
   name,
@@ -347,6 +358,28 @@ const CASERO: Escenario = {
   check("la semidesnatada apuntada también es leche apuntada", r.inList === 1, r);
 }
 
+// Un chorizo de hace dos meses que nadie ha tocado: ni el menú cuenta con él ni se
+// queda sin comprar.
+const CHORIZO_DUDOSO: Escenario = {
+  ingredientes: LENTEJAS.ingredientes,
+  enCasa: ["p-lentejas", "p-cebolla", "p-zanahoria"],
+  dudosos: ["p-chorizo"],
+};
+{
+  const r = repartir(CHORIZO_DUDOSO);
+  check(
+    "lo que puede que ya no quede hay que comprarlo",
+    r.missing.length === 1 && r.missing[0] === "Chorizo",
+    r,
+  );
+  const [chorizo] = loQueFalta(CHORIZO_DUDOSO);
+  check(
+    "y al apuntarlo se dice que el inventario aún lo enseña",
+    chorizo?.doubtful === true && loQueFalta(LENTEJAS).every((c) => !c.doubtful),
+    chorizo,
+  );
+}
+
 // ---------------------------------------------------------------------------
 seccion("El menú y la lista de la compra cuentan lo mismo");
 // ---------------------------------------------------------------------------
@@ -373,6 +406,7 @@ for (const [nombre, escenario] of [
     } satisfies Escenario,
   ],
   ["sal supuesta y leche de otra clase", CASERO],
+  ["algo que puede que ya no quede", CHORIZO_DUDOSO],
   [
     "sal y leche que la casa apunta y se han acabado",
     { ...CASERO, enCasa: [], agotados: ["p-sal", "p-leche", "p-semi"] } satisfies Escenario,

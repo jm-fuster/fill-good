@@ -3,7 +3,7 @@ import "server-only";
 import { cache } from "react";
 import { addMonths, format, formatISO, parseISO, subHours } from "date-fns";
 
-import { startOfDayInSpain, todayLocalISO } from "@/lib/dates";
+import { nowMs, startOfDayInSpain, todayLocalISO } from "@/lib/dates";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import {
@@ -15,6 +15,7 @@ import { normalizeName } from "@/lib/normalize";
 import type { ChainSavingsTip } from "@/features/prices/chain-savings";
 import { formatQuantity, type UnitContent } from "@/lib/units";
 import type { LocationType, UnitType } from "@/lib/supabase/types";
+import { homeStock, NEVER_AT_HOME, stillThere } from "./home-stock";
 import type { ItemUnitPrice } from "./line-cost";
 import { suggestedQuantityFor } from "./suggested-quantity";
 import { compareTripToReceipt } from "./trip-comparison";
@@ -96,7 +97,8 @@ export type Suggestion = {
   /** Cadencia habitual en días (solo en reason "restock"). */
   intervalDays?: number;
   /**
-   * Existencias totales en el momento de calcular la sugerencia.
+   * Existencias totales en el momento de calcular la sugerencia, sin contar lo que
+   * puede que ya no quede (`home-stock.ts`).
    *
    * Viaja porque `reason` dice qué REGLA se ha disparado, no si queda algo, y son
    * dos hechos distintos: un producto con mínimo definido y cero existencias sale
@@ -105,6 +107,11 @@ export type Suggestion = {
    * «quedan pocas» de algo que no queda ninguna.
    */
   stock: number;
+  /**
+   * No queda nada seguro, pero en la despensa sigue apuntado: nadie ha dicho que se
+   * acabara. El rótulo lo dice con otras palabras.
+   */
+  doubtful: boolean;
   /**
    * Cantidad sugerida a añadir a la lista (en unidades de lista). Para "low_stock"
    * cubre el déficit hasta el mínimo; para "restock" es una compra estándar.
@@ -480,11 +487,15 @@ export async function getListItems(
   }));
 }
 
+/** De una fila de la despensa, lo que pide `home-stock.ts` y su unidad. */
+const STOCK_COLUMNS =
+  "product_id, quantity, unit, location, expiry_date, reviewed_at, updated_at, product:products(name)";
+
 /** Lo que hay en casa, leído una vez por página: sale de aquí en dos sitios. */
 const getStockRows = cache(async (householdId: string) =>
   createServerSupabaseClient()
     .from("inventory_items")
-    .select("product_id, quantity, unit, expiry_date")
+    .select(STOCK_COLUMNS)
     .eq("household_id", householdId),
 );
 
@@ -492,16 +503,18 @@ const getStockRows = cache(async (householdId: string) =>
  * Existencias de cada producto, ya escritas («2 ud y 500 g»), para avisar al
  * apuntar algo que hay en casa. Un total POR UNIDAD: los lotes pueden estar en
  * unidades distintas, y sumarlos a lo bruto decía «501 g» con 500 g en la despensa
- * y 1 kg en la nevera.
+ * y 1 kg en la nevera. De lo que puede que ya no quede no se avisa: quien lo apunta
+ * es que va a comprarlo.
  */
 export async function getStockLabels(): Promise<Record<string, string>> {
   const householdId = await getActiveHouseholdId();
   if (!householdId) return {};
   const { data } = await getStockRows(householdId);
+  const now = nowMs();
   const totals = new Map<string, Map<UnitType, number>>();
   for (const row of data ?? []) {
+    if (!stillThere(row, now)) continue;
     const quantity = Number(row.quantity);
-    if (quantity <= 0) continue;
     const byUnit = totals.get(row.product_id) ?? new Map<UnitType, number>();
     byUnit.set(row.unit, (byUnit.get(row.unit) ?? 0) + quantity);
     totals.set(row.product_id, byUnit);
@@ -549,8 +562,11 @@ function daysBetween(fromISO: string, toISO: string): number {
  *    como stock en el resto de fuentes (no se descuenta), justo por eso hace
  *    falta esta: un bote caducado bloquearía "agotado" y "reposición" y el
  *    producto no se sugeriría nunca.
- *  · "out_of_stock" — sin existencias y con al menos una compra a la espalda
- *    (algo que nunca has comprado no es que "se te haya acabado").
+ *  · "out_of_stock" — sin existencias de algo que ha estado en casa: comprado alguna
+ *    vez o con su fila en la despensa, aunque sea a cero. El resto del catálogo no es
+ *    que "se te haya acabado". Entra también lo que sigue apuntado pero ya no puede
+ *    quedar (`doubtful`): es lo que hace que la lista proponga algo en una casa que
+ *    marcó lo que tenía el primer día y no ha vuelto a tocar el inventario.
  *  · "restock" — ≥3 compras cuya cadencia habitual (mediana de intervalos) ya se
  *    ha cumplido. Cadencias > 60 días se descartan. Solo para productos SIN
  *    mínimo definido: quien escribió un mínimo ya dijo cuándo avisarle (fuente
@@ -615,21 +631,7 @@ export async function getSuggestions(): Promise<Suggestion[]> {
   // de sugerirlo, y con la del proceso (UTC) discrepaba de la que usa la ficha
   // del inventario para pintar el mismo lote.
   const todayISO = todayLocalISO();
-
-  const stockByProduct = new Map<string, number>();
-  // Productos con algún lote ya caducado (con existencias: un lote a 0 ya está
-  // consumido o tirado, y avisar de él sería ruido).
-  const expiredProducts = new Set<string>();
-  for (const row of inventory ?? []) {
-    const qty = Number(row.quantity);
-    stockByProduct.set(
-      row.product_id,
-      (stockByProduct.get(row.product_id) ?? 0) + qty,
-    );
-    if (qty > 0 && row.expiry_date && row.expiry_date < todayISO) {
-      expiredProducts.add(row.product_id);
-    }
-  }
+  const atHome = homeStock(inventory ?? [], todayISO, nowMs());
 
   // Días de compra por producto, en orden cronológico y SIN repetir: dos líneas
   // del mismo ticket (dos packs de leche escaneados por separado) son una sola
@@ -657,19 +659,20 @@ export async function getSuggestions(): Promise<Suggestion[]> {
     ) {
       continue;
     }
-    const stock = stockByProduct.get(p.id) ?? 0;
+    const home = atHome.get(p.id);
+    const { stock, doubtful, expired } = home ?? NEVER_AT_HOME;
     const min = p.min_quantity === null ? null : Number(p.min_quantity);
     const packSize = p.pack_size === null ? null : Number(p.pack_size);
     purchaseCountById.set(p.id, p.purchase_count);
-
-    // Fuente 1: por debajo del mínimo (precedencia).
-    if (min !== null && stock < min) {
+    const suggest = (reason: SuggestionReason, intervalDays?: number) =>
       suggestions.push({
         productId: p.id,
         name: p.name,
         unit: p.default_unit,
-        reason: "low_stock",
+        reason,
+        intervalDays,
         stock,
+        doubtful,
         suggestedQuantity: suggestedQuantityFor(
           p.default_unit,
           stock,
@@ -678,44 +681,22 @@ export async function getSuggestions(): Promise<Suggestion[]> {
         ),
         packSize,
       });
+
+    // Fuente 1: por debajo del mínimo (precedencia).
+    if (min !== null && stock < min) {
+      suggest("low_stock");
       continue;
     }
 
     // Fuente 2: hay algún lote caducado.
-    if (expiredProducts.has(p.id)) {
-      suggestions.push({
-        productId: p.id,
-        name: p.name,
-        unit: p.default_unit,
-        reason: "expired",
-        stock,
-        suggestedQuantity: suggestedQuantityFor(
-          p.default_unit,
-          stock,
-          min,
-          packSize,
-        ),
-        packSize,
-      });
+    if (expired) {
+      suggest("expired");
       continue;
     }
 
-    // Fuente 3: se acabó y es algo que ya has comprado alguna vez.
-    if (stock <= 0 && p.purchase_count > 0) {
-      suggestions.push({
-        productId: p.id,
-        name: p.name,
-        unit: p.default_unit,
-        reason: "out_of_stock",
-        stock,
-        suggestedQuantity: suggestedQuantityFor(
-          p.default_unit,
-          stock,
-          min,
-          packSize,
-        ),
-        packSize,
-      });
+    // Fuente 3: no queda y ha estado en casa.
+    if (stock <= 0 && (home || p.purchase_count > 0)) {
+      suggest("out_of_stock");
       continue;
     }
 
@@ -739,29 +720,16 @@ export async function getSuggestions(): Promise<Suggestion[]> {
     // cumplió. Con mínimo definido y cubierto, la regla del usuario manda y no
     // se sugiere.
     if (daysSinceLast >= median && min === null) {
-      suggestions.push({
-        productId: p.id,
-        name: p.name,
-        unit: p.default_unit,
-        reason: "restock",
-        intervalDays: Math.round(median),
-        stock,
-        suggestedQuantity: suggestedQuantityFor(
-          p.default_unit,
-          stock,
-          min,
-          packSize,
-        ),
-        packSize,
-      });
+      suggest("restock", Math.round(median));
     }
   }
 
   // Lo más accionable primero: la regla que el usuario escribió (mínimo), luego
-  // el hecho concreto (caducado), luego la ausencia (agotado) y por último la
-  // predicción (cadencia). A igualdad, lo que más se compra manda: en una casa
-  // con catálogo grande, "agotado" puede devolver decenas de filas y sin orden
-  // la leche quedaría detrás de un bote de comino.
+  // el hecho concreto (caducado), luego la ausencia (agotado, y detrás lo que puede
+  // que ya no quede, que nadie lo ha confirmado) y por último la predicción
+  // (cadencia). A igualdad, lo que más se compra manda: en una casa con catálogo
+  // grande, "agotado" puede devolver decenas de filas y sin orden la leche quedaría
+  // detrás de un bote de comino.
   const REASON_PRIORITY: Record<SuggestionReason, number> = {
     low_stock: 0,
     expired: 1,
@@ -771,6 +739,7 @@ export async function getSuggestions(): Promise<Suggestion[]> {
   suggestions.sort(
     (a, b) =>
       REASON_PRIORITY[a.reason] - REASON_PRIORITY[b.reason] ||
+      Number(a.doubtful) - Number(b.doubtful) ||
       (purchaseCountById.get(b.productId) ?? 0) -
         (purchaseCountById.get(a.productId) ?? 0) ||
       a.name.localeCompare(b.name, "es"),
@@ -791,6 +760,8 @@ export type RestockCandidate = {
   reason: "out_of_stock" | "low_stock";
   /** Existencias restantes; ver el campo homónimo de {@link Suggestion}. */
   stock: number;
+  /** Igual que en {@link Suggestion}. */
+  doubtful: boolean;
   suggestedQuantity: number | null;
   packSize: number | null;
 };
@@ -802,11 +773,8 @@ export type RestockCandidate = {
  * pero acotada a lo que se acaba de consumir y resuelta en el momento, sin
  * esperar a que alguien abra /lista.
  *
- * Una sola divergencia deliberada con `getSuggestions`: no exige
- * `purchase_count > 0` para "agotado". Allí hace falta porque algo que nunca
- * compraste no es que "se te haya acabado"; aquí hay prueba directa de que estaba
- * en casa y se ha gastado ahora mismo, que es señal más fuerte que el historial
- * de compras (un alta manual no deja compras a su espalda).
+ * Una sola divergencia deliberada con `getSuggestions`: no exige que haya pasado por
+ * casa para "agotado". Aquí hay prueba directa: se ha gastado ahora mismo.
  *
  * Respeta el silencio de «Descartar» (`suggestions_snoozed_until`) y omite lo que
  * ya esté en la lista activa: ofrecer apuntar algo que ya está apuntado es justo
@@ -831,22 +799,14 @@ export async function getRestockCandidates(
       .in("id", ids),
     supabase
       .from("inventory_items")
-      .select("product_id, quantity")
+      .select(STOCK_COLUMNS)
       .eq("household_id", householdId)
       .in("product_id", ids),
     getActiveListContents(),
   ]);
 
-  // Stock total por producto SUMANDO todas las unidades, igual que
-  // `getSuggestions`: es la misma simplificación (un mínimo se compara contra ese
-  // total) y las dos deben coincidir o el mismo producto saldría aquí y no allí.
-  const stockByProduct = new Map<string, number>();
-  for (const row of inventory ?? []) {
-    stockByProduct.set(
-      row.product_id,
-      (stockByProduct.get(row.product_id) ?? 0) + Number(row.quantity),
-    );
-  }
+  // La misma cuenta que `getSuggestions`, o el mismo producto saldría aquí y no allí.
+  const atHome = homeStock(inventory ?? [], todayLocalISO(), nowMs());
 
   const nowISO = new Date().toISOString();
   const candidates: RestockCandidate[] = [];
@@ -855,7 +815,7 @@ export async function getRestockCandidates(
     if (p.suggestions_snoozed_until && p.suggestions_snoozed_until > nowISO) {
       continue;
     }
-    const stock = stockByProduct.get(p.id) ?? 0;
+    const { stock, doubtful } = atHome.get(p.id) ?? NEVER_AT_HOME;
     const min = p.min_quantity === null ? null : Number(p.min_quantity);
     const packSize = p.pack_size === null ? null : Number(p.pack_size);
     // Misma precedencia que `getSuggestions`: manda la regla que escribió el
@@ -874,6 +834,7 @@ export async function getRestockCandidates(
       unit: p.default_unit,
       reason,
       stock,
+      doubtful,
       suggestedQuantity: suggestedQuantityFor(
         p.default_unit,
         stock,

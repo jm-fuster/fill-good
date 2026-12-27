@@ -10,31 +10,24 @@
  *
  * ## Unidades
  *
- * Se resta de la unidad que YA tiene la fila de inventario, y solo cuando
- * `convertQuantity` sabe convertir honestamente: misma familia (g↔kg, ml↔l) o
- * puente ud↔medida con el contenido que el usuario declaró en la ficha del
- * producto. Es la misma política que `addStockQuantity` para el sentido contrario
- * —reponer—: la app no ADIVINA cuánto pesa una unidad, pero sí usa el factor que
- * le han escrito. Sin conversión posible, el ingrediente se lista como informativo
- * y no se toca nada.
+ * Se resta de la unidad que YA tiene la fila de inventario. Entre unidades y peso
+ * hace de puente lo que contiene cada una: lo que diga la ficha del producto y, si no
+ * dice nada, lo que suele pesar o traer algo así (`inventory/typical-content.ts`), que
+ * se enseña con «≈». Es la misma cuenta que al reponer (`inventory/restock.ts`).
  *
- * Esto era antes una restricción tajante ("NO hay conversión ud↔peso ni g↔kg") y
- * dejaba el descuento casi inservible en una casa real: las recetas hablan de
- * gramos y mililitros, y la despensa cuenta paquetes y botellas, así que ningún
- * ingrediente cuadraba y cocinar no descontaba nada.
+ * Hasta dic-2026 solo valía lo escrito en la ficha, y no lo escribe nadie: uno de cada
+ * tres ingredientes que había en casa se quedaba sin descontar, con «Lo tienes en kg».
+ * Una aproximación que se ve y se puede cambiar antes de guardar deja la despensa mucho
+ * más cerca de la verdad que no tocarla.
  *
  * La cantidad se edita y se muestra en la unidad de la RECETA (que es como piensa
  * quien cocina: «he echado 160 g»); la conversión a la unidad de la despensa la
  * hace el servidor al escribir, con estas mismas reglas.
  */
 import { normalizeName } from "@/lib/normalize";
-import {
-  convertQuantity,
-  roundQuantity,
-  unitFamily,
-  UNIT_LABELS,
-  type UnitContent,
-} from "@/lib/units";
+import { roundQuantity, unitFamily, UNIT_LABELS } from "@/lib/units";
+import { inUnit } from "@/features/inventory/restock";
+import type { KitchenContent } from "@/features/inventory/typical-content";
 import type { UnitType } from "@/lib/supabase/types";
 import {
   buildCatalogIndex,
@@ -74,6 +67,8 @@ export type CookedConversion = {
    * presenta como un hecho.
    */
   approx: boolean;
+  /** Cómo se llaman las que cuenta la receta si no son las de casa: «dientes». */
+  pieces?: string;
 };
 
 export type CookedDeduction = {
@@ -105,8 +100,8 @@ export type CookedComputationInput = {
   catalog: CatalogEntry[];
   /** Stock (cantidad > 0) por producto y unidad. */
   stockByProductUnit: Map<string, Map<UnitType, number>>;
-  /** Contenido declarado por producto, para el puente ud↔medida. */
-  contentByProduct: Map<string, UnitContent>;
+  /** Lo que contiene cada unidad de un producto (`kitchenContent`). */
+  contentByProduct: Map<string, KitchenContent | null>;
   fuzzyThreshold?: number;
 };
 
@@ -114,16 +109,43 @@ export type CookedComputationInput = {
 export type StockTarget = CookedConversion & {
   /** Existencias de esa unidad expresadas en la unidad de la receta. */
   availableQty: number;
+  /** Cuánto es, en la unidad de la fila, cada unidad de la receta. */
+  perUnit: number;
+  /** De eso se gastan piezas enteras. */
+  whole: boolean;
 };
+
+/** Cuánto es una unidad de la receta en la de la despensa, o null si no se sabe. */
+function stockPerUnit(
+  ingredientUnit: UnitType,
+  stockUnit: UnitType,
+  content: KitchenContent | null,
+): Pick<StockTarget, "perUnit" | "approx" | "pieces" | "whole"> | null {
+  if (ingredientUnit === "ud" && content?.pieces) {
+    const { count, name } = content.pieces;
+    const one = inUnit({ quantity: 1 / count, unit: "ud" }, stockUnit, content);
+    if (one) {
+      return { perUnit: one.quantity, approx: true, pieces: name, whole: false };
+    }
+  }
+  const one = inUnit({ quantity: 1, unit: ingredientUnit }, stockUnit, content);
+  if (one === null) return null;
+  const isWeighed = unitFamily(ingredientUnit) !== "count";
+  return {
+    perUnit: one.quantity,
+    approx: one.approx,
+    whole: isWeighed && stockUnit === "ud" && (content?.whole ?? false),
+  };
+}
 
 /**
  * Elige de qué unidad del inventario se resta un ingrediente y cuánto hay
  * disponible visto desde la receta.
  *
- * Prefiere lo EXACTO (misma familia física) antes que el puente por contenido
- * declarado, y a igualdad la unidad que más cubre — así una receta de 160 g tira
+ * Prefiere lo EXACTO (misma familia física) antes que el puente por lo que contiene
+ * cada unidad, y a igualdad la unidad que más cubre — así una receta de 160 g tira
  * de los 5 kg antes que de un bote de 400 g y no se queda corta sin necesidad.
- * `null` cuando no hay ninguna unidad de la que sacarlo honestamente.
+ * `null` cuando no hay ninguna unidad de la que sacarlo.
  *
  * Lo usan las DOS caras de la operación: la propuesta que se muestra y la
  * escritura que descuenta. Compartirlo no es un lujo: si la escritura resolviera
@@ -132,7 +154,7 @@ export type StockTarget = CookedConversion & {
 export function resolveStockTarget(
   ingredientUnit: UnitType,
   stockByUnit: ReadonlyMap<UnitType, number> | undefined,
-  content: UnitContent,
+  content: KitchenContent | null,
 ): StockTarget | null {
   if (!stockByUnit) return null;
   const wanted = unitFamily(ingredientUnit);
@@ -140,19 +162,14 @@ export function resolveStockTarget(
 
   for (const [stockUnit, stockQty] of stockByUnit) {
     if (stockQty <= 0) continue;
-    const available = convertQuantity(
-      stockQty,
-      stockUnit,
-      ingredientUnit,
-      content,
-    );
-    if (available === null || available <= 0) continue;
+    const factor = stockPerUnit(ingredientUnit, stockUnit, content);
+    if (!factor || !(factor.perUnit > 0)) continue;
     const exact = unitFamily(stockUnit) === wanted;
     const candidate: StockTarget = {
       stockUnit,
       stockQty,
-      availableQty: roundQuantity(available),
-      approx: !exact && (content?.estimate ?? false),
+      availableQty: roundQuantity(stockQty / factor.perUnit),
+      ...factor,
     };
     if (best === null) {
       best = candidate;
@@ -167,6 +184,15 @@ export function resolveStockTarget(
   }
 
   return best;
+}
+
+/**
+ * Cuánto se resta de la despensa, en su unidad, al gastar `quantity` de la receta. De lo
+ * que se gasta por piezas, enteras y una por lo menos: 100 g de cebolla son una.
+ */
+export function amountToTake(quantity: number, target: StockTarget): number {
+  const amount = quantity * target.perUnit;
+  return target.whole ? Math.max(1, Math.round(amount)) : amount;
 }
 
 export function computeCookedDeductions(
@@ -202,7 +228,9 @@ export function computeCookedDeductions(
     const key = match ? `p:${match.productId}` : `n:${norm}`;
     const same = lines.get(key);
     const content = (match && input.contentByProduct.get(match.productId)) ?? null;
-    lines.set(key, { ing: same ? together(same.ing, ing, content) : ing, match });
+    // Con dientes y cabezas de por medio, una unidad no pesa lo que dice el contenido.
+    const bridge = content?.pieces ? null : content;
+    lines.set(key, { ing: same ? together(same.ing, ing, bridge) : ing, match });
   }
 
   const result: CookedDeduction[] = [];
@@ -259,8 +287,8 @@ export function computeCookedDeductions(
       input.contentByProduct.get(match.productId) ?? null,
     );
 
-    // Ninguna unidad convertible: se tiene en otra magnitud y el producto no
-    // declara cuánto contiene, así que no hay factor honesto que aplicar.
+    // Ninguna unidad convertible: se tiene en otra magnitud y ni la ficha ni el
+    // nombre dicen cuánto contiene cada una.
     if (!target) {
       const otherUnit = [...unitsInStock.keys()][0];
       result.push(
@@ -279,12 +307,13 @@ export function computeCookedDeductions(
       availableQty: target.availableQty,
       // Misma unidad = sin conversión que explicar.
       conversion:
-        target.stockUnit === ing.unit
+        target.stockUnit === ing.unit && !target.pieces
           ? null
           : {
               stockUnit: target.stockUnit,
               stockQty: target.stockQty,
               approx: target.approx,
+              pieces: target.pieces,
             },
       deductible: true,
       reason: null,

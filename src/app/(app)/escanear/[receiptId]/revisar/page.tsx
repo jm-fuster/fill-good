@@ -10,6 +10,7 @@ import {
   getReceipt,
   getReceiptItems,
   getReceiptSuggestions,
+  getReviewContents,
 } from "@/features/receipts/queries";
 import { getHouseholdChains } from "@/features/household/queries";
 import { getProductCatalog } from "@/features/shopping-list/queries";
@@ -39,7 +40,10 @@ export default async function RevisarPage({
     getHouseholdChains(),
     getAliasSightings(),
   ]);
-  const suggestions = await getReceiptSuggestions(items);
+  const [suggestions, contentOf] = await Promise.all([
+    getReceiptSuggestions(items),
+    getReviewContents(items),
+  ]);
 
   return (
     <PageContainer>
@@ -64,6 +68,7 @@ export default async function RevisarPage({
             .filter((p) => p.packSize != null)
             .map((p) => [p.id, p.packSize as number]),
         )}
+        contentOf={contentOf}
         suggestions={suggestions}
         alreadyStockedProductIds={alreadyStockedProductIds}
         unitByProduct={Object.fromEntries(

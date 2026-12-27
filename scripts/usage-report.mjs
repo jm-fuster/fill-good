@@ -257,6 +257,10 @@ const byName = (name) => ev.filter((e) => e.name === name);
 const sum = (list, key) => list.reduce((acc, e) => acc + (Number(e.props?.[key]) || 0), 0);
 const answers = byName("pantry_review_answered");
 const answerCount = (a) => answers.filter((e) => e.props?.answer === a).length;
+// Lo que puede que ya no quede se contesta de golpe: un evento por varios productos.
+const together = sum(answers, "count");
+const stillHere = sum(answers, "here");
+const answered = answers.length - answerCount("together") + together;
 const offered = sum(byName("pantry_review_opened"), "offered");
 const firstEvent = events.length ? Math.min(...events.map((e) => t(e.created_at))) : null;
 const since = firstEvent == null ? "sin eventos todavía" : fecha(firstEvent);
@@ -264,9 +268,9 @@ const since = firstEvent == null ? "sin eventos todavía" : fecha(firstEvent);
 console.log(`\nRepaso de despensa (hogares reales; eventos desde ${since}):`);
 console.log(`  abierto:           ${byName("pantry_review_opened").length} veces, ${offered} productos ofrecidos`);
 console.log(
-  `  respuestas:        ${answers.length}` +
-    (offered ? ` (${Math.round((answers.length / offered) * 100)}% de lo ofrecido)` : "") +
-    ` · queda ${answerCount("have")} · poco ${answerCount("low")} · se acabó ${answerCount("out")}`,
+  `  respuestas:        ${answered}` +
+    (offered ? ` (${Math.round((answered / offered) * 100)}% de lo ofrecido)` : "") +
+    ` · queda ${answerCount("have")} · poco ${answerCount("low")} · se acabó ${answerCount("out")} · de golpe ${together} (${stillHere} seguían en casa)`,
 );
 console.log(`  a la lista:        ${sum(byName("pantry_review_to_list"), "count")} productos`);
 const postponed = byName("pantry_review_postponed");

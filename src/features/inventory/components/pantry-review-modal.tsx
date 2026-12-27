@@ -24,8 +24,10 @@ import { formatQuantity, LOCATION_LABELS, LOCATION_ORDER } from "@/lib/units";
 import { addListItemsAction } from "@/features/shopping-list/actions";
 import { trackFromClient } from "@/features/usage/track";
 import { savePantryReviewAction } from "../actions";
+import type { WeeklyReview } from "../catch-up";
 import { answerWantsRestock, type PantryAnswer } from "../pantry-review";
 import type { PantryReviewEntry } from "../queries";
+import { DoubtfulGroup } from "./doubtful-group";
 
 /** Las tres respuestas, en el orden en que se leen de izquierda a derecha. */
 const ANSWERS: { key: PantryAnswer; label: string }[] = [
@@ -42,8 +44,9 @@ const ANSWER_RECAP: Record<PantryAnswer, string> = {
 };
 
 /**
- * Repaso semanal de despensa. Tres toques posibles por producto y, al terminar,
- * la oferta de apuntar en la lista lo que falta.
+ * Repaso semanal de despensa. Primero, de golpe, lo que puede que ya no quede; después,
+ * tres toques posibles por producto y, al terminar, la oferta de apuntar en la lista lo
+ * que falta.
  *
  * Por qué existe: fuera del stepper y del descuento al cocinar nada apunta el
  * consumo del día a día, así que el inventario se desactualiza solo y con él
@@ -63,17 +66,19 @@ const ANSWER_RECAP: Record<PantryAnswer, string> = {
 export function PantryReviewModal({
   open,
   onOpenChange,
-  items,
+  review: { doubtful, items },
   onSilenceWeek,
   onDisable,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  items: PantryReviewEntry[];
+  review: WeeklyReview<PantryReviewEntry>;
   onSilenceWeek: () => void;
   onDisable: () => void;
 }) {
   const [answers, setAnswers] = useState<Record<string, PantryAnswer>>({});
+  /** Lo que se contesta de golpe ya está guardado. */
+  const [sorted, setSorted] = useState(doubtful.length === 0);
   /** Qué botón concreto está guardando: los tres de una fila son distintos. */
   const [busy, setBusy] = useState<{ id: string; answer: PantryAnswer } | null>(
     null,
@@ -85,6 +90,7 @@ export function PantryReviewModal({
   const [restockDismissed, setRestockDismissed] = useState(false);
 
   const pending = items.filter((i) => answers[i.id] === undefined);
+  const finished = sorted && pending.length === 0;
   /** Lo que va a la lista, con la respuesta que lo manda ahí. */
   const toBuy = items.flatMap((item) => {
     const given = answers[item.id];
@@ -103,7 +109,7 @@ export function PantryReviewModal({
     actualizado todavía.
   */
   const view =
-    pending.length === 0 &&
+    finished &&
     toBuy.length > 0 &&
     !addedToList &&
     !restockDismissed
@@ -229,8 +235,6 @@ export function PantryReviewModal({
     items: items.filter((i) => i.location === location),
   })).filter((g) => g.items.length > 0);
 
-  const finished = pending.length === 0;
-
   return (
     <ResponsiveModal open={open} onOpenChange={handleOpenChange}>
       <ResponsiveModalContent>
@@ -243,7 +247,9 @@ export function PantryReviewModal({
               ? "Lo que se ha acabado o queda poco, a la lista de la compra."
               : finished
                 ? "No queda nada por repasar."
-                : "¿Te queda de esto? Un toque por producto."}
+                : !sorted
+                  ? "Empezamos por lo que puede que ya no quede."
+                  : "¿Te queda de esto? Un toque por producto."}
           </ResponsiveModalDescription>
         </ResponsiveModalHeader>
 
@@ -326,6 +332,9 @@ export function PantryReviewModal({
           </div>
         ) : (
           <div className="flex flex-col gap-4 px-4">
+            {doubtful.length > 0 ? (
+              <DoubtfulGroup items={doubtful} onSaved={() => setSorted(true)} />
+            ) : null}
             {groups.map((group) => (
               <section key={group.location} className="flex flex-col gap-2">
                 <h3 className="text-xs font-medium text-muted-foreground">
@@ -405,7 +414,7 @@ export function PantryReviewModal({
               despedirse, no ofrecer apagarlo. Tamaño por defecto y no `sm`: esto
               se toca con el pulgar, y los dos caben igual en la fila.
             */}
-            {answered === 0 ? (
+            {answered === 0 && (doubtful.length === 0 || !sorted) ? (
               <div className="mr-auto flex flex-wrap gap-1">
                 <Button type="button" variant="ghost" onClick={onSilenceWeek}>
                   No esta semana

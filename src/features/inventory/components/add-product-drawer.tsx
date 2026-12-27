@@ -32,6 +32,7 @@ import { LOCATION_LABELS, LOCATION_OPTIONS, UNIT_OPTIONS } from "@/lib/units";
 import type { LocationType, UnitType } from "@/lib/supabase/types";
 import type { Category } from "../queries";
 import { addInventoryAction } from "../actions";
+import { USED_UP } from "../restock";
 import { ExpiryQuickPicker } from "./expiry-quick-picker";
 import { PackagingFields } from "./packaging-fields";
 
@@ -68,7 +69,11 @@ export function AddProductDrawer({
         return;
       }
       toast.success("Producto añadido al inventario", {
-        description: [result.location && LOCATION_LABELS[result.location], result.due]
+        description: [
+          result.location && LOCATION_LABELS[result.location],
+          result.due,
+          result.usedUp && USED_UP,
+        ]
           .filter(Boolean)
           .join(" · "),
       });

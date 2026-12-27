@@ -49,6 +49,7 @@ import {
 import { AiConsentModal } from "@/features/ai-consent/components/ai-consent-modal";
 import { useAskConsent } from "@/features/ai-consent/use-ask-consent";
 import type { ProductStock } from "@/features/inventory/queries";
+import { DOUBTFUL_LABEL } from "@/features/inventory/status";
 // El botón de IA vive en `menus` porque nació allí, y se reutiliza tal cual: es
 // la firma de IA de la app (el relleno `--ai-fill` que late), y recrear ese
 // degradado aquí sería un segundo sitio donde mantener el mismo color.
@@ -117,6 +118,7 @@ function stockInfo(
   unit: IngredientRow["unit"],
 ): { text: string; tone: StockTone } | null {
   if (!stock) return { text: "No lo tienes", tone: "muted" };
+  if (stock.doubtful) return { text: DOUBTFUL_LABEL, tone: "muted" };
 
   const have = formatQuantity(stock.quantity, stock.unit);
   const qty = quantity.trim() ? Number(quantity.replace(",", ".")) : null;

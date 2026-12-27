@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { startOfDayInSpain } from "@/lib/dates";
 import type {
   Database,
   InventoryEventKind,
@@ -54,7 +55,18 @@ export type StockEventInput = {
   userId: string | null;
   /** Si true, agrupa con el último evento compatible reciente (stepper). */
   fold?: boolean;
+  /** Cuándo fue, si no es ahora. */
+  at?: string;
 };
+
+/**
+ * Cuándo se anota lo que ya no quedaba al comprar más (`usedUpBy`): justo antes de ese
+ * día. Con la hora de la compra contaría como gastado de lo nuevo, y el dibujo de cuánto
+ * queda saldría a medias recién comprado (`stockPeak`).
+ */
+export function beforePurchase(boughtDay: string): string {
+  return new Date(Date.parse(startOfDayInSpain(boughtDay)) - 1).toISOString();
+}
 
 /**
  * Registra un movimiento de stock (F5). **Best-effort**: nunca lanza, así que un
@@ -75,7 +87,7 @@ export async function recordStockEvent(
   input: StockEventInput,
 ): Promise<string | null> {
   try {
-    const { householdId, productId, quantity, unit, kind, userId, fold } =
+    const { householdId, productId, quantity, unit, kind, userId, fold, at } =
       input;
     if (!(quantity > 0)) return null;
 
@@ -114,6 +126,7 @@ export async function recordStockEvent(
         unit,
         kind,
         created_by: userId,
+        ...(at ? { created_at: at } : {}),
       })
       .select("id")
       .single();

@@ -20,14 +20,18 @@ import {
 import type { ChainSavingsTip } from "@/features/prices/chain-savings";
 import { NO_CATEGORY_SORT, withAisle } from "@/features/shopping-list/grouping";
 import {
+  evidenceOf,
   pantryStaleness,
+  planWeeklyReview,
   probablyGone,
+  unseenFor,
   type PantryStaleness,
+  type WeeklyReview,
 } from "./catch-up";
 import { EVENT_FOLD_WINDOW_MS } from "./events";
 import { placeFinder } from "./guess-location";
 import { stockPeak, type StockMove } from "./level";
-import { pickPantryReview, type PantryReviewItem } from "./pantry-review";
+import type { PantryReviewItem } from "./pantry-review";
 import { estimateFreshness } from "./shelf-life";
 import type { FreshnessEstimate } from "./status";
 
@@ -60,6 +64,12 @@ export type InventoryEntry = {
   /** Lo que suele aguantar, si es fresco y no tiene fecha (`shelf-life.ts`). */
   estimate: FreshnessEstimate | null;
   useSoon: boolean;
+  /**
+   * Cuánto lleva sin tocarse («3 semanas»), si con ese tiempo ya no puede quedar; null
+   * si se cuenta con ello. Lo decide `unseenFor`, y quien mire si hay algo pregunta con
+   * `isOnHand` y no solo por la cantidad.
+   */
+  unseenFor: string | null;
   minQuantity: number | null;
   /** Unidades que entran por compra (F4); null = sin pack. */
   packSize: number | null;
@@ -251,6 +261,8 @@ export type ProductStock = {
   unit: UnitType;
   /** Contenido de cada unidad; permite comparar "3 ud" contra "300 ml". */
   content: UnitContent;
+  /** Todo lo que hay apuntado puede que ya no quede (`unseenFor`). */
+  doubtful: boolean;
 };
 
 /**
@@ -259,7 +271,8 @@ export type ProductStock = {
  * exacto dentro de la familia (g↔kg, ml↔l) y, entre 'ud' y una medida, solo si el
  * producto declara el contenido de su envase — así una fila que entró de un ticket
  * en 0,5 l ya suma a un producto que se cuenta por bricks. Las que sigan sin poder
- * convertirse se ignoran, como antes. Solo devuelve productos con cantidad > 0.
+ * convertirse se ignoran, como antes. Solo devuelve productos con cantidad > 0, y lo
+ * que puede que ya no quede no suma si hay de lo otro.
  * Lo usa el formulario de recetas (F3) para el badge de stock por ingrediente.
  */
 export async function getStockByProduct(): Promise<
@@ -272,55 +285,48 @@ export async function getStockByProduct(): Promise<
     await Promise.all([
       supabase
         .from("inventory_items")
-        .select("product_id, quantity, unit")
+        .select(
+          "product_id, quantity, unit, location, expiry_date, reviewed_at, updated_at",
+        )
         .eq("household_id", householdId),
       supabase
         .from("products")
-        .select("id, default_unit, content_size, content_unit, content_is_estimate")
+        .select(
+          "id, name, default_unit, content_size, content_unit, content_is_estimate",
+        )
         .eq("household_id", householdId),
     ]);
   if (invErr) throw invErr;
   if (prodErr) throw prodErr;
 
-  const defaultUnit = new Map<string, UnitType>();
-  const contentByProduct = new Map<string, UnitContent>();
-  for (const p of prods ?? []) {
-    defaultUnit.set(p.id, p.default_unit);
-    contentByProduct.set(
-      p.id,
-      p.content_size === null || p.content_unit === null
+  const products = new Map((prods ?? []).map((p) => [p.id, p]));
+  const now = nowMs();
+  const result: Record<string, ProductStock> = {};
+  for (const row of inv ?? []) {
+    const product = products.get(row.product_id);
+    if (!product) continue;
+    const { default_unit: unit, content_size, content_unit } = product;
+    const content: UnitContent =
+      content_size === null || content_unit === null
         ? null
         : {
-            size: Number(p.content_size),
-            unit: p.content_unit,
-            estimate: p.content_is_estimate,
-          },
-    );
-  }
-
-  const totals = new Map<string, number>();
-  for (const row of inv ?? []) {
-    const target = defaultUnit.get(row.product_id);
-    if (!target) continue;
-    const inTarget = convertQuantity(
-      Number(row.quantity),
-      row.unit,
-      target,
-      contentByProduct.get(row.product_id) ?? null,
-    );
-    if (inTarget === null) continue;
-    totals.set(row.product_id, (totals.get(row.product_id) ?? 0) + inTarget);
-  }
-
-  const result: Record<string, ProductStock> = {};
-  for (const [pid, qty] of totals) {
-    if (qty > 0) {
-      result[pid] = {
-        quantity: roundQuantity(qty),
-        unit: defaultUnit.get(pid)!,
-        content: contentByProduct.get(pid) ?? null,
-      };
-    }
+            size: Number(content_size),
+            unit: content_unit,
+            estimate: product.content_is_estimate,
+          };
+    const quantity = convertQuantity(Number(row.quantity), row.unit, unit, content);
+    if (quantity === null || quantity <= 0) continue;
+    const doubtful = probablyGone(evidenceOf(row, product.name), now);
+    const seen = result[row.product_id];
+    // Lo seguro manda: lo dudoso solo se dice cuando no hay otra cosa.
+    if (seen && doubtful && !seen.doubtful) continue;
+    const before = seen && seen.doubtful === doubtful ? seen.quantity : 0;
+    result[row.product_id] = {
+      quantity: roundQuantity(before + quantity),
+      unit,
+      content,
+      doubtful,
+    };
   }
   return result;
 }
@@ -405,6 +411,7 @@ type InventoryRow = {
   expiry_date: string | null;
   use_soon: boolean;
   stocked_at: string | null;
+  reviewed_at: string | null;
   updated_at: string;
   product: {
     name: string;
@@ -505,7 +512,7 @@ export async function getInventory({
     supabase
       .from("inventory_items")
       .select(
-        "id, product_id, location, quantity, unit, expiry_date, use_soon, stocked_at, updated_at, product:products(name, min_quantity, pack_size, content_size, content_unit, content_is_estimate, preferred_chain, inferred_chain, savings_tip, icon, category:categories(id, name, icon))",
+        "id, product_id, location, quantity, unit, expiry_date, use_soon, stocked_at, reviewed_at, updated_at, product:products(name, min_quantity, pack_size, content_size, content_unit, content_is_estimate, preferred_chain, inferred_chain, savings_tip, icon, category:categories(id, name, icon))",
       )
       .eq("household_id", householdId)
       .order("updated_at", { ascending: false }),
@@ -514,6 +521,7 @@ export async function getInventory({
   if (error) throw error;
 
   const rows = (data ?? []) as unknown as InventoryRow[];
+  const now = nowMs();
   const peakOf = stockPeaks(rows, events);
   return rows
     .filter((r) => r.product)
@@ -532,6 +540,10 @@ export async function getInventory({
       expiryDate: r.expiry_date,
       estimate: estimateFreshness(r.product!.name, r),
       useSoon: r.use_soon,
+      unseenFor: unseenFor(
+        { ...evidenceOf(r, r.product!.name), quantity: Number(r.quantity) },
+        now,
+      ),
       minQuantity:
         r.product!.min_quantity === null ? null : Number(r.product!.min_quantity),
       packSize:
@@ -615,6 +627,7 @@ export async function getInventoryItemsByIds(
 
 /** Fila del repaso semanal de despensa, con lo que hace falta para pintarla. */
 export type PantryReviewEntry = PantryReviewItem & {
+  expiryDate: string | null;
   categoryIcon: string | null;
   /** Icono manual del producto (L16); null = automático. */
   productIcon: string | null;
@@ -626,6 +639,7 @@ type PantryReviewRow = {
   location: LocationType;
   quantity: number;
   unit: UnitType;
+  expiry_date: string | null;
   reviewed_at: string | null;
   updated_at: string;
   product: {
@@ -638,36 +652,26 @@ type PantryReviewRow = {
 };
 
 /**
- * Cuántas filas se traen para que elija `pickPantryReview`. Se piden más de las
- * ocho que caben porque la elección no es "las más viejas": pondera ubicación,
- * mínimo y habitualidad, y reparte por categoría. Con el tope justo, la despensa
- * de una casa grande decidiría por antigüedad y el resto de reglas no se notaría.
- * Sigue siendo una consulta acotada: no se lee el inventario entero.
- */
-const PANTRY_REVIEW_POOL = 60;
-
-/**
- * Candidatos al repaso semanal de despensa, ya elegidos y ordenados.
+ * Por qué se pregunta en el repaso semanal de despensa, ya elegido y ordenado
+ * (`planWeeklyReview`), o null si no merece la pena.
  *
- * El filtro por `quantity > 0` va en SQL (aprovecha el índice parcial
- * `inventory_review_idx`) aunque `pickPantryReview` también lo aplique: aquí
- * ahorra traer filas, y allí es una regla de producto que tiene que sostenerse
- * sola. El orden de la consulta es solo para quedarse con las más prometedoras
- * del pozo; el orden que se ve lo decide la función pura.
+ * El filtro por `quantity > 0` va en SQL aunque las reglas también lo apliquen: aquí
+ * ahorra traer filas, y allí es una regla de producto que tiene que sostenerse sola.
+ *
+ * Se traen todas y no las más viejas: lo que puede que ya no quede es fresco de hace
+ * dos semanas, y con un tope por antigüedad se quedaba fuera detrás de la sal.
  */
-export async function getPantryReviewCandidates(): Promise<PantryReviewEntry[]> {
+export async function getPantryReviewCandidates(): Promise<WeeklyReview<PantryReviewEntry> | null> {
   const householdId = await getActiveHouseholdId();
-  if (!householdId) return [];
+  if (!householdId) return null;
   const supabase = createServerSupabaseClient();
   const { data, error } = await supabase
     .from("inventory_items")
     .select(
-      "id, product_id, location, quantity, unit, reviewed_at, updated_at, product:products(name, min_quantity, purchase_count, icon, category:categories(id, icon))",
+      "id, product_id, location, quantity, unit, expiry_date, reviewed_at, updated_at, product:products(name, min_quantity, purchase_count, icon, category:categories(id, icon))",
     )
     .eq("household_id", householdId)
-    .gt("quantity", 0)
-    .order("updated_at", { ascending: true })
-    .limit(PANTRY_REVIEW_POOL);
+    .gt("quantity", 0);
   if (error) throw error;
 
   const rows = (data ?? []) as unknown as PantryReviewRow[];
@@ -685,6 +689,7 @@ export async function getPantryReviewCandidates(): Promise<PantryReviewEntry[]> 
           categoryId: r.product!.category?.id ?? null,
           categoryIcon: r.product!.category?.icon ?? null,
           productIcon: r.product!.icon ?? null,
+          expiryDate: r.expiry_date,
           reviewedAt: r.reviewed_at,
           updatedAt: r.updated_at,
           purchaseCount: Number(r.product!.purchase_count),
@@ -692,7 +697,7 @@ export async function getPantryReviewCandidates(): Promise<PantryReviewEntry[]> 
         }) satisfies PantryReviewEntry,
     );
 
-  return pickPantryReview(entries, nowMs());
+  return planWeeklyReview(entries, nowMs());
 }
 
 /**
@@ -745,6 +750,7 @@ type CatchUpRow = {
   product_id: string;
   location: LocationType;
   quantity: number;
+  expiry_date: string | null;
   reviewed_at: string | null;
   updated_at: string;
   product: {
@@ -766,7 +772,7 @@ export async function getCatchUpItems(): Promise<CatchUpItem[]> {
     createServerSupabaseClient()
       .from("inventory_items")
       .select(
-        "id, product_id, location, quantity, reviewed_at, updated_at, product:products(name, icon, category:categories(name, icon, sort_order))",
+        "id, product_id, location, quantity, expiry_date, reviewed_at, updated_at, product:products(name, icon, category:categories(name, icon, sort_order))",
       )
       .eq("household_id", householdId),
     getStoreCategories(),
@@ -788,13 +794,7 @@ export async function getCatchUpItems(): Promise<CatchUpItem[]> {
         aisles,
       );
       const inStock = Number(row.quantity) > 0;
-      const evidence = {
-        name,
-        location: row.location,
-        reviewedAt: row.reviewed_at,
-        updatedAt: row.updated_at,
-      };
-      const gone = inStock && probablyGone(evidence, now);
+      const gone = inStock && probablyGone(evidenceOf(row, name), now);
       const item: CatchUpItem = {
         id: row.id,
         productId: row.product_id,

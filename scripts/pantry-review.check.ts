@@ -18,9 +18,12 @@
  * entonces el repaso vuelve a preguntar exactamente lo mismo cada semana, que es
  * el peor fallo posible aquí: castiga justo a quien contesta.
  *
- * Lo que NO se prueba: la consulta que reúne las filas
- * (`getPantryReviewCandidates`, contra la base), la escritura
- * (`savePantryReviewAction`) ni el pintado. Aquí solo se fija la elección.
+ * Prueba también el reparto entre lo que se pregunta de golpe, porque puede que ya no
+ * quede, y lo que va de una en una (`planWeeklyReview`, en `catch-up.ts`). Lo que se
+ * vigila ahí es que un grupo no calle al otro.
+ *
+ * Lo que NO se prueba: la escritura (`savePantryReviewAction`) ni el pintado. Aquí solo
+ * se fija la elección; la consulta que reúne las filas, en `check:guardas`.
  *
  * Lo de ponerla al día de una vez cuando lleva tiempo parada va en su propio archivo,
  * `catch-up.check.ts`.
@@ -37,6 +40,7 @@ import {
   YIELD_MAX_DAYS,
   type PantryReviewItem,
 } from "@/features/inventory/pantry-review";
+import { planWeeklyReview } from "@/features/inventory/catch-up";
 import { checkCatchUp } from "./catch-up.check";
 
 let fallos = 0;
@@ -313,6 +317,57 @@ seccion("Se rinde en vez de interrumpir por dos cosas");
     pickPantryReview(justas, AHORA).length === MIN_REVIEW_ITEMS,
   );
   check("una despensa vacía no ofrece repaso", pickPantryReview([], AHORA).length === 0);
+}
+
+seccion("Lo que puede que ya no quede se pregunta de golpe");
+{
+  const conFecha = (over: Partial<PantryReviewItem> & { expiryDate?: string } = {}) => ({
+    ...fila(over),
+    expiryDate: over.expiryDate ?? null,
+  });
+  type Fila = ReturnType<typeof conFecha>;
+  /** Lechugas de la nevera vistas hace esos días: con más de catorce, puede que no queden. */
+  const lechuga = (dias: number, over: Partial<PantryReviewItem> = {}) =>
+    conFecha({ name: `Lechuga ${dias}`, location: "fridge", updatedAt: hace(dias), ...over });
+  const arroces = (n: number) => Array.from({ length: n }, () => conFecha({ updatedAt: hace(40) }));
+  const reparte = (filas: Fila[]) => {
+    const r = planWeeklyReview(filas, AHORA);
+    return r && { dudoso: r.doubtful.map((f) => f.name), una: ids(r.items), r };
+  };
+  const cuantas = (filas: Fila[]) => {
+    const r = reparte(filas);
+    return r ? `${r.dudoso.length}+${r.una.length}` : "nada";
+  };
+
+  {
+    const [vieja, arroz] = [lechuga(20), arroces(4)];
+    const r = reparte([vieja, lechuga(10), ...arroz]);
+    check(
+      "va aparte, con lo que lleva, y no se repite en el otro grupo",
+      r?.dudoso.join() === "Lechuga 20" && r.r.doubtful[0]!.unseenFor === "2 semanas" && !r.una.includes(vieja.id) && r.una.length === 5,
+      r,
+    );
+  }
+  {
+    const muchas = Array.from({ length: 15 }, (_, i) => lechuga(15 + i));
+    const r = reparte([...muchas].reverse());
+    check("caben doce, y primero lo que hace menos que se vio", r?.dudoso.length === 12 && r.dudoso[0] === "Lechuga 15" && r.dudoso[11] === "Lechuga 26", r?.dudoso);
+  }
+  {
+    const r = [0, 2, 3, 6, 12].map((n) => cuantas([...Array.from({ length: n }, (_, i) => lechuga(15 + i)), ...arroces(20)]));
+    check("con muchas de esas se pregunta por menos de una en una, pero nunca por ninguna", r.join() === "0+8,2+6,3+5,6+4,12+4", r);
+  }
+  {
+    const r = [
+      cuantas([lechuga(20), lechuga(21), ...arroces(1)]),
+      cuantas([lechuga(20), lechuga(21)]),
+      cuantas([lechuga(20), ...arroces(1)]),
+      cuantas([lechuga(20), lechuga(21), lechuga(22)]),
+      cuantas(arroces(2)),
+    ];
+    check("entre los dos grupos hacen falta tres, los que sean de cada uno", r.join() === "2+1,nada,nada,3+0,nada", r);
+  }
+  check("lo que está a cero no se pregunta en ninguno", cuantas([lechuga(20, { quantity: 0 }), ...arroces(3)]) === "0+3");
 }
 
 seccion("Mismo dato, mismo orden");

@@ -34,6 +34,8 @@
  * habilitada) o, como último recurso y solo si el usuario lo pide, Gemini vía
  * `getModel` — NO implementado aquí a propósito.
  */
+import { inUnit } from "@/features/inventory/restock";
+import { isOnHand } from "@/features/inventory/status";
 import { normalizeName } from "@/lib/normalize";
 import {
   DEFAULT_FUZZY_THRESHOLD,
@@ -41,7 +43,7 @@ import {
   trigramSearch,
 } from "@/lib/similarity";
 import type { UnitType } from "@/lib/supabase/types";
-import { addStockQuantity, type UnitContent } from "@/lib/units";
+import { roundQuantity, type UnitContent } from "@/lib/units";
 import { couldBe, isAssumedBasic, varietyOf } from "./ingredient-match";
 
 export type MatchKind = "product_id" | "exact" | "fuzzy" | "variety";
@@ -63,7 +65,7 @@ export type IngredientLine = {
 
 /** Lo que hay en la despensa, contado una sola vez para todas las recetas. */
 export type PantryStock = {
-  /** Ids de producto con stock (suma de cantidades > 0). */
+  /** Ids de los productos con los que se puede contar (`isOnHand`). */
   stockProductIds: ReadonlySet<string>;
   /** Nombres normalizados de productos con stock (red de seguridad sin match). */
   stockNames: ReadonlySet<string>;
@@ -73,6 +75,11 @@ export type PantryStock = {
    * ha acabado» (falta).
    */
   trackedProductIds: ReadonlySet<string>;
+  /**
+   * Ids de los que siguen apuntados pero puede que ya no queden. No cuentan, y si un
+   * plato los pide se dice por qué falta algo que el inventario enseña.
+   */
+  doubtfulProductIds?: ReadonlySet<string>;
 };
 
 /** Todo lo que hace falta para decir dónde está cada ingrediente. */
@@ -100,6 +107,8 @@ export type MissingCandidate = {
   unit: UnitType | null;
   /** Producto del catálogo emparejado, o null si es texto libre sin match. */
   match: ResolvedMatch | null;
+  /** Está en el inventario, pero puede que ya no quede. */
+  doubtful: boolean;
 };
 
 export type ResolvedMatch = {
@@ -260,25 +269,26 @@ export type PantryRow = {
   productId: string;
   productName: string;
   quantity: number;
+  /** Cuánto lleva sin tocarse, si con eso ya no puede quedar; si no, null. */
+  unseenFor: string | null;
 };
 
 /**
- * Las existencias de la despensa como las espera la cuenta. La cantidad de un
- * producto es la SUMA de sus filas (puede estar en la nevera y en el congelador),
- * y una fila a cero es un producto agotado, no uno disponible.
+ * Las existencias de la despensa como las espera la cuenta. Un producto puede estar en
+ * la nevera y en el congelador, y basta con que quede en un sitio. Una fila a cero es
+ * algo agotado, y una que nadie toca desde hace demasiado, algo con lo que no se
+ * cuenta: ninguna de las dos es tenerlo, pero la despensa lleva su cuenta.
  */
 export function pantryStock(rows: readonly PantryRow[]): PantryStock {
-  const totals = new Map<string, number>();
-  const stockNames = new Set<string>();
-  for (const row of rows) {
-    totals.set(row.productId, (totals.get(row.productId) ?? 0) + row.quantity);
-    if (row.quantity > 0) stockNames.add(normalizeName(row.productName));
-  }
-  const stockProductIds = new Set<string>();
-  for (const [productId, total] of totals) {
-    if (total > 0) stockProductIds.add(productId);
-  }
-  return { stockProductIds, stockNames, trackedProductIds: new Set(totals.keys()) };
+  const onHand = rows.filter(isOnHand);
+  const idsOf = (some: readonly PantryRow[]) =>
+    new Set(some.map((row) => row.productId));
+  return {
+    stockProductIds: idsOf(onHand),
+    stockNames: new Set(onHand.map((row) => normalizeName(row.productName))),
+    trackedProductIds: idsOf(rows),
+    doubtfulProductIds: idsOf(rows.filter((row) => row.unseenFor !== null)),
+  };
 }
 
 /** Dónde está un ingrediente. */
@@ -300,7 +310,11 @@ export type ClassifiedIngredient<T> = {
   repeats: T[];
   status: IngredientStatus;
   match: ResolvedMatch | null;
+  /** No está, aunque el inventario lo enseñe: puede que ya no quede. */
+  doubtful: boolean;
 };
+
+const NONE: ReadonlySet<string> = new Set();
 
 /**
  * Reparte los ingredientes entre los cuatro montones, sin repetir (dos que casan
@@ -335,11 +349,13 @@ export function classifyIngredients<
     };
 
     let status: IngredientStatus;
+    let doubtful = false;
     const inStock = among(pantry.stockProductIds);
     let match = inStock.found;
     if (inStock.there || pantry.stockNames.has(norm)) {
       status = "stock";
     } else {
+      doubtful = among(pantry.doubtfulProductIds ?? NONE).there;
       const onList = among(pantry.listProductIds);
       match = onList.found;
       if (onList.there || pantry.listNames.has(norm)) {
@@ -357,7 +373,9 @@ export function classifyIngredients<
     const key = match ? `p:${match.productId}` : `n:${norm}`;
     const same = result.get(key);
     if (same) same.repeats.push(ingredient);
-    else result.set(key, { key, ingredient, repeats: [], status, match });
+    else {
+      result.set(key, { key, ingredient, repeats: [], status, match, doubtful });
+    }
   }
 
   return [...result.values()];
@@ -376,14 +394,13 @@ export function together<
   }
   if (second.unit === null) return first;
   if (first.unit === null) return { ...second, name: first.name };
-  const quantity = addStockQuantity(
-    first.quantity,
+  const more = inUnit(
+    { quantity: second.quantity, unit: second.unit },
     first.unit,
-    second.quantity,
-    second.unit,
     content,
   );
-  return quantity === null ? first : { ...first, quantity };
+  if (more === null) return first;
+  return { ...first, quantity: roundQuantity(first.quantity + more.quantity) };
 }
 
 export function computeMissingIngredients(
@@ -400,5 +417,6 @@ export function computeMissingIngredients(
       ingredientName: c.ingredient.name,
       unit: c.ingredient.unit,
       match: c.match,
+      doubtful: c.doubtful,
     }));
 }

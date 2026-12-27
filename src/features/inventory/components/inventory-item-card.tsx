@@ -26,10 +26,16 @@ import {
   restoreListItemAction,
 } from "@/features/shopping-list/actions";
 import type { Category, InventoryEntry } from "../queries";
-import { dueOf, getInventoryStatus } from "../status";
+import {
+  DOUBTFUL_LABEL,
+  DOUBTFUL_QUESTION,
+  dueOf,
+  getInventoryStatus,
+} from "../status";
 import { changeInventoryQuantityAction } from "../actions";
 import { peakAfter, type PeakMemory } from "../level";
 import {
+  changedHere,
   latestPeak,
   latestQuantity,
   rememberQuantity,
@@ -64,6 +70,9 @@ export function InventoryItemCard({
   // Lo más que ha habido, contando lo que se cambia aquí: es con lo que compara
   // Nivel (`level.ts`).
   const [peak, setPeak] = useState(() => latestPeak(entry));
+  // Tocado aquí después de cargar: quien le suma o le resta lo tiene delante, así que
+  // ya no hay que preguntar si sigue en casa.
+  const [touched, setTouched] = useState(() => changedHere(entry));
   const [editing, setEditing] = useState(false);
   // «Está en la lista» lo sabe el servidor (`onList`), pero el botón lo cambia
   // sin recargar la página: este override manda hasta que llega un valor nuevo.
@@ -85,6 +94,7 @@ export function InventoryItemCard({
     setSeenPropsKey(propsKey);
     setQty(latestQuantity(entry));
     setPeak(latestPeak(entry));
+    setTouched(changedHere(entry));
   }
 
   // Igual con la lista: cuando el servidor trae un valor nuevo manda él y el
@@ -129,6 +139,7 @@ export function InventoryItemCard({
     qtyRef.current = next;
     setQty(next);
     setPeak(peakRef.current.peak);
+    setTouched(true);
     pendingRef.current += 1;
     startTransition(async () => {
       const result = await safeAction(
@@ -143,6 +154,7 @@ export function InventoryItemCard({
         setQty(qtyRef.current);
         peakRef.current = { peak: latestPeak(entry), plus: null };
         setPeak(peakRef.current.peak);
+        setTouched(changedHere(entry));
         return;
       }
       if (result.quantity === undefined || !result.updatedAt) return;
@@ -228,6 +240,7 @@ export function InventoryItemCard({
     ...entry,
     quantity: qty,
     peak: Math.max(peak, qty),
+    unseenFor: touched ? null : entry.unseenFor,
     ...(entry.quantity > 0 ? {} : { expiryDate: null, useSoon: false }),
   };
   // Estado desde el helper compartido (misma clasificación que chips/página).
@@ -240,7 +253,8 @@ export function InventoryItemCard({
   // las dos urgentes: "Caduca en 5 días" al lado de "Agotado" es la misma
   // contradicción con otro color. La fecha no se borra —si ha sido un «−» de más,
   // vuelve a verse en cuanto el stepper suba de cero—, solo deja de gritar.
-  const useSoon = !emptied && live.useSoon;
+  // Y de lo que puede que ya no quede tampoco se pide que se gaste pronto.
+  const useSoon = !emptied && !status.doubtful && live.useSoon;
   const due = emptied ? null : dueOf({ ...live, useSoon: false });
   // Lo que suele aguantar lo que no tiene fecha se dice solo cuando ya toca
   // gastarlo: «Aguanta unos 18 días» en cada tarjeta sería ruido, y está en la
@@ -275,6 +289,7 @@ export function InventoryItemCard({
   // apagados de arriba, así que esta línea no puede desmentir a los badges.
   const stateLabel = [
     emptied ? "agotado" : null,
+    status.doubtful ? DOUBTFUL_LABEL.toLowerCase() : null,
     dueShown?.label.toLowerCase(),
     status.low ? "quedan pocas" : null,
     useSoon ? "consumir pronto" : null,
@@ -320,6 +335,7 @@ export function InventoryItemCard({
           entry={live}
           due={dueShown}
           low={status.low}
+          doubtful={status.doubtful}
           useSoon={useSoon}
           inList={inList}
           listBusy={listBusy}
@@ -487,6 +503,10 @@ export function InventoryItemCard({
                     >
                       {dueShown.label}
                     </Badge>
+                  ) : null}
+                  {/* Neutro, como «Agotado»: no dice nada de su frescura. */}
+                  {status.doubtful ? (
+                    <Badge variant="outline">{DOUBTFUL_QUESTION}</Badge>
                   ) : null}
                   {status.low ? (
                     <Badge className="border-transparent bg-warning/15 text-warning">

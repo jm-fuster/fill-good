@@ -8,6 +8,11 @@ import {
   getActiveHouseholdId,
   getCurrentHousehold,
 } from "@/features/household/queries";
+import {
+  kitchenContent,
+  typicalContent,
+  type KitchenContent,
+} from "@/features/inventory/typical-content";
 import { loadHouseholdMatchData, suggestForReceiptLine } from "@/lib/matching";
 import type { AliasSighting } from "@/lib/alias-rename";
 import { findPendingTrip } from "@/features/shopping-list/trips";
@@ -277,6 +282,41 @@ export async function getAliasSightings(): Promise<AliasSighting[]> {
       storeChain: a.store_chain as string,
       lastSeenAt: a.last_seen_at,
     }));
+}
+
+/**
+ * Cuánto pesa una pieza, para que 0,99 kg de plátanos entren como los 6 que son
+ * (`ReviewContext.contentOf`). Va el de todos los productos y no solo el de los del ticket,
+ * porque el de una línea se corrige en la pantalla; y el de lo que aún no es ninguno, por
+ * el nombre que se ha leído. La tabla de pesos no viaja al navegador: solo lo que sale de
+ * ella.
+ */
+export async function getReviewContents(
+  items: readonly ReceiptItem[],
+): Promise<Record<string, KitchenContent>> {
+  const householdId = await getActiveHouseholdId();
+  if (!householdId || items.every((i) => i.unit === "ud")) return {};
+  const { data, error } = await createServerSupabaseClient()
+    .from("products")
+    .select("id, name, pack_size, content_size, content_unit, content_is_estimate")
+    .eq("household_id", householdId);
+  if (error) throw error;
+
+  const contents: [id: string, content: KitchenContent | null][] = [
+    ...(data ?? []).map((p): [string, KitchenContent | null] => [
+      p.id,
+      kitchenContent(p),
+    ]),
+    ...items
+      .filter((i) => i.productId === null)
+      .map((i): [string, KitchenContent | null] => [
+        i.id,
+        typicalContent(i.description),
+      ]),
+  ];
+  return Object.fromEntries(
+    contents.flatMap(([id, content]) => (content ? [[id, content]] : [])),
+  );
 }
 
 /** Sugerencia fuzzy (E6): id del producto candidato para una línea sin match. */

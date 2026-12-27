@@ -27,6 +27,7 @@ import {
   freshnessLabel,
   getInventoryStatus,
   readFreshness,
+  urgencyRank,
 } from "@/features/inventory/status";
 import { shiftDays, todayLocalISO } from "@/lib/dates";
 
@@ -156,6 +157,7 @@ seccion("Una fecha, una aproximación y la marca «consumir pronto»");
         quantity: 1,
         expiryDate: null,
         estimate: pasado,
+        unseenFor: null,
         useSoon: false,
         minQuantity: null,
       });
@@ -170,6 +172,43 @@ seccion("Una fecha, una aproximación y la marca «consumir pronto»");
   check(
     "sin fecha, sin cálculo y sin marca no se dice nada",
     dueOf({ expiryDate: null, estimate: null, useSoon: false }) === null,
+  );
+}
+
+seccion("Lo que puede que ya no quede");
+{
+  const estado = (extra: Partial<Parameters<typeof getInventoryStatus>[0]>) =>
+    getInventoryStatus({
+      quantity: 1,
+      expiryDate: null,
+      estimate: null,
+      unseenFor: "3 semanas",
+      useSoon: false,
+      minQuantity: null,
+      ...extra,
+    });
+  const marcado = estado({ useSoon: true, minQuantity: 2 });
+  check(
+    "ni se manda gastar ni se dice que quedan pocas",
+    marcado.doubtful && !marcado.soon && !marcado.low && !marcado.out,
+    marcado,
+  );
+  const caducado = estado({ expiryDate: shiftDays(hoy, -9) });
+  check("que ha caducado sí, que eso lo pone el envase", caducado.expired && caducado.doubtful, caducado);
+  const agotado = estado({ quantity: 0 });
+  check("y de lo agotado no se duda", agotado.out && !agotado.doubtful, agotado);
+
+  const orden = [
+    caducado,
+    estado({ unseenFor: null, useSoon: true }),
+    estado({ unseenFor: null }),
+    estado({}),
+    agotado,
+  ].map(urgencyRank);
+  check(
+    "en el inventario va detrás de lo que se sabe que hay, y delante de lo agotado",
+    orden.join(" ") === "0 1 2 3 4",
+    orden,
   );
 }
 

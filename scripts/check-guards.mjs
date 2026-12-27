@@ -42,7 +42,9 @@ const salida = join(
  */
 const SUSTITUTOS = {
   "server-only": "export {};",
-  "next/cache": "export function revalidatePath() {}\nexport function revalidateTag() {}",
+  // Lo que se manda repintar, para quien lo quiera mirar.
+  "next/cache":
+    "export function revalidatePath(ruta) { (globalThis.__checkRepinta ??= []).push(ruta); }\nexport function revalidateTag() {}",
   "next/headers":
     "export async function cookies() {\n  return { get: () => undefined, set: (k, v) => globalThis.__checkCookies?.set(k, v) };\n}",
   /*

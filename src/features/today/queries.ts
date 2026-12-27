@@ -2,6 +2,7 @@ import "server-only";
 
 import type { PantryStaleness } from "@/features/inventory/catch-up";
 import { getInventory, getPantryStaleness } from "@/features/inventory/queries";
+import { isOnHand } from "@/features/inventory/status";
 import {
   getMenuPrefs,
   getTodayMenu,
@@ -51,7 +52,7 @@ export type TodayOverview = {
   dishes: TodayDish[];
   /** Qué se propone, si queda por decidir qué se come; null si no. */
   ideas: Dish[] | null;
-  /** No hay nada en casa, o nadie lo ha apuntado. */
+  /** No hay nada en casa con lo que contar, o nadie lo ha apuntado. */
   pantryEmpty: boolean;
   /** La despensa lleva tiempo parada: las ideas saldrían de lo que ya no hay. */
   staleness: PantryStaleness | null;
@@ -126,7 +127,7 @@ export async function getToday(): Promise<TodayOverview> {
           dishes.map((e) => e.recipeName ?? e.freeText ?? ""),
         )
       : null,
-    pantryEmpty: inventory.every((i) => i.quantity <= 0),
+    pantryEmpty: !inventory.some(isOnHand),
     staleness,
     spend: whatToSpend(inventory),
     list: list && { id: list.id, items },

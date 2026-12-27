@@ -91,16 +91,16 @@ function casa(recetas: Fila[] = [receta(MERLUZA)]) {
 }
 
 /**
- * Google contesta `contesta` cuando acabe `mientras`; un número es un error HTTP.
- * Devuelve las llamadas.
+ * Google contesta `contesta` cuando acabe `mientras`, que recibe lo que se le ha
+ * preguntado; un número es un error HTTP. Devuelve las llamadas.
  */
-export function google(contesta: unknown, mientras?: () => unknown) {
+export function google(contesta: unknown, mientras?: (pregunta: string) => unknown) {
   let llamadas = 0;
-  globalThis.fetch = (async (a: unknown) => {
+  globalThis.fetch = (async (a: unknown, b?: RequestInit) => {
     // La cuota que se devuelve cuando Google no ha podido va a la base.
     if (!String(a).includes("googleapis")) return new Response(null, { status: 204 });
     llamadas += 1;
-    await mientras?.();
+    await mientras?.(String(b?.body ?? ""));
     if (typeof contesta === "number") {
       return Response.json(
         { error: { code: contesta, message: "no", status: "NO" } },

@@ -60,6 +60,7 @@ import {
   getRecipeCookingAction,
   saveGeneratedRecipeAction,
 } from "@/features/recipes/actions";
+import { DOUBTFUL_LABEL } from "@/features/inventory/status";
 import { ClashNote } from "@/features/recipes/components/clash-note";
 import { RecipeCookingDetails } from "@/features/recipes/components/recipe-cooking";
 import { WriteStepsButton } from "@/features/recipes/components/write-steps-button";
@@ -2275,6 +2276,7 @@ function MissingReviewDrawer({
                       {c.match.kind === "fuzzy"
                         ? "coincidencia aproximada"
                         : null}
+                      {c.doubtful ? DOUBTFUL_LABEL.toLowerCase() : null}
                     </span>
                   ) : (
                     <Badge variant="outline">Texto libre</Badge>

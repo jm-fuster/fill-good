@@ -23,6 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { usedUpNote } from "@/features/inventory/restock";
 import { chainLabel, chainOptions } from "@/features/prices/chains";
 import type { ReceiptSavingsSummary } from "@/features/prices/savings";
 import type { TripComparison } from "@/features/shopping-list/trip-comparison";
@@ -67,6 +68,8 @@ type ReceiptReviewProps = {
   products: ComboboxProduct[];
   /** Unidades por pack por producto (F4); solo los que tienen pack. */
   packByProduct: Record<string, number>;
+  /** Cuánto pesa una pieza de cada producto o línea; solo lo que se sabe. */
+  contentOf: ReviewContext["contentOf"];
   /** Candidatos del servidor por línea (E6): catálogo y nombres de ticket. */
   suggestions: ReceiptSuggestion[];
   /**
@@ -112,6 +115,7 @@ function ReviewFields({
   items,
   products,
   packByProduct,
+  contentOf,
   suggestions,
   alreadyStockedProductIds,
   unitByProduct,
@@ -153,6 +157,7 @@ function ReviewFields({
       suggestions: new Map(suggestions.map((s) => [s.itemId, s.productId])),
       unitByProduct,
       packByProduct,
+      contentOf,
       alreadyStocked: new Set(alreadyStockedProductIds),
       aliasSightings,
       storeChain: storeChain || null,
@@ -162,6 +167,7 @@ function ReviewFields({
       suggestions,
       unitByProduct,
       packByProduct,
+      contentOf,
       alreadyStockedProductIds,
       aliasSightings,
       storeChain,
@@ -237,11 +243,13 @@ function ReviewFields({
       unsaved.forget();
       const stocked = result.added ?? 0;
       const reused = result.alreadyStocked ?? 0;
+      const usedUp = usedUpNote(result.usedUp ?? []);
       if (stocked > 0) {
         toast.success(
           `${stocked} producto${stocked === 1 ? "" : "s"} añadido${
             stocked === 1 ? "" : "s"
           } al inventario`,
+          usedUp ? { description: usedUp, duration: 8000 } : undefined,
         );
       }
       if (reused > 0) {

@@ -5,18 +5,18 @@ import { revalidatePath } from "next/cache";
 
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { normalizeName } from "@/lib/normalize";
-import {
-  addStockQuantity,
-  defaultListQuantity,
-  formatQuantity,
-  roundQuantity,
-  UNIT_LABELS,
-  type UnitContent,
-} from "@/lib/units";
+import { todayLocalISO } from "@/lib/dates";
+import { defaultListQuantity } from "@/lib/units";
 import { getCurrentHousehold } from "@/features/household/queries";
-import { recordStockEvent } from "@/features/inventory/events";
+import { evidenceOf, usedUpBy } from "@/features/inventory/catch-up";
+import { beforePurchase, recordStockEvent } from "@/features/inventory/events";
 import { getPlaceFinder } from "@/features/inventory/queries";
+import { addPurchase, notAddedMessage } from "@/features/inventory/restock";
 import { restocked } from "@/features/inventory/shelf-life";
+import {
+  kitchenContent,
+  type KitchenContent,
+} from "@/features/inventory/typical-content";
 import { findUnclaimedRecentReceipt } from "./trips";
 import type { LocationType, UnitType } from "@/lib/supabase/types";
 import { getActiveList, getActiveListBadge } from "./queries";
@@ -538,6 +538,8 @@ export async function checkoutAction(): Promise<
     inventoryItemIds?: string[];
     /** Filas que han salido de la lista. */
     doneIds?: string[];
+    /** De qué se da por gastado lo que había antes (`usedUpBy`). */
+    usedUp?: string[];
   }
 > {
   const household = await getCurrentHousehold();
@@ -611,6 +613,7 @@ export async function checkoutAction(): Promise<
   // compra a medio pasar y sin dejar rastro.
   const doneIds: string[] = [];
   const unitConflicts: string[] = [];
+  const usedUp: string[] = [];
   let added = 0;
   let failures = 0;
   // Ticket de esta misma compra escaneado ANTES de finalizar: lo suyo ya entró
@@ -627,13 +630,14 @@ export async function checkoutAction(): Promise<
     let defaultUnit = item.unit ?? "ud";
     let location: LocationType = "pantry";
     let packSize: number | null = null;
-    let content: UnitContent = null;
+    let content: KitchenContent | null = null;
+    let name = item.name;
 
     if (productId) {
       const { data: p } = await supabase
         .from("products")
         .select(
-          "default_unit, default_location, pack_size, content_size, content_unit, content_is_estimate",
+          "name, default_unit, default_location, pack_size, content_size, content_unit, content_is_estimate",
         )
         .eq("household_id", household.id)
         .eq("id", productId)
@@ -642,20 +646,15 @@ export async function checkoutAction(): Promise<
         defaultUnit = item.unit ?? p.default_unit;
         location = p.default_location;
         packSize = p.pack_size;
-        if (p.content_size !== null && p.content_unit !== null) {
-          content = {
-            size: Number(p.content_size),
-            unit: p.content_unit,
-            estimate: p.content_is_estimate,
-          };
-        }
+        content = kitchenContent(p);
+        name = p.name;
       }
     } else {
       const normalized = normalizeName(item.name);
       const { data: existing } = await supabase
         .from("products")
         .select(
-          "id, default_unit, default_location, pack_size, content_size, content_unit, content_is_estimate",
+          "id, name, default_unit, default_location, pack_size, content_size, content_unit, content_is_estimate",
         )
         .eq("household_id", household.id)
         .eq("normalized_name", normalized)
@@ -665,13 +664,8 @@ export async function checkoutAction(): Promise<
         defaultUnit = item.unit ?? existing.default_unit;
         location = existing.default_location;
         packSize = existing.pack_size;
-        if (existing.content_size !== null && existing.content_unit !== null) {
-          content = {
-            size: Number(existing.content_size),
-            unit: existing.content_unit,
-            estimate: existing.content_is_estimate,
-          };
-        }
+        content = kitchenContent(existing);
+        name = existing.name;
       } else {
         placeOf ??= await getPlaceFinder();
         location = placeOf(item.name);
@@ -713,47 +707,56 @@ export async function checkoutAction(): Promise<
 
     const { data: inv } = await supabase
       .from("inventory_items")
-      .select("id, quantity, unit")
+      .select("id, quantity, unit, expiry_date, reviewed_at, updated_at")
       .eq("household_id", household.id)
       .eq("product_id", productId)
       .eq("location", location)
       .maybeSingle();
 
-    // Lo que REALMENTE entra en la fila, en la unidad de la fila: la política
-    // de reposición es addStockQuantity y la unidad del inventario no se pisa.
+    // Lo que de verdad entra en la fila, en su unidad.
     let storedQty = qty;
     let storedUnit: UnitType = defaultUnit;
     let addedToInventory = false;
 
     if (inv) {
-      const merged = addStockQuantity(
-        Number(inv.quantity),
-        inv.unit,
-        qty,
-        defaultUnit,
-        content,
-      );
+      const recorded = Number(inv.quantity);
+      const today = todayLocalISO();
+      const evidence = evidenceOf({ ...inv, location }, name);
+      const left = usedUpBy(evidence, today) ? 0 : recorded;
+      const bought = { quantity: qty, unit: defaultUnit };
+      const merged = addPurchase({ ...inv, quantity: left }, bought, content);
       if (merged === null) {
         // Unidades incompatibles: la compra cuenta (habitualidad, snapshot),
         // pero el stock no se suma a ciegas — mismo aviso que el ticket.
-        unitConflicts.push(
-          `«${item.name}»: compraste ${formatQuantity(qty, defaultUnit)} pero en tu inventario está en ${UNIT_LABELS[inv.unit]}. No se sumó automáticamente; ajústalo a mano.`,
-        );
+        unitConflicts.push(notAddedMessage(item.name, bought, inv.unit));
       } else {
         const { error: invErr } = await supabase
           .from("inventory_items")
           .update({
-            quantity: merged,
+            quantity: merged.quantity,
+            unit: merged.unit,
             updated_by: userId,
-            ...restocked(Number(inv.quantity) === 0),
+            ...restocked(left === 0),
           })
           .eq("id", inv.id);
         if (invErr) {
           failures += 1;
           continue;
         }
-        storedQty = roundQuantity(merged - Number(inv.quantity));
-        storedUnit = inv.unit;
+        if (left < recorded) {
+          usedUp.push(name);
+          await recordStockEvent(supabase, {
+            householdId: household.id,
+            productId,
+            quantity: recorded,
+            unit: inv.unit,
+            kind: "consumed",
+            userId,
+            at: beforePurchase(today),
+          });
+        }
+        storedQty = merged.entered;
+        storedUnit = merged.unit;
         inventoryItemIds.push(inv.id);
         addedToInventory = true;
       }
@@ -874,5 +877,5 @@ export async function checkoutAction(): Promise<
         ];
   const warning = [...unitConflicts, ...failureNote].join(" ") || undefined;
 
-  return { ok: true, added, inventoryItemIds, doneIds, warning };
+  return { ok: true, added, inventoryItemIds, doneIds, usedUp, warning };
 }

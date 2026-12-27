@@ -12,12 +12,15 @@
  * Ahora solo se pregunta por las que se parecen, van delante y no contestar también
  * vale: se guardan como nuevas. Un parecido nunca junta dos productos por su cuenta.
  */
+import { entering } from "@/features/inventory/restock";
+import type { KitchenContent } from "@/features/inventory/typical-content";
 import { findRenameCandidate, type AliasSighting } from "@/lib/alias-rename";
 import { normalizeName } from "@/lib/normalize";
 import { sameStart } from "@/lib/product-words";
 import { MIN_FUZZY_LENGTH, trigramSimilarity } from "@/lib/similarity";
 import type { UnitType } from "@/lib/supabase/types";
 import {
+  APPROX,
   effectivePackSize,
   formatPurchaseQuantity,
   formatQuantity,
@@ -67,6 +70,11 @@ export type ReviewContext = {
   unitByProduct: Readonly<Record<string, UnitType>>;
   /** Unidades por pack (F4), solo de los productos que lo tienen. */
   packByProduct: Readonly<Record<string, number>>;
+  /**
+   * Cuánto pesa una pieza de cada producto y, de lo que aún no es ninguno, de cada línea.
+   * Solo lo que se sabe (`getReviewContents`).
+   */
+  contentOf: Readonly<Record<string, KitchenContent>>;
   /** Los que ya entraron en el inventario al finalizar la compra desde la lista. */
   alreadyStocked: ReadonlySet<string>;
   aliasSightings: AliasSighting[];
@@ -179,14 +187,11 @@ export function isPriceOnly(line: ReviewLine, context: ReviewContext): boolean {
 }
 
 /**
- * Unidad con la que la línea entra al INVENTARIO, que no siempre es la del ticket: una
- * calabaza se vende a 0,72 kg pero en casa es «1 calabaza», y el stepper de ±1 solo
- * existe para lo contable. El precio se sigue guardando en €/kg pase lo que pase (ver
- * `stockUnit` en `schemas.ts`).
+ * Unidad con la que la línea entra al INVENTARIO, que no siempre es la del ticket: los
+ * plátanos se venden a 0,99 kg y en casa son 6 plátanos. El precio se sigue guardando en
+ * €/kg pase lo que pase (ver `stockUnit` en `schemas.ts`).
  *
- * Por defecto se respeta el ticket, salvo que el producto ya se lleve por unidades: ahí
- * seguir en kg solo produciría el aviso de «compraste kg pero tu inventario está en ud»
- * y una corrección a mano.
+ * Por defecto se respeta el ticket, salvo que el producto ya se lleve por unidades.
  */
 export function stockUnitOf(
   line: ReviewLine,
@@ -213,12 +218,34 @@ function packOf(
   return effectivePackSize(unit, pack);
 }
 
-/** Lo que entra en el inventario: la misma cuenta que hace la acción al confirmar. */
-function stockEntry(line: ReviewLine, context: ReviewContext): string {
-  const unit = stockUnitOf(line, context);
-  const pieces = unit === line.unit ? quantityOf(line) : 1;
+/**
+ * Cuánto entra al inventario contado en `unit`, sin multiplicar por el pack. Lo que va al
+ * peso pasa a piezas con lo que suele pesar una; si no se sabe, o se compra por packs,
+ * entra una y se ajusta luego. Medido el 26-dic-2026: 24 de las 29 líneas al peso de los
+ * tickets guardados entraban como «1 ud», también 0,99 kg de plátanos.
+ */
+function entryIn(
+  line: ReviewLine,
+  unit: UnitType,
+  context: ReviewContext,
+): { quantity: number; approx: boolean } {
+  const bought = { quantity: quantityOf(line), unit: line.unit };
+  if (unit === line.unit) return { quantity: bought.quantity, approx: false };
+  const content = context.contentOf[line.productId ?? line.itemId] ?? null;
+  const isPack = packOf(line, unit, context) !== null;
+  const pieces = isPack ? null : entering(bought, unit, content);
+  return pieces ?? { quantity: 1, approx: false };
+}
+
+/** Lo que entra, para leerlo: la misma cuenta que hace la acción al confirmar. */
+export function stockEntry(
+  line: ReviewLine,
+  unit: UnitType,
+  context: ReviewContext,
+): { label: string; approx: boolean } {
+  const { quantity, approx } = entryIn(line, unit, context);
   const pack = packOf(line, unit, context) ?? 1;
-  return formatQuantity(roundQuantity(pieces * pack), unit);
+  return { label: formatQuantity(roundQuantity(quantity * pack), unit), approx };
 }
 
 /** La cantidad cuenta packs, y no unidades sueltas. */
@@ -228,15 +255,16 @@ export function countsPacks(line: ReviewLine, context: ReviewContext): boolean {
 
 /**
  * Cuánto se ha comprado y, si no es lo mismo, cuánto entra en casa: «2 packs = 24 ud»,
- * «0,72 kg = 1 ud».
+ * «0,99 kg ≈ 6 ud».
  */
 export function quantityLabel(line: ReviewLine, context: ReviewContext): string {
   const pack = packOf(line, line.unit, context);
   const bought = formatPurchaseQuantity(quantityOf(line), line.unit, pack);
-  const same = pack === null && stockUnitOf(line, context) === line.unit;
-  return same || isPriceOnly(line, context)
-    ? bought
-    : `${bought} = ${stockEntry(line, context)}`;
+  const stockUnit = stockUnitOf(line, context);
+  const isSame = pack === null && stockUnit === line.unit;
+  if (isSame || isPriceOnly(line, context)) return bought;
+  const { label, approx } = stockEntry(line, stockUnit, context);
+  return `${bought} ${approx ? APPROX : "="} ${label}`;
 }
 
 /**
@@ -264,9 +292,7 @@ export function toDecision(
   line: ReviewLine,
   context: ReviewContext,
 ): ConfirmItemDecision {
-  // Solo se manda el destino del stock cuando difiere del ticket; una pieza suelta
-  // entra como 1 y, si son varias, se ajusta luego con el stepper del inventario (que
-  // es justo lo que pasar a unidades desbloquea).
+  // El destino del stock solo se manda cuando difiere del ticket.
   const stockUnit = stockUnitOf(line, context);
   const redirected = stockUnit !== line.unit;
   // Lo decidido sobre un nombre viejo (L17) solo se manda si sigue siendo el candidato:
@@ -283,7 +309,7 @@ export function toDecision(
     productId: line.productId,
     skip: !line.include,
     priceOnly: isPriceOnly(line, context),
-    stockQuantity: redirected ? 1 : null,
+    stockQuantity: redirected ? entryIn(line, stockUnit, context).quantity : null,
     stockUnit: redirected ? stockUnit : null,
     replaceAliasId: stillValid(line.replaceAliasId),
     keepAliasId: stillValid(line.keepAliasId),

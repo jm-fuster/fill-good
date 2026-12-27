@@ -1,7 +1,12 @@
 "use client";
 
 import { Input } from "@/components/ui/input";
-import { APPROX, formatQuantity, UNIT_LABELS } from "@/lib/units";
+import {
+  APPROX,
+  formatQuantity,
+  formatQuantityValue,
+  UNIT_LABELS,
+} from "@/lib/units";
 import type { CookedDeduction } from "../cooked";
 import type { CookedDeductionInput } from "../actions";
 
@@ -76,11 +81,21 @@ export function CookedDeductionsFields({
               paréntesis cómo está guardado cuando no coinciden: «Tienes 500 g
               (1 ud)». Sin ese paréntesis, ver gramos de algo que en el inventario
               son paquetes parece que la app se ha inventado el dato. El «≈» solo
-              aparece si el puente usó un peso MEDIO declarado, no un envase.
+              aparece si el puente usó un peso MEDIO, no un envase. De los ajos se
+              dicen los dientes, que es lo que cuenta la receta.
             */
+            const pieces = it.conversion?.pieces;
+            // A ojo no se dice «≈ 6,67 ud».
+            const isRough =
+              it.conversion?.approx && it.unit === "ud" && it.availableQty >= 1;
+            const amount = isRough
+              ? Math.round(it.availableQty)
+              : it.availableQty;
             const available = [
               it.conversion?.approx ? `${APPROX} ` : "",
-              formatQuantity(it.availableQty, it.unit!),
+              pieces
+                ? `${formatQuantityValue(amount)} ${pieces}`
+                : formatQuantity(amount, it.unit!),
               it.conversion
                 ? ` (${formatQuantity(
                     it.conversion.stockQty,

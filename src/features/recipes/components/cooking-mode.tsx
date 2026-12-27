@@ -37,6 +37,7 @@ import {
   confirmMissingForRecipeAction,
   toggleEntryCookedAction,
 } from "@/features/menus/actions";
+import { DOUBTFUL_LABEL } from "@/features/inventory/status";
 import type { MissingCandidate } from "@/features/menus/missing";
 import { noDeductionsReason, type CookedDeduction } from "@/features/menus/cooked";
 import {
@@ -443,7 +444,14 @@ function CookingPrep({
 
   // Los que la app sabe que no tienes, por nombre: los dos lados salen de la
   // misma columna (`recipe_ingredients.name`), así que casan carácter a carácter.
-  const missingNames = new Set(missing.map((m) => m.ingredientName));
+  const missingByName = new Map(missing.map((m) => [m.ingredientName, m]));
+  const namesOf = (doubtful: boolean) =>
+    missing
+      .filter((m) => m.doubtful === doubtful)
+      .map((m) => m.ingredientName)
+      .join(", ");
+  const notHere = namesOf(false);
+  const inDoubt = namesOf(true);
 
   function addMissing() {
     vibrateTick();
@@ -489,10 +497,16 @@ function CookingPrep({
                   ? "Te falta 1 ingrediente"
                   : `Te faltan ${missing.length} ingredientes`}
               </p>
-              <p className="text-xs text-warning">
-                No está en la despensa ni apuntado en la lista:{" "}
-                {missing.map((m) => m.ingredientName).join(", ")}.
-              </p>
+              {notHere ? (
+                <p className="text-xs text-warning">
+                  No está en la despensa ni apuntado en la lista: {notHere}.
+                </p>
+              ) : null}
+              {inDoubt ? (
+                <p className="text-xs text-warning">
+                  {DOUBTFUL_LABEL}: {inDoubt}.
+                </p>
+              ) : null}
               <Button
                 variant="outline"
                 onClick={addMissing}
@@ -508,7 +522,7 @@ function CookingPrep({
           <ul className="grid grid-cols-[auto_minmax(4rem,auto)_minmax(0,1fr)] gap-x-3 gap-y-1">
             {recipe.ingredients.map((ing, i) => {
               const id = `mise-${i}`;
-              const falta = missingNames.has(ing.name);
+              const falta = missingByName.get(ing.name);
               return (
                 <li
                   key={`${ing.name}-${i}`}
@@ -554,7 +568,9 @@ function CookingPrep({
                       </span>
                       {falta ? (
                         <span className="shrink-0 rounded-md border border-warning/40 bg-warning/15 px-1.5 py-0.5 text-xs text-warning">
-                          no lo tienes
+                          {falta.doubtful
+                            ? DOUBTFUL_LABEL.toLowerCase()
+                            : "no lo tienes"}
                         </span>
                       ) : null}
                     </span>

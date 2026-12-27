@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/layout/empty-state";
 import { PageContainer } from "@/components/layout/page-container";
 import { PageHeader } from "@/components/layout/page-header";
 import { getInventory } from "@/features/inventory/queries";
+import { isOnHand } from "@/features/inventory/status";
 import { ASSUMED_BASICS_LABEL } from "@/features/menus/ingredient-match";
 import { getTodayRecipeIds } from "@/features/menus/queries";
 import { avoidsAnything } from "@/features/recipes/avoided";
@@ -17,8 +18,11 @@ import {
 } from "@/features/recipes/cookable-server";
 import { CookableDishes } from "@/features/recipes/components/cookable-dishes";
 import { backTo } from "@/lib/back-to";
+import { nameList } from "@/lib/name-list";
 
 export const metadata: Metadata = { title: "Qué puedes cocinar" };
+
+const CATCH_UP_HREF = "/inventario/al-dia?desde=platos";
 
 /**
  * Los platos que salen con la despensa. Cuelga del inventario porque habla de lo
@@ -38,7 +42,19 @@ export default async function PlatosPage({
   ]);
   const groups = groupDishes(dishesFor(context, inventory));
   const back = backTo(desde);
-  const nothingAtHome = inventory.every((i) => i.quantity <= 0);
+  const nothingAtHome = !inventory.some(isOnHand);
+  // Lo que el inventario enseña y aquí no cuenta: sin decirlo, parecería un fallo.
+  const doubtful = inventory
+    .filter((i) => i.unseenFor !== null)
+    .map((i) => i.productName);
+  const doubtfulNote =
+    doubtful.length > 0 ? (
+      <>
+        No contamos con {nameList(doubtful)}: con el tiempo que{" "}
+        {doubtful.length === 1 ? "lleva" : "llevan"} sin tocarse, puede que ya no{" "}
+        {doubtful.length === 1 ? "quede" : "queden"}.
+      </>
+    ) : null;
 
   return (
     <PageContainer>
@@ -56,6 +72,17 @@ export default async function PlatosPage({
               Miramos qué hay en el inventario, no cuánto queda, y damos por
               hecho que tienes {ASSUMED_BASICS_LABEL}.
             </p>
+            {doubtfulNote ? (
+              <p>
+                {doubtfulNote}{" "}
+                <Link
+                  href={CATCH_UP_HREF}
+                  className="font-medium whitespace-nowrap text-foreground underline underline-offset-2"
+                >
+                  Di qué sigue en casa
+                </Link>
+              </p>
+            ) : null}
             {avoidsAnything(context.avoided) ? (
               <p>
                 No salen los platos que, por el nombre de sus ingredientes, llevan
@@ -73,13 +100,20 @@ export default async function PlatosPage({
               : "Todavía no sale ningún plato"
           }
           description={
-            nothingAtHome
-              ? "Marca lo que hay en tu cocina y aquí verás qué platos salen con ello."
-              : "Con lo que hay en el inventario no hacemos nada aún. Añade lo que falte por apuntar y vuelve."
+            <>
+              {nothingAtHome
+                ? "Marca lo que hay en tu cocina y aquí verás qué platos salen con ello."
+                : "Con lo que hay en el inventario no hacemos nada aún. Añade lo que falte por apuntar y vuelve."}
+              {doubtfulNote ? <> {doubtfulNote}</> : null}
+            </>
           }
           action={
             <Button asChild>
-              <Link href="/inventario">Ir al inventario</Link>
+              {doubtfulNote ? (
+                <Link href={CATCH_UP_HREF}>Poner la despensa al día</Link>
+              ) : (
+                <Link href="/inventario">Ir al inventario</Link>
+              )}
             </Button>
           }
         />

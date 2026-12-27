@@ -20,11 +20,14 @@
  * que la mentira saldría en cuatro sitios a la vez.
  *
  * Prueba también cuánto se propone y cómo se dice (`suggested-quantity.ts`), que
- * sale en los mismos sitios al lado del motivo.
+ * sale en los mismos sitios al lado del motivo, y qué da la lista por hecho que hay en
+ * casa (`home-stock.ts`): lo que puede que ya no quede no cuenta, y de eso se dice que
+ * puede que no quede, no que se haya agotado.
  *
- * Lo que NO se prueba: qué fuente reclama cada producto (eso vive en
- * `getSuggestions` / `getRestockCandidates`, que consultan la base) ni el pintado.
+ * Lo que NO se prueba aquí: qué fuente reclama cada producto (vive en `getSuggestions`
+ * y `getRestockCandidates`, contra la base: `check:guardas`) ni el pintado.
  */
+import { homeStock, stillThere } from "@/features/shopping-list/home-stock";
 import type { SuggestionReason } from "@/features/shopping-list/queries";
 import {
   suggestedQuantityFor,
@@ -58,9 +61,11 @@ function fuente(
   reason: SuggestionReason,
   stock: number,
   intervalDays?: number,
-): { reason: SuggestionReason; stock: number; intervalDays?: number } {
-  return { reason, stock, intervalDays };
+  doubtful = false,
+) {
+  return { reason, stock, intervalDays, doubtful };
 }
+const dudosa = (reason: SuggestionReason) => fuente(reason, 0, undefined, true);
 
 /** Comprueba el texto largo y de paso que ninguna rama devuelve vacío. */
 function rotulo(nombre: string, fuente: Parameters<typeof suggestionReasonLabel>[0], esperado: string) {
@@ -77,6 +82,11 @@ check(
   suggestionReasonLabel(fuente("low_stock", 0)) ===
     suggestionReasonLabel(fuente("out_of_stock", 0)),
 );
+
+seccion("Puede que ya no quede");
+rotulo("nadie ha dicho que se acabara", dudosa("out_of_stock"), "Puede que ya no quede");
+rotulo("y con mínimo definido, lo mismo", dudosa("low_stock"), "Puede que ya no quede");
+rotulo("que ha caducado lo pone el envase", dudosa("expired"), "Se te ha caducado");
 
 seccion("Queda algo");
 rotulo("bajo el mínimo, nombra la regla del usuario", fuente("low_stock", 1.5), "Bajo tu mínimo");
@@ -123,6 +133,47 @@ for (const reason of [
       real,
     });
   }
+}
+
+seccion("Qué da la lista por hecho que hay en casa");
+{
+  const AHORA = Date.parse("2026-12-25T10:00:00.000Z");
+  const hace = (dias: number) => new Date(AHORA - dias * 86_400_000).toISOString();
+  /** Tomates de la nevera (aguantan una semana), vistos hace esos días. */
+  const lote = (dias: number, quantity = 2, over: { location?: "freezer"; expiry_date?: string } = {}) => ({
+    product_id: "tomates",
+    product: { name: "Tomates" },
+    location: "fridge" as const,
+    expiry_date: null,
+    reviewed_at: null,
+    updated_at: hace(dias),
+    quantity,
+    ...over,
+  });
+  const hay = (...lotes: ReturnType<typeof lote>[]) => {
+    const h = homeStock(lotes, "2026-12-25", AHORA).get("tomates");
+    return h ? [h.stock, h.doubtful && "dudoso", h.expired && "caducado"].filter((x) => x !== false).join(" ") : "nunca";
+  };
+  const casos: [string, string, string][] = [
+    ["lo de ayer cuenta", hay(lote(1)), "2"],
+    ["lo de hace tres semanas no, y se sabe que es una duda", hay(lote(21)), "0 dudoso"],
+    ["si queda de otro sitio, manda eso", hay(lote(21), lote(60, 3, { location: "freezer" })), "3"],
+    ["da igual el orden", hay(lote(60, 3, { location: "freezer" }), lote(21)), "3"],
+    ["lo que está a cero se acabó, sin dudas", hay(lote(21, 0)), "0"],
+    ["ni con otro lote a cero delante", hay(lote(1, 0), lote(21)), "0 dudoso"],
+    ["ni detrás", hay(lote(21), lote(1, 0)), "0 dudoso"],
+    ["caducado es un hecho, cuente o no", hay(lote(21, 2, { expiry_date: "2026-12-10" })), "0 dudoso caducado"],
+    ["pero de lo que está a cero no caduca nada", hay(lote(21, 0, { expiry_date: "2026-12-10" })), "0"],
+    ["el día que caduca aún vale", hay(lote(1, 2, { expiry_date: "2026-12-25" })), "2"],
+    ["y lo que nunca ha estado en casa no sale", hay(), "nunca"],
+  ];
+  for (const [nombre, real, esperado] of casos) {
+    check(`${nombre} → ${real}`, real === esperado, { esperado, real });
+  }
+  check(
+    "al apuntarlo se avisa solo de lo que aún puede estar",
+    stillThere(lote(1), AHORA) && !stillThere(lote(21), AHORA) && !stillThere(lote(1, 0), AHORA),
+  );
 }
 
 seccion("Cuánto se propone");

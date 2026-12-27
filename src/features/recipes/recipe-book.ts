@@ -2,6 +2,7 @@ import "server-only";
 
 import { getActiveHouseholdId } from "@/features/household/queries";
 import { getInventory } from "@/features/inventory/queries";
+import { isOnHand } from "@/features/inventory/status";
 import {
   getMenuPrefs,
   getUpcomingDishes,
@@ -117,6 +118,6 @@ export async function getRecipeBook(): Promise<RecipeBook> {
       dishes,
     },
     diet: prefs.dietStyle,
-    pantryEmpty: inventory.every((i) => i.quantity <= 0),
+    pantryEmpty: !inventory.some(isOnHand),
   };
 }

@@ -87,6 +87,27 @@ export function dueOf(row: {
 }
 
 /**
+ * Cómo se dice que algo sigue apuntado pero que, con el tiempo que lleva sin tocarse,
+ * ya no puede quedar (`unseenFor`, en `catch-up.ts`). Es una duda: nadie ha dicho que
+ * se acabara.
+ */
+export const DOUBTFUL_LABEL = "Puede que ya no quede";
+
+/** Lo mismo donde se puede contestar: en su tarjeta y en su ficha. */
+export const DOUBTFUL_QUESTION = "¿Sigue en casa?";
+
+/**
+ * Si se puede contar con ello: hay existencias y aún puede quedar. Es lo que miran los
+ * platos, el menú y la lista. El inventario enseña la fila igual, y pregunta por ella.
+ */
+export function isOnHand(row: {
+  quantity: number;
+  unseenFor: string | null;
+}): boolean {
+  return row.quantity > 0 && row.unseenFor === null;
+}
+
+/**
  * Estado accionable de un ítem de inventario. Fuente ÚNICA de verdad compartida
  * por la tarjeta (badges, con la cantidad en vivo del stepper), la página
  * (orden por urgencia) y los chips de filtro (E4) — para no duplicar la lógica.
@@ -103,6 +124,8 @@ export type InventoryStatusFlags = {
   out: boolean;
   /** Quedan pocas (≤ mínimo, pero aún hay stock). */
   low: boolean;
+  /** Puede que ya no quede: lleva demasiado sin tocarse. No cuenta para nada. */
+  doubtful: boolean;
 };
 
 /** Clave de los chips de filtro por estado. */
@@ -130,6 +153,7 @@ export function getInventoryStatus(fields: {
   useSoon: boolean;
   minQuantity: number | null;
   estimate: FreshnessEstimate | null;
+  unseenFor: string | null;
 }): InventoryStatusFlags {
   // Sin existencias no hay caducidad que valga. La fecha y el "consumir pronto"
   // hablan de comida que está en casa —lo que se va a echar a perder, lo que
@@ -147,24 +171,29 @@ export function getInventoryStatus(fields: {
   // `expired` (los chips, el orden, la cabecera de la ubicación) no mira `out`.
   const hasStock = fields.quantity > 0;
   const due = hasStock ? dueOf(fields) : null;
+  // De lo que puede que ya no quede no se mete prisa ni se dice que hay poco. Que ha
+  // caducado sí, que eso lo pone el envase.
+  const onHand = isOnHand(fields);
   return {
     expired: due?.state === "expired",
-    soon: due?.state === "soon" || (hasStock && fields.useSoon),
+    soon: onHand && (due?.state === "soon" || fields.useSoon),
     out: !hasStock,
     low:
+      onHand &&
       fields.minQuantity !== null &&
-      fields.quantity <= fields.minQuantity &&
-      hasStock,
+      fields.quantity <= fields.minQuantity,
+    doubtful: hasStock && !onHand,
   };
 }
 
 /**
  * Rango de urgencia dentro de una ubicación (0 = más urgente): caducado →
- * gastar pronto → resto → agotado (accionable pero no urge).
+ * gastar pronto → resto → lo que puede que ya no quede → agotado (accionable pero
+ * no urge).
  */
 export function urgencyRank(flags: InventoryStatusFlags): number {
-  if (flags.out) return 3;
+  if (flags.out) return 4;
   if (flags.expired) return 0;
   if (flags.soon) return 1;
-  return 2;
+  return flags.doubtful ? 3 : 2;
 }

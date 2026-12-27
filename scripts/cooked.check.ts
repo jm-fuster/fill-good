@@ -16,18 +16,39 @@
  * nunca puede pasar de lo que hay guardado. Si se rompe, el inventario queda a
  * cero contando un consumo que no ocurrió.
  *
+ * Y con qué se convierte: `inventory/typical-content.ts`, que dice cuánto pesa una
+ * cebolla o trae un brick por su nombre, y `inventory/restock.ts`, que suma las compras
+ * con el mismo factor. Un nombre mal leído no da ningún error: la pasta de dientes
+ * serían 500 g de pasta. Por eso pesan tanto los casos en los que hay que callarse.
+ *
  * Lo que NO se prueba: el emparejado fuzzy en profundidad (es de `missing.ts`), el
  * reparto FIFO entre lotes ni la escritura (viven en la Server Action, contra la
  * base). Aquí solo la decisión pura.
  */
 import {
+  addPurchase,
+  entering,
+  notAddedMessage,
+  usedUpNote,
+  type Amount,
+} from "@/features/inventory/restock";
+import {
+  boughtContent,
+  kitchenContent,
+  starterQuantity,
+  typicalContent,
+  type ContentColumns,
+  type KitchenContent,
+} from "@/features/inventory/typical-content";
+import {
+  amountToTake,
   computeCookedDeductions,
   noDeductionsReason,
   resolveStockTarget,
   type CookedDeduction,
 } from "@/features/menus/cooked";
 import { normalizeName } from "@/lib/normalize";
-import { convertQuantity, type UnitContent } from "@/lib/units";
+import { convertQuantity, formatQuantity, roundQuantity } from "@/lib/units";
 import type { UnitType } from "@/lib/supabase/types";
 
 let fallos = 0;
@@ -55,7 +76,7 @@ type Producto = {
   unit: UnitType;
   /** Existencias por unidad, tal como están guardadas. */
   stock: [UnitType, number][];
-  content?: UnitContent;
+  content?: KitchenContent | null;
 };
 
 type Ingrediente = {
@@ -70,7 +91,7 @@ function calcular(
   productos: Producto[],
 ): CookedDeduction[] {
   const stockByProductUnit = new Map<string, Map<UnitType, number>>();
-  const contentByProduct = new Map<string, UnitContent>();
+  const contentByProduct = new Map<string, KitchenContent | null>();
   for (const p of productos) {
     contentByProduct.set(p.id, p.content ?? null);
     if (p.stock.length === 0) continue;
@@ -99,7 +120,10 @@ function calcular(
 }
 
 /** El invariante: lo propuesto nunca puede pasar de lo que hay en la despensa. */
-function cabeEnLaDespensa(d: CookedDeduction, content: UnitContent): boolean {
+function cabeEnLaDespensa(
+  d: CookedDeduction,
+  content: KitchenContent | null,
+): boolean {
   if (!d.deductible || d.unit === null) return false;
   const stockUnit = d.conversion?.stockUnit ?? d.unit;
   const enDespensa = convertQuantity(d.suggestedQty, d.unit, stockUnit, content);
@@ -107,8 +131,8 @@ function cabeEnLaDespensa(d: CookedDeduction, content: UnitContent): boolean {
   return enDespensa !== null && enDespensa <= hay + 1e-9;
 }
 
-const BOTE_500G: UnitContent = { size: 500, unit: "g", estimate: false };
-const PERA_MEDIA: UnitContent = { size: 200, unit: "g", estimate: true };
+const BOTE_500G: KitchenContent = { size: 500, unit: "g", estimate: false };
+const PERA_MEDIA: KitchenContent = { size: 200, unit: "g", estimate: true };
 
 seccion("Misma unidad (lo que ya funcionaba)");
 {
@@ -183,7 +207,7 @@ seccion("Puente ud↔medida con el contenido declarado");
 }
 {
   // Al revés: la receta cuenta piezas y la despensa está al peso.
-  const content: UnitContent = { size: 250, unit: "g", estimate: false };
+  const content: KitchenContent = { size: 250, unit: "g", estimate: false };
   const [d] = calcular(
     [{ name: "Cebollas", quantity: 1, unit: "ud", productId: "p1" }],
     [{ id: "p1", name: "Cebollas", unit: "g", stock: [["g", 500]] }].map(
@@ -193,6 +217,272 @@ seccion("Puente ud↔medida con el contenido declarado");
   check("500 g son 2 cebollas de 250 g", d.deductible && d.availableQty === 2, d);
   check("se restará de los gramos", d.conversion?.stockUnit === "g", d);
   check("cabe en la despensa", cabeEnLaDespensa(d, content), d);
+}
+
+seccion("Y sin nada declarado, con lo que suele pesar o traer");
+{
+  /** Lo que hay de una cosa, con lo que la app sabe de ella por su nombre. */
+  const enCasa = (name: string, ...stock: [UnitType, number][]): Producto => ({
+    id: name,
+    name,
+    unit: stock[0][0],
+    stock,
+    content: typicalContent(name),
+  });
+  /** Lo que se propone y lo que sale de la despensa si se dice que sí. */
+  const gasta = (quantity: number, unit: UnitType, producto: Producto) => {
+    const [d] = calcular(
+      [{ name: producto.name, quantity, unit, productId: producto.id }],
+      [producto],
+    );
+    const content = producto.content ?? null;
+    const target = resolveStockTarget(unit, new Map(producto.stock), content);
+    const sale =
+      target && d.deductible
+        ? formatQuantity(roundQuantity(amountToTake(d.suggestedQty, target)), target.stockUnit)
+        : d.reason;
+    return { d, sale };
+  };
+  const cebollas = gasta(2, "ud", enCasa("Cebollas", ["kg", 1]));
+  check(
+    "dos cebollas salen de un kilo, y consta que es a ojo",
+    cebollas.sale === "0,3 kg" && cebollas.d.conversion?.approx === true,
+    cebollas,
+  );
+  const brick = gasta(150, "g", enCasa("Tomate frito", ["ud", 2]));
+  check("de un brick sale lo que se echa, y se queda empezado", brick.sale === "0,38 ud", brick);
+  const sueltas = [
+    gasta(100, "g", enCasa("Cebolla", ["ud", 3])),
+    gasta(30, "g", enCasa("Cebolla", ["ud", 3])),
+    gasta(400, "g", enCasa("Tomates", ["ud", 6])),
+    gasta(100, "g", enCasa("Atún claro", ["ud", 4])),
+    gasta(1000, "g", enCasa("Tomates", ["ud", 2])),
+  ].map((r) => r.sale);
+  check(
+    "lo que se gasta por piezas sale entero, una por lo menos y nunca más de las que hay",
+    sueltas.join() === "1 ud,1 ud,3 ud,2 ud,2 ud",
+    sueltas,
+  );
+  const media = gasta(0.5, "ud", enCasa("Cebolla", ["ud", 3]));
+  check("media cebolla es media, si es lo que dice la receta", media.sale === "0,5 ud", media);
+  const ajos = gasta(2, "ud", enCasa("Ajos", ["ud", 3]));
+  check(
+    "dos ajos son dos dientes, no dos cabezas",
+    ajos.sale === "0,2 ud" && ajos.d.availableQty === 30 && ajos.d.conversion?.pieces === "dientes",
+    ajos,
+  );
+  const enKilos = gasta(2, "ud", enCasa("Ajos", ["kg", 0.5]));
+  check("también si están al peso", enKilos.sale === "0,01 kg", enKilos);
+  const rebanadas = gasta(4, "ud", enCasa("Pan de molde", ["ud", 1]));
+  check(
+    "y cuatro rebanadas no se llevan cuatro paquetes",
+    rebanadas.sale === "0,22 ud" && rebanadas.d.conversion?.pieces === "rebanadas",
+    rebanadas,
+  );
+  const cucharadas = gasta(30, "ml", enCasa("Harina", ["kg", 1]));
+  check(
+    "lo que se mide con cuchara cuenta como gramos",
+    cucharadas.sale === "0,03 kg" && cucharadas.d.conversion?.approx === true,
+    cucharadas,
+  );
+  const mismo = gasta(3, "ud", enCasa("Zanahorias", ["ud", 5]));
+  check(
+    "y con las mismas unidades no hay nada que convertir",
+    mismo.sale === "3 ud" && mismo.d.conversion === null,
+    mismo,
+  );
+  const sinSaber = gasta(100, "g", enCasa("Seitán", ["ud", 1]));
+  check("lo que no se sabe cuánto es no se toca", sinSaber.sale === "Lo tienes en ud", sinSaber);
+}
+
+seccion("Cuánto es cada cosa, por su nombre");
+{
+  const dice = (name: string, packSize: number | null = null) => {
+    const c = typicalContent(name, packSize);
+    return c ? `${c.estimate ? "≈ " : ""}${c.size} ${c.unit}` : "no se sabe";
+  };
+  const espera = (casos: Record<string, string>) =>
+    Object.entries(casos).flatMap(([name, esperado]) =>
+      dice(name) === esperado ? [] : [[name, dice(name), esperado]],
+    );
+  const piezas = espera({
+    Cebollas: "≈ 150 g",
+    "Tomate en rama": "≈ 150 g",
+    "Patata lavada": "≈ 170 g",
+    Plátanos: "≈ 160 g",
+    "Pimientos rojos": "≈ 180 g",
+    "Lata de atún": "≈ 60 g",
+  });
+  check("una pieza, también en plural o con apellido", piezas.length === 0, piezas);
+  const envases = espera({
+    "Tomate frito Orlando": "≈ 400 g",
+    "Tomates cherry": "≈ 250 g",
+    "Aceite de oliva virgen extra": "≈ 1000 ml",
+    "Leche entera Hacendado": "≈ 1000 ml",
+    "Pan rallado": "≈ 500 g",
+    "Pan de molde": "≈ 450 g",
+    Pan: "≈ 250 g",
+    Lentejas: "≈ 1000 g",
+    "Lentejas cocidas": "≈ 400 g",
+    "Merluza congelada": "≈ 250 g",
+  });
+  check("un envase, y gana el nombre más largo: el tomate frito no es un tomate", envases.length === 0, envases);
+  const escrito = espera({
+    "Mayonesa 450ml": "450 ml",
+    "Aceite de oliva 750ml": "750 ml",
+    "Zumo de naranja 1,5 L": "1500 ml",
+    "Vino 75cl": "750 ml",
+    "Leche 6 x 1L": "6000 ml",
+    "Taquitos de jamón Navidul 100g": "100 g",
+    "Hummus 200 g": "200 g",
+  });
+  check("si el nombre lleva el tamaño manda, y no es a ojo", escrito.length === 0, escrito);
+  const packs = [
+    dice("Atún claro pack 3"),
+    dice("Atún claro pack 3", 3),
+    dice("Leche 6 x 1L", 6),
+    dice("Cogollos 3 unidades"),
+  ];
+  check(
+    "un pack de tres lleva tres, salvo que en casa ya se cuenten sueltas",
+    packs.join() === "≈ 180 g,≈ 60 g,1000 ml,≈ 300 g",
+    packs,
+  );
+  // Los que llevan el nombre de otra cosa dentro. El primero serían 500 g de pasta.
+  const callados = [
+    "Pasta de dientes",
+    "Patatas fritas",
+    "Cebolla frita",
+    "Pan de hamburguesa",
+    "Barra de pan",
+    "Caldo en pastillas",
+    "Croquetas de pollo",
+    "Comida para gatos",
+    "Carne para perros",
+    "Agua oxigenada",
+    "Sal de baño",
+    "Leche corporal",
+    "Leche condensada",
+    "Arroz con leche",
+    "Mantequilla de cacahuete",
+    "Pimientos del piquillo",
+    "Ajo negro",
+    "Dientes de ajo",
+    "Puerro cortado bolsa",
+    "Atún fresco",
+    "Café en cápsulas",
+    "Nuez moscada",
+    "Huevos",
+    "Hummus",
+    "",
+  ].filter((name) => dice(name) !== "no se sabe");
+  check("y ante la duda se calla", callados.length === 0, callados.map((n) => [n, dice(n)]));
+}
+
+seccion("Al comprar entra con el mismo factor con el que sale");
+{
+  const de = (quantity: number, unit: UnitType): Amount => ({ quantity, unit });
+  const suma = (hay: Amount, compra: Amount, content: KitchenContent | null) => {
+    const r = addPurchase(hay, compra, content);
+    return r ? `${formatQuantity(r.quantity, r.unit)} (+${r.entered})` : "no se suma";
+  };
+  const tomate = typicalContent("Tomates");
+  check(
+    "1,2 kg de tomates a los tres que había son once",
+    suma(de(3, "ud"), de(1.2, "kg"), tomate) === "11 ud (+8)",
+    suma(de(3, "ud"), de(1.2, "kg"), tomate),
+  );
+  check(
+    "y dos tomates a un kilo, 1,3",
+    suma(de(1, "kg"), de(2, "ud"), tomate) === "1,3 kg (+0.3)",
+    suma(de(1, "kg"), de(2, "ud"), tomate),
+  );
+  check(
+    "de lo que pesa menos que una entra una: algo se ha comprado",
+    suma(de(3, "ud"), de(0.05, "kg"), tomate) === "4 ud (+1)",
+    suma(de(3, "ud"), de(0.05, "kg"), tomate),
+  );
+  const alReves = ["Tomates", "Cebollas", "Plátanos", "Calabacines", "Patatas"].flatMap((name) =>
+    [0.1, 0.35, 0.8, 1.2, 2].flatMap((kilos) => {
+      const content = typicalContent(name);
+      const entra = entering(de(kilos, "kg"), "ud", content)?.quantity ?? 0;
+      const target = resolveStockTarget("kg", new Map([["ud", 99]]), content);
+      const sale = target && amountToTake(kilos, target);
+      return entra === sale ? [] : [[name, kilos, entra, sale]];
+    }),
+  );
+  check("lo que se compra y se cocina entero deja la despensa como estaba", alReves.length === 0, alReves);
+  const envase: KitchenContent = { size: 250, unit: "g", estimate: false };
+  check(
+    "con el peso escrito en la ficha no se redondea",
+    suma(de(1, "ud"), de(0.6, "kg"), envase) === "3,4 ud (+2.4)",
+    suma(de(1, "ud"), de(0.6, "kg"), envase),
+  );
+  check(
+    "si no se sabe cuánto es no se junta, y se dice",
+    suma(de(6, "ud"), de(1, "kg"), null) === "no se suma" &&
+      notAddedMessage("Rape", de(1, "kg"), "ud") ===
+        "«Rape»: has comprado 1 kg y en casa lo cuentas en ud, así que no lo hemos sumado. Cámbialo a mano en el inventario.",
+    notAddedMessage("Rape", de(1, "kg"), "ud"),
+  );
+  check(
+    "salvo que no quedara nada: entonces es lo comprado, en su unidad",
+    suma(de(0, "ud"), de(1, "kg"), null) === "1 kg (+1)" &&
+      suma(de(0, "ud"), de(1.2, "kg"), tomate) === "8 ud (+8)",
+    [suma(de(0, "ud"), de(1, "kg"), null), suma(de(0, "ud"), de(1.2, "kg"), tomate)],
+  );
+  check(
+    "y si algo de antes se da por gastado, también",
+    usedUpNote([]) === undefined &&
+      usedUpNote(["Tomates", "Yogures"]) ===
+        "Damos por gastado lo que quedaba de antes: Tomates y Yogures.",
+    usedUpNote(["Tomates", "Yogures"]),
+  );
+}
+{
+  const ficha = (name: string, over: Partial<ContentColumns> = {}): ContentColumns => ({
+    name,
+    pack_size: null,
+    content_size: null,
+    content_unit: null,
+    content_is_estimate: false,
+    ...over,
+  });
+  const tamano = (c: KitchenContent | null) => c && `${c.size} ${c.unit} ${c.estimate}`;
+  const aceite = ficha("Aceite de oliva");
+  const suyo = ficha("Aceite de oliva", { content_size: 5, content_unit: "l" });
+  const r = [
+    kitchenContent(aceite),
+    kitchenContent(suyo),
+    boughtContent(aceite, "ACEITE OLIVA CARBONELL 3L"),
+    boughtContent(aceite, "ACEITE OLIVA"),
+    boughtContent(suyo, "ACEITE OLIVA CARBONELL 3L"),
+  ].map(tamano);
+  check(
+    "por orden: lo que diga la ficha, el tamaño del ticket y lo habitual",
+    r.join() === "1000 ml true,5 l false,3000 ml false,1000 ml true,5 l false",
+    r,
+  );
+}
+
+seccion("Con cuánto entra lo que ya está en casa y nadie ha contado");
+{
+  const nace = (name: string, unit: UnitType) => starterQuantity(name, unit);
+  const r = [
+    nace("Huevos", "ud"),
+    nace("Yogures", "ud"),
+    nace("Lechuga", "ud"),
+    nace("Leche", "l"),
+    nace("Cebollas", "kg"),
+    nace("Mantequilla", "g"),
+    nace("Nata para cocinar", "ml"),
+    nace("Orégano", "g"),
+  ];
+  check(
+    "un envase y no «1 g», y de los huevos media docena",
+    r.join() === "6,4,1,1,1,250,200,250",
+    r,
+  );
 }
 
 seccion("Sin conversión honesta: no se toca nada");
@@ -391,6 +681,15 @@ seccion("El mismo producto en dos partes de la receta");
     [{ ...HARINA, unit: "ud", stock: [["ud", 3]], content: BOTE_500G }],
   );
   check("los gramos cuentan como parte del envase", bote.suggestedQty === 1.2, bote);
+  // Dos dientes y 10 g: los gramos son de cabeza, y sumados saldrían 2,2 dientes.
+  const [ajo] = calcular(
+    [
+      { name: "Ajos", quantity: 2, unit: "ud", productId: "p1" },
+      { name: "Ajos", quantity: 10, unit: "g", productId: "p1" },
+    ],
+    [{ id: "p1", name: "Ajos", unit: "ud", stock: [["ud", 3]], content: typicalContent("Ajos") }],
+  );
+  check("salvo los de una cabeza de ajo, que la receta cuenta en dientes", ajo.suggestedQty === 2, ajo);
 }
 
 seccion("La misma leche que dio el plato por posible");
