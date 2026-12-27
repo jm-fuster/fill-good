@@ -35,11 +35,17 @@ const TOUCHES = [
 export function useLivePage({
   loadedAt,
   shows,
+  hasStepper = false,
   isOutdated,
 }: {
   /** Instante del servidor (ms) de ANTES de leer nada de lo que enseña. */
   loadedAt: number;
   shows: readonly SharedData[];
+  /**
+   * Tiene el «+» y el «−». Lo que se toca en ella ya se ve, y pedirla por eso movería las
+   * filas un momento después; solo cuenta al llegar de otra y al volver a la app.
+   */
+  hasStepper?: boolean;
   /**
    * Algo más por lo que ya no vale. Se mira al entrar y al volver, y no con cada
    * respuesta: si depende del reloj del móvil y está mal puesto, no pararía de pedirse.
@@ -48,9 +54,12 @@ export function useLivePage({
 }) {
   const refresh = useEffectEvent(useRefreshPages());
   const lastChange = useEffectEvent(() =>
-    shows.includes("pantry") ? lastQuantityChange() : 0,
+    shows.includes("pantry") && !hasStepper ? lastQuantityChange() : 0,
   );
-  const outdated = useEffectEvent(() => isOutdated?.() ?? false);
+  const outdated = useEffectEvent(
+    () =>
+      isOutdated?.() || (hasStepper && lastQuantityChange() > loadedAt) || false,
+  );
   const seenAt = useEffectEvent(() => seenFor(loadedAt, Date.now()));
   const page = useRef<ReturnType<typeof createFreshPage> | null>(null);
 

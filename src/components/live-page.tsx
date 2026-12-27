@@ -13,6 +13,7 @@ export function LivePage(props: {
   /** `nowMs()` ANTES de la primera consulta de la página. */
   loadedAt: number;
   shows: SharedData[];
+  hasStepper?: boolean;
 }) {
   useLivePage(props);
   return null;

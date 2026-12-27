@@ -100,7 +100,7 @@ export default async function InventarioPage({
 
   return (
     <PageContainer>
-      <LivePage loadedAt={loadedAt} shows={["pantry"]} />
+      <LivePage loadedAt={loadedAt} shows={["pantry"]} hasStepper />
       {jar ? null : <ScreenHeader title="Inventario" action={actions} />}
 
       {entries.length === 0 ? (
