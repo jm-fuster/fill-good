@@ -14,7 +14,7 @@ Desde el 26-dic-2026 el archivo tiene la identidad nueva. El de antes está en s
 | ◆ FUNDAMENTOS, de 00 a 07 | Marca, color, tipografía, espacio y formas, elevación y foco, movimiento, iconos y layout. |
 | ◆ COMPONENTES, de 01 a 06 | 45 componentes, con el nombre que tienen en el código. |
 | ◆ PATRONES | 50 piezas de las features (la fila de la lista, el plato del menú, la línea de un ticket…), con nombre en español. |
-| ◆ PANTALLAS | 136 pantallas en 13 secciones: 101 de móvil, 27 de escritorio y 8 en oscuro. Cada una lleva su identificador en `pluginData`, con la clave `pantalla`. |
+| ◆ PANTALLAS | 144 pantallas en 13 secciones: 109 de móvil, 27 de escritorio y 8 en oscuro. Cada una lleva su identificador en `pluginData`, con la clave `pantalla`. |
 | Playground, Propuestas | Para probar. |
 | Archivo | Lo que ya no vale y dos secciones de otro proyecto que no hay que tocar. |
 
