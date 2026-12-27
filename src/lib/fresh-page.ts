@@ -15,6 +15,10 @@
 export const STALE_MS = 30_000;
 /** Lo que se espera desde el último toque. */
 export const QUIET_MS = 1_500;
+/** Y desde el último cambio, que suele venir con más: un menú son catorce filas. */
+export const SETTLE_MS = 800;
+/** Lo más que se espera a que acaben de llegar. */
+export const SETTLE_MAX_MS = 4_000;
 /** Entre una petición y la siguiente. Si falla, cada vez el doble. */
 export const APART_MS = 3_000;
 /** Los intentos seguidos. Después, hasta que pase algo (volver, la red), se deja. */
@@ -46,6 +50,9 @@ export function createFreshPage({
   /** Puede haber cambiado algo sin que se sepa. */
   let doubted = false;
   let touchedAt = -Infinity;
+  /** El último cambio que ha llegado, y el primero de los que venían con él. */
+  let changedAt = -Infinity;
+  let burstAt = -Infinity;
   let askedAt = -Infinity;
   let failures = 0;
   let asking = false;
@@ -62,8 +69,11 @@ export function createFreshPage({
     if (stopped || asking || failures >= TRIES) return;
     if (!isBehind() || !isFree()) return;
     const wait =
-      Math.max(touchedAt + QUIET_MS, askedAt + APART_MS * 2 ** failures) -
-      now();
+      Math.max(
+        touchedAt + QUIET_MS,
+        Math.min(changedAt + SETTLE_MS, burstAt + SETTLE_MAX_MS),
+        askedAt + APART_MS * 2 ** failures,
+      ) - now();
     if (wait > 0) cancel = later(plan, wait);
     else void ask();
   }
@@ -100,6 +110,13 @@ export function createFreshPage({
       plan();
     },
     look,
+    /** Acaba de cambiar algo de la casa, sea o no de lo que enseña. */
+    changed() {
+      const at = now();
+      if (at - changedAt > SETTLE_MS) burstAt = at;
+      changedAt = at;
+      look();
+    },
     /** Lo que se ve es de hace rato, o se ha estado fuera. */
     doubt() {
       doubted = true;

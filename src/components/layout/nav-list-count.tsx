@@ -2,7 +2,6 @@
 
 import {
   createContext,
-  Suspense,
   use,
   useContext,
   useEffect,
@@ -11,15 +10,8 @@ import {
   useState,
 } from "react";
 
-import { fetchListBadgeAction } from "@/features/shopping-list/actions";
-import { useCoalescedHeal } from "@/features/shopping-list/use-coalesced-heal";
-import { useRealtimeList } from "@/features/shopping-list/use-realtime-list";
-
 /** Metadatos de la lista activa para el badge de la navbar. */
 export type NavListBadge = { listId: string | null; pendingCount: number };
-
-/** Agrupa una ráfaga de cambios en una sola relectura de la cuenta. */
-const BADGE_HEAL_MS = 400;
 
 /**
  * Nº de artículos pendientes (sin marcar) de la lista activa, para el badge de
@@ -28,7 +20,8 @@ const BADGE_HEAL_MS = 400;
  *
  *  · si hay delante una pantalla con la lista (`/lista`, el modo compra u Hoy),
  *    ella publica la cuenta exacta en cada toque: cero viajes al servidor;
- *  · si no, esta suscripción relee SOLO la cuenta cuando algo cambia.
+ *  · si no, una suscripción relee SOLO la cuenta cuando algo cambia
+ *    (`realtime-subscriptions.tsx`).
  *
  * Antes cualquier cambio de la lista disparaba un `router.refresh()` desde aquí,
  * y como esto vive en el shell, eso re-renderizaba en el servidor la pantalla
@@ -84,29 +77,16 @@ export function usePublishListCount(count: number): void {
 }
 
 /**
- * La suscripción Realtime necesita el `listId` ya resuelto; este puente se
- * suspende solo (fallback nulo) sin retener el resto del árbol.
+ * De qué lista es la cuenta y cómo cambiarla, para la suscripción que la mantiene.
+ * SUSPENDE hasta que llega la semilla.
  */
-function RealtimeBadgeBridge() {
+export function useNavListSource(): {
+  listId: string | null;
+  controls: BadgeControls | null;
+} {
   const seed = useContext(SeedContext);
-  const listId = seed ? use(seed).listId : null;
   const controls = useContext(ControlsContext);
-
-  const heal = useCoalescedHeal(async () => {
-    // Con una vista de la lista montada, la cuenta ya la publica ella.
-    if (!controls || controls.isClaimed()) return;
-    const badge = await fetchListBadgeAction();
-    controls.publish(badge.pendingCount);
-  });
-
-  // Suscripción app-wide con su propia clave de canal ("badge") para no chocar
-  // con la de la vista de /lista. Con listId vacío no se suscribe.
-  useRealtimeList(listId ?? "", {
-    channelKey: "badge",
-    onDelta: () => heal(BADGE_HEAL_MS),
-    onDesync: () => heal(BADGE_HEAL_MS),
-  });
-  return null;
+  return { listId: seed ? use(seed).listId : null, controls };
 }
 
 export function NavListCountProvider({
@@ -136,12 +116,7 @@ export function NavListCountProvider({
   return (
     <SeedContext.Provider value={badge}>
       <ControlsContext.Provider value={controls}>
-        <CountContext.Provider value={count}>
-          <Suspense>
-            <RealtimeBadgeBridge />
-          </Suspense>
-          {children}
-        </CountContext.Provider>
+        <CountContext.Provider value={count}>{children}</CountContext.Provider>
       </ControlsContext.Provider>
     </SeedContext.Provider>
   );

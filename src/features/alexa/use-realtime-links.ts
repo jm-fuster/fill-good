@@ -15,7 +15,7 @@ import { useSupabaseBrowser } from "@/lib/supabase/client";
  * Solo se escucha el INSERT (el momento «vinculado»). Las revocaciones salen de
  * la propia app, que ya revalida /ajustes/alexa por su cuenta.
  *
- * Mismo patrón que `useRealtimeList`: los tokens de Clerk caducan ~60 s, así que
+ * Mismo patrón que `useRealtimeChannel`: los tokens de Clerk caducan ~60 s, así que
  * hay que refrescar el auth de Realtime mientras la suscripción siga viva.
  */
 export function useRealtimeAlexaLinks(householdId: string) {

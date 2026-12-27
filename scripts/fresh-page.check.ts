@@ -5,7 +5,8 @@
  * Ninguna de las maneras de estropearlo da un error. Pedirla con un panel abierto se lleva
  * lo que se estaba haciendo. Pedirla debajo del dedo mueve las filas al tocarlas. Dar por
  * vista una cosa que llegó con la petición ya en camino deja la pantalla atrás hasta que
- * se cambia de sitio. Y comparar relojes que no son el mismo la pide sin parar.
+ * se cambia de sitio. Pedirla por cada fila la pide catorce veces al hacer un menú. Y
+ * comparar relojes que no son el mismo, sin parar.
  *
  * El reloj es simulado: aquí no se espera de verdad.
  */
@@ -13,6 +14,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
+  isOwnStep,
   lastQuantityChange,
   rememberQuantity,
 } from "@/features/inventory/quantity-store";
@@ -24,9 +26,18 @@ import {
   onPageFree,
   QUIET_MS,
   seenFor,
+  SETTLE_MAX_MS,
+  SETTLE_MS,
   STALE_MS,
   TRIES,
 } from "@/lib/fresh-page";
+import {
+  lastHomeChange,
+  noteHomeChange,
+  noteHomeGap,
+  onHomeNews,
+  type HomeChange,
+} from "@/lib/home-changes";
 
 let fallos = 0;
 function check(nombre: string, condicion: boolean, extra?: unknown) {
@@ -107,6 +118,11 @@ function pantalla({ desfaseBase = 0, vuelta = VUELTA } = {}) {
     pasan,
     /** Alguien cambia algo, con la hora de la base. */
     cambia: () => (casa.ultimo = servidor() + desfaseBase),
+    /** Y se sabe en el momento, por Realtime. */
+    llega() {
+      casa.ultimo = servidor() + desfaseBase;
+      page.changed();
+    },
   };
 }
 
@@ -167,6 +183,72 @@ seccion("Con algo a medias, o con el dedo encima");
   c.casa.libre = false;
   await c.pasan(60_000);
   igual("si se abre un panel mientras se esperaba, no sale", c.pedida, []);
+}
+
+seccion("Lo que cambia la otra persona mientras se mira");
+{
+  const a = pantalla();
+  await a.pasan(10_000);
+  a.llega();
+  igual("no se pide en el acto", a.pedida, []);
+  await a.pasan(60_000);
+  igual("sino cuando dejan de llegar cambios", a.pedida, [10_000 + SETTLE_MS]);
+
+  const b = pantalla();
+  await b.pasan(10_000);
+  for (let i = 0; i < 14; i += 1) {
+    b.llega();
+    await b.pasan(50);
+  }
+  await b.pasan(60_000);
+  igual("un menú entero la pide una vez", b.pedida, [
+    10_000 + 13 * 50 + SETTLE_MS,
+  ]);
+
+  const c = pantalla();
+  await c.pasan(10_000);
+  for (let i = 0; i < 20; i += 1) {
+    c.llega();
+    await c.pasan(500);
+  }
+  igual("si no paran de llegar, no se espera para siempre", c.pedida, [
+    10_000 + SETTLE_MAX_MS,
+    10_000 + SETTLE_MAX_MS + APART_MS,
+    10_000 + SETTLE_MAX_MS + 2 * APART_MS,
+  ]);
+  await c.pasan(60_000);
+  const antes = c.pedida.length;
+  c.llega();
+  await c.pasan(SETTLE_MS - 1);
+  igual("los del rato siguiente vuelven a esperarse", c.pedida.length, antes);
+  await c.pasan(60_000);
+  igual("y se piden", c.pedida.length, antes + 1);
+
+  const d = pantalla();
+  await d.pasan(10_000);
+  d.page.changed();
+  await d.pasan(60_000);
+  igual("lo que no enseña no la pide", d.pedida, []);
+
+  const e = pantalla();
+  await e.pasan(10_000);
+  e.page.touched();
+  e.llega();
+  await e.pasan(1_000);
+  e.page.touched();
+  await e.pasan(60_000);
+  igual("con el dedo encima, se espera a que se levante", e.pedida, [
+    11_000 + QUIET_MS,
+  ]);
+
+  const f = pantalla();
+  await f.pasan(10_000);
+  f.casa.libre = false;
+  f.llega();
+  await f.pasan(60_000);
+  f.casa.libre = true;
+  f.page.look();
+  igual("lo que llegó en segundo plano se ve al volver", f.pedida, [70_000]);
 }
 
 seccion("Lo que llega con la petición en camino");
@@ -309,6 +391,43 @@ seccion("Tener algo a medias");
   igual("quien se ha ido ya no se entera", avisos, 1);
 }
 
+seccion("Lo que se sabe por Realtime");
+{
+  const fila = (id: string, at: number, resto: Partial<HomeChange> = {}) =>
+    noteHomeChange({ what: "pantry", id, at, updatedAt: null, ...resto });
+  const noticias: string[] = [];
+  const deja = onHomeNews((n) => noticias.push(n));
+  igual("sin nada, nada", lastHomeChange(["pantry", "menu"]), 0);
+  fila("huevos", 300);
+  fila("leche", 200);
+  fila("cena", 900, { what: "menu" });
+  igual("de la despensa, lo último de la despensa", lastHomeChange(["pantry"]), 300);
+  igual("y del menú, lo del menú", lastHomeChange(["menu"]), 900);
+  igual("quien enseña las dos cosas, lo último", lastHomeChange(["pantry", "menu"]), 900);
+  igual(
+    "sin lo que ya se ve, lo siguiente",
+    lastHomeChange(["pantry"], (c) => c.id === "huevos"),
+    200,
+  );
+  fila("huevos", 400);
+  igual(
+    "de una fila cuenta su último cambio",
+    lastHomeChange(["pantry"], (c) => c.at === 400),
+    200,
+  );
+  noteHomeGap();
+  igual("se avisa de cada cambio, y de que falta por saber", noticias, [
+    "change",
+    "change",
+    "change",
+    "change",
+    "gap",
+  ]);
+  deja();
+  noteHomeGap();
+  igual("quien se ha ido no se entera", noticias.length, 5);
+}
+
 seccion("Lo que se toca en el inventario");
 {
   igual("sin tocar nada, nada", lastQuantityChange(), 0);
@@ -319,6 +438,10 @@ seccion("Lo que se toca en el inventario");
     lastQuantityChange(),
     Date.parse("2026-12-27T10:00:05.000Z"),
   );
+  check("lo de aquí se reconoce cuando vuelve", isOwnStep("a", "2026-12-27T10:00:05+00:00"));
+  check("y los toques anteriores a ese", isOwnStep("a", "2026-12-27T10:00:03+00:00"));
+  check("lo que otro cambia después, no", !isOwnStep("a", "2026-12-27T10:00:06+00:00"));
+  check("ni lo que no se ha tocado aquí", !isOwnStep("c", "2026-12-27T10:00:01+00:00"));
 }
 
 seccion("Qué pantallas van al día");

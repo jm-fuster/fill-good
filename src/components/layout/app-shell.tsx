@@ -5,6 +5,7 @@ import { AppSidebar } from "@/components/layout/app-sidebar";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { CommandPalette } from "@/components/layout/command-palette";
 import { NavListCountProvider } from "@/components/layout/nav-list-count";
+import { RealtimeBridge } from "@/components/layout/realtime-bridge";
 import { ReviewCards } from "@/components/layout/review-cards";
 import { ProductIconSpriteWarmup } from "@/components/product-icon-sprite-warmup";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -60,6 +61,9 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
               a propósito: cambiar de hogar lo remonta, y la visita queda
               anotada en la casa que se está viendo. */}
           <VisitPing />
+          {/* Se entera de lo que cambia la otra persona: la cuenta de la lista, la
+              despensa y el menú. */}
+          {household ? <RealtimeBridge householdId={household.id} /> : null}
           {/* Deja la lista lista para abrirse sin cobertura y envía lo que se
               apunte sin ella, esté uno donde esté. */}
           {household ? <ListSyncAgent householdId={household.id} /> : null}

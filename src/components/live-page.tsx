@@ -1,6 +1,7 @@
 "use client";
 
-import { useLivePage, type SharedData } from "@/hooks/use-live-page";
+import { useLivePage } from "@/hooks/use-live-page";
+import type { SharedData } from "@/lib/home-changes";
 
 /**
  * Va en las pantallas que enseñan la despensa o el menú, que los cambian varias personas:

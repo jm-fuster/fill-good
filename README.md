@@ -81,7 +81,7 @@ lateral y las hojas que suben desde abajo, diálogos centrados.
 - Next.js 16 con App Router, Server Components y Server Actions, sobre React 19
   y TypeScript.
 - Tailwind CSS 4 y shadcn/ui, con tokens semánticos para los dos temas.
-- Supabase: Postgres con Row Level Security por hogar, y Realtime para la lista.
+- Supabase: Postgres con Row Level Security por hogar, y Realtime para la lista, la despensa y el menú.
 - Clerk para la autenticación, conectado a Supabase con su integración nativa:
   las políticas de RLS evalúan el propio token de Clerk.
 - Vercel AI SDK con Gemini en el plan gratuito: 3.5 Flash-Lite para tickets y
@@ -181,7 +181,7 @@ defiende una regla que ni el compilador ni el lint pueden ver:
 | `check:sin-cuenta` | La lista de quien no tiene cuenta: que no se pierda nada al guardarla ni al pasarla a un hogar, y que se abra sin cobertura |
 | `check:sesion` | Lo que se le pregunta a Clerk: cuándo vale el dato que ya va en el token, que ese token se renueve si la IA tarda más de lo que dura, y que solo se ofrezca crear una cuenta, o dejar el correo en la lista de espera, si se puede |
 | `check:atras` | El «atrás» del móvil: que con un panel abierto lo cierre sin irse de la pantalla, que no haya uno que no haga nada y que no traiga otra vez la pantalla que se acaba de dejar ni el formulario ya guardado |
-| `check:refresco` | Cuándo se vuelve a pedir una pantalla con la despensa o el menú porque la otra persona ha podido cambiarlos: al volver a la app o a una guardada, y nunca con un panel abierto, con el dedo encima ni en bucle |
+| `check:refresco` | Cuándo se vuelve a pedir una pantalla con la despensa o el menú: si la otra persona cambia algo y al volver a la app o a una guardada, y nunca con un panel abierto, con el dedo encima ni en bucle |
 | `check:borradores` | Lo que se deja sin guardar en una receta o corrigiendo un ticket: que vuelva entero, que solo salga donde se dejó y que se vaya al guardarlo, al descartarlo y al cerrar sesión |
 | `check:guardas` | Server Actions reales: no pisan lo ya cocinado ni dan por hecha una escritura que no tocó nada; guardar dos veces lo mismo en la lista no lo duplica, lo comprado hoy no hereda la fecha de lo que se acabó y cada cosa vuelve a entrar donde se guarda; lo fresco de la compra anterior no se suma a la nueva si ya no podía quedar; la dieta que ya ha puesto alguien de casa no la pisa quien contesta después; lo que hace la IA no pisa lo que alguien haya cambiado mientras tanto, y si se corta la conexión ni se da por perdido ni se hace dos veces |
 | `check:menu` | Lo que sabe la IA antes de planificar, por qué se cambian los platos que lleven algo que se evita en casa y las reglas que reescriben la semana |

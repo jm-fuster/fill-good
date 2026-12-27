@@ -57,6 +57,12 @@ export function lastQuantityChange(): number {
   );
 }
 
+/** Si ese cambio de una fila ya se sabe aquí, porque es de su stepper. */
+export function isOwnStep(id: string, updatedAt: string): boolean {
+  const mine = confirmed.get(id);
+  return !!mine && Date.parse(mine.updatedAt) >= Date.parse(updatedAt);
+}
+
 /** Lo último confirmado de una fila, si es posterior a lo que traen los props. */
 function newerThan(entry: Row): Confirmed | null {
   const mine = confirmed.get(entry.id);

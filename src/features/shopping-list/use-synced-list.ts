@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 
+import { useSupabaseBrowser } from "@/lib/supabase/client";
 import { createListStore, type ListStore } from "./list-store";
 import type { ListItemRealtimeRow, SyncedItem } from "./list-sync";
 import type { ListView } from "./outbox";
@@ -69,7 +70,7 @@ export function useSyncedList<T extends SyncedItem>({
     return () => window.removeEventListener("online", onOnline);
   }, [list]);
 
-  useRealtimeList(listId, {
+  useRealtimeList(listId, useSupabaseBrowser(), {
     onDelta: list.onDelta,
     onDesync: () => list.heal(0),
   });

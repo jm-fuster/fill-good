@@ -23,7 +23,7 @@ type SupabaseModule = typeof import("@supabase/supabase-js");
  * no retrasa el tiempo real: la suscripción espera de todos modos a la sesión
  * de Clerk, que llega con su propio script bastante después de que este trozo
  * (precacheado por el service worker) esté listo. Y lo que pase antes de
- * suscribirse lo recupera la relectura de `subscribed` en `useRealtimeList`.
+ * suscribirse lo recupera la relectura de `subscribed` en `useRealtimeChannel`.
  */
 let loaded: SupabaseModule | null = null;
 let loading: Promise<SupabaseModule> | null = null;
