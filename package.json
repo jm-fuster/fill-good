@@ -89,7 +89,7 @@
     "eslint-config-next": "16.5.3",
     "eslint-plugin-jsx-a11y": "^6.10.2",
     "shadcn": "^4.24.1",
-    "supabase": "^2.122.1",
+    "supabase": "^3.8.0",
     "tailwindcss": "^4",
     "typescript": "^6"
   },
