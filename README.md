@@ -5,265 +5,295 @@
 <h1 align="center">Fill Good</h1>
 
 <p align="center">
-  Compra lo justo, ahorra más<br>
-  <a href="https://fillgood.jorgemolinafuster.com">fillgood.jorgemolinafuster.com</a>
+  Buy just what you need, save more<br>
+  <a href="https://fillgood.jorgemolinafuster.com"><strong>Open the app</strong></a> (in Spanish)<br>
+  <a href="README.es.md">Leer en español</a>
 </p>
 
-Fill Good es una app web instalable para llevar la casa entre varias personas:
-qué hay en la despensa y cuándo caduca, qué falta en la lista de la compra,
-cuánto costó cada cosa en cada súper y qué se come esta semana. La foto del
-ticket al salir del súper pone al día la despensa y el historial de precios de
-una vez.
+Fill Good is an installable web app for running a home with the people you live
+with: what's in the pantry and when it goes bad, what's missing from the shopping
+list, what each thing cost at each supermarket and what you're eating this week. A
+photo of the receipt on your way out of the store updates the pantry and the price
+history in one go.
 
-Está en producción desde julio de 2026. La interfaz está en español y se diseñó
-primero para el móvil; en escritorio, la barra inferior pasa a ser un panel
-lateral y las hojas que suben desde abajo, diálogos centrados.
+It has been live since July 2026. The interface is only in Spanish. Sign-up is
+closed for now, but you can try
+[the shopping list](https://fillgood.jorgemolinafuster.com/lista-sin-cuenta)
+without an account.
+
+**Who did what.** I'm [Jorge Molina Fuster](https://jorgemolinafuster.com), a
+product designer. I decided what to build, what to change and what to take out, and
+I corrected the screens by using them on my phone. Claude Code wrote the code and
+made the product drawings, which is why almost every commit carries both signatures.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/capturas/escritorio-oscuro.png">
-  <img src="docs/capturas/escritorio-claro.png" alt="Portada de Fill Good en escritorio: una jarra medidora con el titular «Compra lo justo, ahorra más» y seis productos que se tocan; con dos ya en el carro, el líquido llega a la marca del 2">
+  <img src="docs/capturas/escritorio-claro.png" alt="Fill Good's landing page on desktop: a measuring jug with the headline “Compra lo justo, ahorra más” (buy just what you need, save more) and six products you can tap; with two already in the cart, the liquid reaches the 2 mark">
 </picture>
 
-## Qué hace
+## What it does
 
-- Se abre en Hoy: qué se come, qué conviene gastar y qué falta por comprar, para
-  contestar a un toque. Si no hay nada planificado, propone platos con lo que hay
-  en casa.
-- Haces una foto del ticket (o subes el PDF, o lo compartes desde otra app) y
-  Gemini lo convierte en productos con cantidad y precio. Lo revisas, lo
-  confirmas y entra en la despensa y en el historial de precios. Los nombres que
-  corriges se recuerdan para el siguiente ticket.
-- La despensa marca con un semáforo lo que caduca y, de lo fresco sin fecha,
-  calcula lo que suele aguantar desde el día de la compra. Si activas las
-  notificaciones, avisa por la mañana de lo que toca gastar. Una vez por semana
-  pregunta por un máximo de ocho productos que llevan tiempo sin tocarse, porque
-  fuera de los tickets y del modo cocinado nadie apunta el yogur que se come.
-- Con lo que hay en la despensa dice qué platos salen ya y a cuáles les falta una
-  cosa, sin IA. En una casa recién creada, la cuenta sube mientras marcas lo que
-  tienes en la cocina.
-- La lista de la compra se comparte con toda la casa y los cambios llegan al
-  momento a todos los móviles. Tiene modo compra y sugiere lo que se está
-  acabando. Se puede escribir «leche, pan y huevos» seguido o pegar la que te han
-  mandado y, si va al súper alguien sin la app, se le manda por WhatsApp.
-- Para la lista no hace falta cuenta. Se guarda en el navegador, se ordena por
-  pasillos, se abre sin cobertura y, al crear el hogar, pasa a la suya.
-- Cada compra queda en el historial del producto, súper a súper, y la app señala
-  dónde sale más barato. El perfil enseña el gasto del mes frente al presupuesto
-  del hogar, y el día 1 un aviso lleva al resumen del mes que acaba de cerrarse.
-- Gemini propone el menú de la semana con el recetario del hogar, lo que hay en
-  casa y lo que ya está en la lista, y respeta reglas del tipo «lentejas al
-  menos una vez por semana». La app calcula lo que cuesta la semana, avisa si un
-  plato lleva algo que en esa casa no se come y apunta en la lista lo que falta.
-- Las recetas se escriben, se pegan enteras o se traen de otra web con solo pegar
-  su enlace, sin IA. La ficha de cada una dice qué hay en casa, qué falta y qué
-  alérgenos llevan sus ingredientes, y desde ella se pone en un día del menú.
-  Tienen modo cocinado: paso a paso, con temporizadores sacados del propio texto,
-  y al terminar propone qué descontar de la despensa. La IA rellena las
-  cantidades y los pasos que falten.
-- Un hogar se comparte con un código de invitación, y una misma persona puede
-  estar en varios.
-- La skill de Alexa, de momento en modo desarrollo, lleva la despensa sin tocar
-  el móvil: «Alexa, dile a mi despensa que reste dos yogures».
-- Antes de mandar nada a Gemini, la app pide consentimiento, porque en el plan
-  gratuito Google puede revisar lo que recibe y entrenar con ello. De las fotos
-  se quitan antes los metadatos, ubicación incluida. Los datos se pueden
-  exportar y la cuenta se borra desde los ajustes.
+- **Today.** The app opens here: what's for dinner, what to use up soon and what's
+  left to buy, each answered in one tap. If nothing is planned, it suggests dishes
+  from what's at home.
+- **Receipts.** You take a photo of the receipt (or upload the PDF, or share it from
+  another app) and Gemini turns it into products with quantities and prices. You
+  check it, confirm it, and it goes into the pantry and the price history. The names
+  you correct are remembered for the next receipt.
+- **Pantry.** The color of each product tells you what's urgent, and for fresh food
+  with no date the app works out how long it usually keeps from the day you bought
+  it. If you turn on notifications, it tells you in the morning what to use up. Once
+  a week it asks about eight products at most that nobody has touched in a while,
+  because outside of receipts and cooking mode nobody logs the yogurt they eat.
+- **What you can cook.** From what's in the pantry, it says which dishes are ready
+  to make and which are one ingredient short, with no AI. In a brand-new home, the
+  count goes up as you check off what's in your kitchen.
+- **Shopping list.** The whole household shares it, and changes reach every phone
+  right away. It has a shopping mode and suggests what's running out. You can type
+  “milk, bread and eggs” in one go or paste a list someone sent you, and if whoever
+  is going to the store doesn't have the app, you send it over WhatsApp. It also
+  works without an account: it's saved in the browser, sorted by aisle, opens
+  offline and, when you create your home, becomes the home's list.
+- **Prices.** Every purchase stays in the product's history, store by store, and the
+  app points out where it's cheapest. The profile shows the month's spending against
+  the budget, and on the 1st a notification takes you to the summary of the month
+  that just closed.
+- **Weekly menu.** Gemini puts it together from the household's recipes, what's in
+  the pantry and what's already on the list, and it follows rules like “lentils at
+  least once a week.” The app works out what the week costs, warns you if a dish has
+  something that home doesn't eat and adds what's missing to the list.
+- **Recipes.** You write them, paste them whole or bring them in from another site
+  with just the link, with no AI. Each one shows what's at home, what's missing and
+  which allergens its ingredients have, and you can put it on a day of the menu from
+  there. There's a cooking mode, step by step, with timers taken from the text itself,
+  and at the end it suggests what to take out of the pantry. The AI fills in any
+  missing quantities and steps.
+- **More than one person.** You share a home with a link, and one person can be in
+  several.
+- **Alexa.** “Alexa, tell my pantry to take away two yogurts” (in Spanish). For now it
+  only works on my own speakers, because the skill is in development mode.
+- **Privacy.** The app asks for permission before sending anything to Gemini. It uses
+  the free tier and, for people in the European Economic Area, Google's terms
+  rule out using what it receives to improve its products. Metadata, location included,
+  is stripped from photos first. You can export your data, and you can delete your
+  account from the settings.
+
+## The design
+
+The name is taken literally: every product is a container, and the liquid says how
+much is left. Three rules come from that.
+
+- **The drawing is the amount.** Full is the most there has been since the last
+  shopping trip, so you know how much is left before you read anything. Under it,
+  words say it for anyone who can't see it.
+- **Color only warns.** Yellow while there's no rush, orange if you should use it
+  soon and red if it's past its date. There's no color per category: with red fruit
+  and green vegetables, the yogurt that expires tomorrow wouldn't stand out.
+- **Using something is one tap.** Making the drawing go down bit by bit took three
+  taps per carton. A nicer drawing isn't worth two extra taps.
+
+Everything is shaped like a glass, almost straight at the top and round at the
+bottom, and the 208 drawings were made for the app.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/capturas/movil-oscuro.png">
-  <img src="docs/capturas/movil-claro.png" alt="Tres pantallas de la portada en el móvil: el titular con los productos de la lista, el dibujo de una botella de aceite que se va vaciando junto a lo que está a punto de caducar, y el historial de precios del aceite de oliva">
+  <img src="docs/capturas/movil-claro.png" alt="Three screens of the landing page on a phone: the headline with the products on the list, the drawing of an oil bottle emptying next to what's about to expire, and the price history of olive oil">
 </picture>
 
-<sub>Capturas de la portada pública, con datos de ejemplo. Menos la lista de la compra, el resto de la app necesita cuenta.</sub>
+<sub>Screenshots of the public landing page, with sample data. Except for the shopping list, the rest of the app needs an account.</sub>
+
+The design system was there on day one, before any feature: colors named for what they
+mean and not for how they look, two themes, 44 px buttons and AA contrast. The live
+sample is at `/styleguide` when you run the app locally, and the rules are at the top
+of [AGENTS.md](AGENTS.md).
 
 ## Stack
 
-- Next.js 16 con App Router, Server Components y Server Actions, sobre React 19
-  y TypeScript.
-- Tailwind CSS 4 y shadcn/ui, con tokens semánticos para los dos temas.
-- Supabase: Postgres con Row Level Security por hogar, y Realtime para la lista, la despensa y el menú.
-- Clerk para la autenticación, conectado a Supabase con su integración nativa:
-  las políticas de RLS evalúan el propio token de Clerk.
-- Vercel AI SDK con Gemini en el plan gratuito: 3.5 Flash-Lite para tickets y
-  menús, Helium para recetas (Flash-Lite de relevo si falla o tarda más de 25 s). El
-  modelo de cada tarea se cambia con una variable de entorno.
-- Serwist para la PWA (instalación, la lista de la compra sin conexión y
-  compartir tickets desde otras apps) y Web Push para los avisos.
-- Vercel y Supabase en Fráncfort, con Vercel Cron para los avisos de caducidad y
-  el resumen mensual.
+- Next.js 16 with the App Router, Server Components and Server Actions, on React 19
+  and TypeScript.
+- Tailwind CSS 4 and shadcn/ui, with semantic tokens for both themes.
+- Supabase: Postgres with Row Level Security per household, and Realtime for the
+  list, the pantry and the menu.
+- Clerk for authentication, connected to Supabase through its native integration:
+  the RLS policies evaluate Clerk's own token.
+- Vercel AI SDK with Gemini on the free tier: 3.5 Flash-Lite for receipts and menus,
+  Helium for recipes (Flash-Lite steps in if it fails or takes more than 25 s). The
+  model for each task can be changed with an environment variable.
+- Serwist for the PWA (installing it, the shopping list offline and sharing receipts
+  from other apps) and Web Push for notifications.
+- Vercel and Supabase in Frankfurt, with Vercel Cron for the expiry alerts and the
+  monthly summary.
 
-Las lecturas van en Server Components y las escrituras en Server Actions, menos
-las de la lista de la compra, que tienen que aguantar sin cobertura, y lo que
-escribe la IA, que tarda hasta un minuto. Toda consulta a una tabla con
-`household_id` filtra además por el hogar activo: la RLS solo comprueba que eres
-miembro, y quien está en dos hogares vería las filas de los dos mezcladas.
+Reads go through Server Components and writes through Server Actions, except the
+shopping list's, which have to survive without signal, and whatever the AI writes,
+which takes up to a minute. Every query to a table with a `household_id` also filters
+by the active home: RLS only checks that you're a member, and someone in two homes
+would see the rows of both mixed together.
 
-## Algunas decisiones
+## A few technical decisions
 
-**El calendario es el de España, corra donde corra el código.** El servidor está
-en UTC y el móvil en Madrid. Mientras cada uno leyó su propio reloj, entre las
-00:00 y las 02:00 las pantallas se contradecían: la interfaz ofrecía «Lo
-cocinamos» y la acción respondía que ese día todavía no había pasado. Ahora
-todas las fechas salen de `src/lib/dates.ts`, y `npm run check:fechas` lo
-comprueba en UTC, Madrid y Nueva York, porque en un portátil español el fallo
-no existe. Rompiendo la función a propósito, salen 0 fallos en Madrid y 11 en
-UTC.
+**The calendar is Spain's, wherever the code runs.** The server is on UTC and the
+phone is in Madrid. While each one read its own clock, between midnight and 2 a.m.
+the screens contradicted each other: the interface offered “We cooked it” and the
+action answered that the day hadn't happened yet. Now every date comes from
+`src/lib/dates.ts`, and `npm run check:fechas` tests it in UTC, Madrid and New York,
+because on a laptop in Spain the bug doesn't exist. Breaking the function on purpose
+gives 0 failures in Madrid and 11 in UTC.
 
-**Un `export type` tumbó toda la IA en producción.** En un módulo
-`"use server"`, Next.js trata cada exportación como una acción, y un
-`export type { X };` sin `from` apunta a algo que TypeScript ya ha borrado. El
-módulo muere al evaluarse y se lleva por delante todas las acciones de las
-páginas que lo importan. `tsc`, el lint y `next build` lo dieron por bueno,
-porque el módulo no se evalúa hasta que alguien pulsa un botón. Desde entonces
-`npm run check:acciones` va en el CI.
+**An `export type` took down all the AI in production.** In a `"use server"` module,
+Next.js treats every export as an action, and an `export type { X };` with no `from`
+points to something TypeScript has already erased. The module dies when it's
+evaluated and takes every action on the pages that import it with it. `tsc`, the
+linter and `next build` were all fine with it, because the module isn't evaluated
+until someone presses a button. `npm run check:acciones` has been in CI ever since.
 
-**La lista de la compra es del cliente.** Con dos personas cambiándola a la vez,
-recargar la ruta en cada cambio daba tirones y resucitaba cosas, como la
-respuesta tardía del servidor que devolvía lo que acababas de quitar. El
-servidor manda cambios de una fila, las instantáneas completas se funden con las
-reglas de `list-sync.ts` y `npm run check:lista` reproduce las carreras que
-rompían la lista.
+**The shopping list belongs to the client.** With two people changing it at once,
+reloading the route on every change made it stutter and brought things back, like the
+late server response that returned what you had just taken off. The server sends
+one-row changes, full snapshots are merged with the rules in `list-sync.ts`, and
+`npm run check:lista` replays the races that used to break the list.
 
-**Y funciona sin cobertura.** En un supermercado la red va y viene, y cada toque
-que fallaba desmarcaba lo que acababas de coger. Ahora se apunta en el móvil y se
-envía cuando se puede. Sin red no hay forma de saber si un envío llegó, así que
-repetirlo no puede cambiar nada: se manda «cantidad 3» y no «suma 1», y el id de
-cada fila nueva lo pone el móvil. Va por una ruta propia y no por Server Actions,
-porque Next las pone en cola y una que no contesta retiene a las demás.
+**And it works without signal.** In a supermarket the network comes and goes, and
+every tap that failed unchecked what you had just picked up. Now it's saved on the
+phone and sent when possible. Offline there's no way to know whether something
+arrived, so sending it again can't change anything: it sends “quantity 3” and not
+“add 1,” and the phone sets the id of each new row. It goes through its own route and
+not through Server Actions, because Next queues those and one that doesn't answer
+holds up the rest.
 
-**Bloquear el móvil no estropea lo que está haciendo la IA.** Leer un ticket o
-montar la semana puede tardar un minuto. Bastaba con apagar la pantalla para que
-la app dijera «No se pudo leer el ticket» de uno que el servidor estaba acabando,
-y quien lo repetía lo tenía dos veces. Ahora el id lo pone el móvil y, si se
-corta la conexión, pregunta por él hasta que está. Mientras tanto se puede seguir
-usando la app.
+**Locking your phone doesn't ruin what the AI is doing.** Reading a receipt or
+putting a week together can take a minute. Turning off the screen was enough for the
+app to say it couldn't read a receipt the server was about to finish, and anyone who
+tried again ended up with it twice. Now the phone sets the id and, if the connection
+drops, it keeps asking for it until it's there. You can use the app in the meantime.
 
-**Un cambio de modelo se mide antes de hacerlo.** `npm run compare:menu` genera
-semanas reales con varios modelos, con el mismo prompt y el schema de
-producción, y las puntúa con el código del repo, sin que ningún modelo juzgue a
-otro. En agosto de 2026, Gemini 3.6 Flash empató con 3.5 en todo lo que se
-podía contar, pero tardó entre 35 y 105 segundos por menú frente a 31–38, y la
-Server Action corta a los 60. Se quedó 3.5. De paso salieron tres fallos del
-prompt, dos de ellos tapados por un rescate silencioso. En diciembre Google
-redirigió 3.5 Flash a 3.6 y la mayoría de los menús dejaron de llegar a tiempo;
-al medir otra vez, 3.5 Flash-Lite entregó cinco de cinco.
+**A model change is measured before it's made.** `npm run compare:menu` generates
+real weeks with several models, using the same prompt and the production schema, and
+scores them with the repo's own code, with no model judging another. In August 2026,
+Gemini 3.6 Flash tied with 3.5 on everything that could be counted, but it took 35 to
+105 seconds per menu against 31–38, and the Server Action cuts off at 60. It stayed on
+3.5. Three prompt bugs turned up along the way, two of them hidden by a silent
+fallback. In December Google redirected 3.5 Flash to 3.6 and most menus stopped
+arriving in time; measured again, 3.5 Flash-Lite delivered five out of five.
 
-**El nombre de una línea de ticket es la clave con la que se reconoce el
-producto.** Con el peso y el importe dentro, 119 de los 125 nombres aprendidos
-de un hogar no podían volver a coincidir nunca. `src/lib/receipt-label.ts`
-recorta lo que añade la báscula y deja el gramaje del nombre comercial
-(`ESPIRALES 500G` se queda, `0,990 kg x 2,29 €/kg` se va), y
-`npm run check:rotulos` lo fija con líneas reales de Mercadona, Alipende y
-tickets en catalán.
+**The name on a receipt line is the key that identifies the product.** With the weight
+and the price inside it, 119 of the 125 names one household had taught the app could
+never match again. `src/lib/receipt-label.ts` trims what the scale adds and keeps the
+size in the commercial name (`ESPIRALES 500G` stays, `0,990 kg x 2,29 €/kg` goes), and
+`npm run check:rotulos` pins it down with real lines from Mercadona, Alipende and
+receipts in Catalan.
 
-[AGENTS.md](AGENTS.md) cuenta el porqué de estas y del resto de reglas, con los
-fallos que las motivaron.
+[AGENTS.md](AGENTS.md) explains these and the rest of the rules, with the bugs that
+led to them. It's in Spanish, like the rest of the documentation.
 
-## Calidad
+## Quality
 
-Cada push a `main` y cada pull request pasan por tres trabajos de CI: lint y
-tipos, comprobaciones de reglas, y build de producción con presupuesto de
-bundle.
+Every push to `main` and every pull request goes through three CI jobs: linting and
+types, rule checks, and a production build with a bundle budget.
 
-El lint lleva `jsx-a11y` en modo estricto y no admite ni un aviso, así que una
-regresión de accesibilidad rompe el CI. Lo que el lint no ve de WCAG 2.2 AA (el
-foco, el contraste real en los dos temas, los objetivos táctiles de 44 px) se
-revisa a mano.
+The linter runs `jsx-a11y` in strict mode and doesn't allow a single warning, so an
+accessibility regression breaks CI. What a linter can't see of WCAG 2.2 AA (focus, real
+contrast in both themes, 44 px touch targets) is checked by hand.
 
-Las comprobaciones `check:*` ejecutan el TypeScript del repo con Supabase y
-Clerk falseados, sin base de datos ni credenciales, y tardan segundos. Cada una
-defiende una regla que ni el compilador ni el lint pueden ver:
+The `check:*` scripts run the repo's TypeScript with Supabase and Clerk faked, with no
+database or credentials, and take seconds. Each one defends a rule that neither the
+compiler nor the linter can see.
 
-| Comprobación | Qué defiende |
+<details>
+<summary>The checks, one by one</summary>
+
+| Check | What it defends |
 | --- | --- |
-| `check:fechas` | El calendario español, ejecutado en tres zonas horarias |
-| `check:lista` | La lista compartida frente a respuestas tardías, cambios cruzados y cobertura que va y viene, cómo se lee lo que se escribe o se pega en ella y el texto con el que se manda por WhatsApp |
-| `check:sin-cuenta` | La lista de quien no tiene cuenta: que no se pierda nada al guardarla ni al pasarla a un hogar, y que se abra sin cobertura |
-| `check:sesion` | Lo que se le pregunta a Clerk: cuándo vale el dato que ya va en el token, que ese token se renueve si la IA tarda más de lo que dura, y que solo se ofrezca crear una cuenta, o dejar el correo en la lista de espera, si se puede |
-| `check:atras` | El «atrás» del móvil: que con un panel abierto lo cierre sin irse de la pantalla, que no haya uno que no haga nada y que no traiga otra vez la pantalla que se acaba de dejar ni el formulario ya guardado |
-| `check:refresco` | Cuándo se vuelve a pedir una pantalla con la despensa o el menú: si la otra persona cambia algo y al volver a la app o a una guardada, y nunca con un panel abierto, con el dedo encima ni en bucle |
-| `check:borradores` | Lo que se deja sin guardar en una receta o corrigiendo un ticket: que vuelva entero, que solo salga donde se dejó y que se vaya al guardarlo, al descartarlo y al cerrar sesión |
-| `check:guardas` | Server Actions reales: no pisan lo ya cocinado ni dan por hecha una escritura que no tocó nada; guardar dos veces lo mismo en la lista no lo duplica, lo comprado hoy no hereda la fecha de lo que se acabó y cada cosa vuelve a entrar donde se guarda; lo fresco de la compra anterior no se suma a la nueva si ya no podía quedar; la dieta que ya ha puesto alguien de casa no la pisa quien contesta después; lo que hace la IA no pisa lo que alguien haya cambiado mientras tanto, y si se corta la conexión ni se da por perdido ni se hace dos veces |
-| `check:menu` | Lo que sabe la IA antes de planificar, por qué se cambian los platos que lleven algo que se evita en casa y las reglas que reescriben la semana |
-| `check:evita` | Lo que no se come en casa: qué es cada alimento según su nombre, cómo se lee lo escrito en «Evitar ingredientes», qué platos lo llevan y qué alérgenos tiene cada uno |
-| `check:aguanta` | Cuánto se dice que aguanta lo fresco sin fecha, y que nunca se dé por caducado |
-| `check:platos` | Qué platos salen con la despensa, sin contar con lo que puede que ya no quede, y qué producto vale por otro, que el botón prometa lo que luego enseña la pantalla y que las recetas del pack digan cómo se hacen |
-| `check:hoy` | Lo que propone la primera pantalla: qué gastar y en qué orden, cuándo preguntar qué se come, que diga lo mismo que la lista y qué semana toca planificar según el día |
-| `check:cocinado` | Cuánto se descuenta de la despensa al cocinar y cuánto entra al comprar, en qué unidad, y lo que suele pesar o traer cada cosa |
-| `check:cocina` | El modo cocinado: por dónde se retoma, qué ofrece al terminar y qué tiempos detecta |
-| `check:repaso` | Por qué productos pregunta el repaso semanal de despensa, qué puede que ya no quede en casa, cuándo está parada la despensa entera y cuánto aguanta lo que se deja a medio marcar |
-| `check:motivos` | Con qué cuenta la lista que hay en casa, el texto que explica por qué se sugiere algo y cuánto se propone apuntar |
-| `check:rotulos` | La clave con la que se reconocen los nombres de los tickets |
-| `check:ticket` | La revisión de un ticket: qué se reconoce al leerlo, que un producto nuevo no sea una decisión, por qué parecidos se pregunta y que lo que se lee sea lo que entra |
-| `check:receta-ia` | Que la IA complete cantidades sin renombrar los ingredientes |
-| `check:receta-pegada` | Cómo se lee una receta copiada de una web o de un mensaje, y a qué campo va cada cosa |
-| `check:receta-enlace` | Pegar el enlace de una receta: a qué direcciones se deja ir al servidor, qué líneas de la página son la receta y cómo queda el formulario |
-| `check:alexa` | El estado de la conversación con Alexa |
-| `check:acciones` | Que un módulo `"use server"` solo exporte acciones |
-| `check:fallos` | Lo que se apunta cuando algo falla: que no lleve nada de nadie, que un registro caído no rompa nada y cuándo se manda un aviso |
-| `check:copias` | Las copias de la base: que solo las abra quien tiene la clave, que una copia a medias no se dé por buena y el SQL con el que se recupera |
+| `check:fechas` | Spain's calendar, run in three time zones |
+| `check:lista` | The shared list against late responses, crossed changes and patchy signal, how it reads what you type or paste, and the text it's sent with over WhatsApp |
+| `check:sin-cuenta` | The list of someone without an account: that nothing is lost when it's saved or handed over to a home, and that it opens offline |
+| `check:sesion` | What Clerk gets asked: when the data already in the token is good enough, that the token is renewed if the AI outlasts it, and that creating an account, or leaving your email on the waitlist, is only offered when it's possible |
+| `check:atras` | The phone's back button: that it closes an open panel without leaving the screen, that it never does nothing, and that it doesn't bring back the screen you just left or a form you already saved |
+| `check:refresco` | When a pantry or menu screen is fetched again: when the other person changes something and when you come back to the app, and never with a panel open, a finger on the screen or in a loop |
+| `check:borradores` | What you leave unsaved in a recipe or while correcting a receipt: that it comes back whole, only where you left it, and goes away when you save it, discard it or sign out |
+| `check:guardas` | Real Server Actions: they don't overwrite what's already cooked or report a write that touched nothing; saving the same thing twice doesn't duplicate it, what's bought today doesn't inherit the date of what ran out, and each thing goes back where it's kept; fresh food from the last shopping trip isn't added to the new one if it can't still be there; the diet someone at home already set isn't overwritten by whoever answers later; what the AI does doesn't overwrite what someone changed in the meantime and, if the connection drops, it's neither given up for lost nor done twice |
+| `check:menu` | What the AI knows before planning, why dishes with something the home avoids are swapped, and the rules that rewrite the week |
+| `check:evita` | What isn't eaten at home: what each food is from its name, how “ingredients to avoid” is read, which dishes contain it and which allergens each one has |
+| `check:aguanta` | How long it says undated fresh food keeps, and that it never calls it expired |
+| `check:platos` | Which dishes you can make from the pantry, not counting what may be gone, which product can stand in for another, that the button promises what the screen then shows, and that the built-in recipes say how to make them |
+| `check:hoy` | What the first screen suggests: what to use up and in which order, when to ask what you're eating, that it agrees with the list, and which week to plan depending on the day |
+| `check:cocinado` | How much comes out of the pantry when you cook and how much goes in when you shop, in which unit, and what each thing usually weighs or holds |
+| `check:cocina` | Cooking mode: where it picks up, what it offers at the end and which times it detects |
+| `check:repaso` | Which products the weekly pantry review asks about, what may be gone, when the whole pantry has gone quiet, and how long a half-finished review lasts |
+| `check:motivos` | What the list counts as being at home, the text that explains why something is suggested, and how much it suggests adding |
+| `check:rotulos` | The key that identifies receipt names |
+| `check:ticket` | Reviewing a receipt: what gets recognized when it's read, that a new product isn't a decision, which lookalikes it asks about, and that what's read is what goes in |
+| `check:receta-ia` | That the AI fills in quantities without renaming the ingredients |
+| `check:receta-pegada` | How a recipe copied from a site or a message is read, and which field each part goes to |
+| `check:receta-enlace` | Pasting a recipe link: which addresses the server is allowed to visit, which lines of the page are the recipe, and how the form ends up |
+| `check:alexa` | The state of a conversation with Alexa |
+| `check:acciones` | That a `"use server"` module only exports actions |
+| `check:fallos` | What gets logged when something fails: that it carries nobody's data, that a logging outage doesn't break anything, and when an alert is sent |
+| `check:copias` | The database backups: that only whoever has the key can open them, that half a backup never passes for a good one, and the SQL that restores it |
+| `check:nivel` | How high the liquid goes in each product and which drawing each name gets |
+| `check:adivina` | The icon for each product, with real names |
+| `check:iconos` | That the drawings the app uses come from the originals |
 
-`check:bundle` compara con un presupuesto el JavaScript que comparten todas las
-rutas y el de cada layout, y `check:legal` impide desplegar los textos legales
-sin los datos del responsable.
+</details>
 
-Antes de cualquier `git push` que lance Claude Code, un hook ejecuta el build de
-producción con esas comprobaciones y bloquea la subida si falla, porque `main`
-despliega directo a producción.
+`check:bundle` compares the JavaScript shared by every route, and each layout's, against
+a budget, and `check:legal` stops the legal texts from being deployed without the owner's
+details.
 
-Fuera de la app, dos tareas programadas en un repositorio privado hacen cada noche
-una copia cifrada de la base y avisan por correo cuando algo falla
-([cómo funcionan y cómo se recupera algo](docs/copias-y-avisos.md)).
+Before any `git push` that Claude Code makes, a hook runs the production build with those
+checks and blocks the push if it fails, because `main` deploys straight to production.
 
-## Estructura
+Outside the app, two scheduled jobs in a private repository make an encrypted copy of the
+database every night and send an email when something fails
+([how they work and how to recover something](docs/copias-y-avisos.md), in Spanish).
+
+## Structure
 
 ```
-src/app/                  Rutas (App Router); (app)/ es la parte con sesión
-src/features/<feature>/   components/, actions.ts, queries.ts y schemas.ts
-src/components/           UI compartida; ui/ son los componentes de shadcn
-src/lib/                  Clientes de Supabase, IA, fechas, medición de uso…
-supabase/migrations/      Esquema, políticas de RLS y funciones
-scripts/                  Las comprobaciones check:* y utilidades
-docs/                     Skill de Alexa, copias y avisos, especificaciones y planes cerrados
+src/app/                  Routes (App Router); (app)/ is the signed-in part
+src/features/<feature>/   components/, actions.ts, queries.ts and schemas.ts
+src/components/           Shared UI; ui/ holds the shadcn components
+src/lib/                  Supabase clients, AI, dates, usage tracking…
+supabase/migrations/      Schema, RLS policies and functions
+scripts/                  The check:* scripts and utilities
+docs/                     Alexa skill, backups and alerts, specs and finished plans
 ```
 
-## Ejecutarlo en local
+## Running it locally
 
-El repo está publicado para enseñarlo, pero se puede arrancar. Hace falta
-Node 24 y cuentas gratuitas en Supabase, Clerk y
-[Google AI Studio](https://aistudio.google.com/apikey).
+The repo is public to be shown, but you can run it. You need Node 24 and free accounts
+on Supabase, Clerk and [Google AI Studio](https://aistudio.google.com/apikey).
 
 ```bash
 npm ci
-cp .env.example .env.local        # cada variable lleva su explicación
+cp .env.example .env.local        # every variable is explained there, in Spanish
 npx supabase login
-npx supabase link --project-ref <tu-proyecto>
-npx supabase db push              # aplica las migraciones
+npx supabase link --project-ref <your-project>
+npx supabase db push              # applies the migrations
 npm run dev
 ```
 
-Clerk se conecta a Supabase como proveedor externo de autenticación
-([guía de Supabase](https://supabase.com/docs/guides/auth/third-party/clerk)).
-Las notificaciones y Alexa son opcionales: sin sus variables quedan apagadas. La
-skill tiene su propia guía en [docs/alexa](docs/alexa/README.md).
+Clerk connects to Supabase as a third-party auth provider
+([Supabase's guide](https://supabase.com/docs/guides/auth/third-party/clerk)).
+Notifications and Alexa are optional: without their variables they stay off. The skill
+has its own guide in [docs/alexa](docs/alexa/README.md), in Spanish.
 
-## Documentación
+## Documentation
 
-[AGENTS.md](AGENTS.md) es la documentación técnica: convenciones, reglas del
-sistema de diseño y qué vigila cada comprobación. Es también la guía que lee
-Claude Code, con el que se desarrolla el proyecto. En `docs/historico/` quedan
-los planes ya ejecutados, como registro de cómo se decidió cada cosa.
+[AGENTS.md](AGENTS.md) is the technical documentation: conventions, the design system's
+rules and what each check watches. It's also what Claude Code reads before touching
+anything. The plans already carried out are kept in `docs/historico/`, as a record of how
+each thing was decided. All of it is in Spanish.
 
-## Licencia
+## License
 
-El repositorio es público para que se pueda leer, pero no tiene licencia de
-uso: todos los derechos reservados ([LICENSE](LICENSE)). Sí puedes clonarlo y
-arrancarlo en tu equipo para evaluarlo o proponer cambios, sin desplegarlo para
-otros ni redistribuirlo.
+The repository is public so it can be read, but it has no license for use: all rights
+reserved ([LICENSE](LICENSE)). You may clone it and run it on your own machine to evaluate
+it or propose changes, without deploying it for others or redistributing it.
 
-Los dibujos de los productos están hechos para la app y viven en
-`assets/nivel/`. Los del aspecto anterior, que se puede volver a poner en Ajustes,
-son de [Fluent Emoji](https://github.com/microsoft/fluentui-emoji), de Microsoft,
-con licencia MIT, salvo 55 propios en `assets/product-icons/`. Sus avisos de
-licencia, y los de los componentes de shadcn/ui, están en
+The product drawings were made for the app and live in `assets/nivel/`. The ones from the
+previous look, which can be turned back on in the settings, are
+[Fluent Emoji](https://github.com/microsoft/fluentui-emoji), by Microsoft, under the MIT
+license, except for 55 of our own in `assets/product-icons/`. Their license notices, and
+those of the shadcn/ui components, are in
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
