@@ -269,7 +269,7 @@ npm ci
 cp .env.example .env.local        # every variable is explained there, in Spanish
 npx supabase login
 npx supabase link --project-ref <your-project>
-npx supabase db push              # applies the migrations
+npx supabase db push --remote     # applies the migrations
 npm run dev
 ```
 

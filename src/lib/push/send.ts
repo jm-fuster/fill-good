@@ -1,6 +1,6 @@
 import "server-only";
 
-import webpush from "web-push";
+import { sendNotification, setVapidDetails } from "web-push";
 
 import { reportKnownFailure } from "@/lib/failure-log";
 
@@ -39,7 +39,7 @@ export function isPushConfigured(): boolean {
 function ensureConfigured(): boolean {
   if (configured) return true;
   if (!isPushConfigured()) return false;
-  webpush.setVapidDetails(
+  setVapidDetails(
     process.env.VAPID_SUBJECT as string,
     process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY as string,
     process.env.VAPID_PRIVATE_KEY as string,
@@ -71,7 +71,7 @@ export async function sendPush(
 
   const results = await Promise.allSettled(
     targets.map((t) =>
-      webpush.sendNotification(
+      sendNotification(
         { endpoint: t.endpoint, keys: { p256dh: t.p256dh, auth: t.auth } },
         body,
       ),

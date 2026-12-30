@@ -277,7 +277,7 @@ npm ci
 cp .env.example .env.local        # cada variable lleva su explicación
 npx supabase login
 npx supabase link --project-ref <tu-proyecto>
-npx supabase db push              # aplica las migraciones
+npx supabase db push --remote     # aplica las migraciones
 npm run dev
 ```
 
